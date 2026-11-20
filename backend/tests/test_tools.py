@@ -410,6 +410,10 @@ def test_retrieval_hits_carry_a_cite_id(tmp_path: Path) -> None:
     assert [hit["cite_id"] for hit in hits] == ["probstats-03-01"]
     assert hits[0]["chapter"] == 3
     assert hits[0]["title"] == "第 3 章 条件概率"
+    assert hits[0]["section"] == "第 3 章 条件概率"
+    assert hits[0]["source_url"].startswith("https://example.invalid/")
+    assert hits[0]["content"] == "条件概率描述已知证据时事件发生的可能性。"
+    assert hits[0]["score"] > 0
     assert "条件概率描述" in hits[0]["snippet"]
     assert "cite_id" not in hits[0]["snippet"]  # ★ snippet 只见正文，front matter 不进去
 
@@ -475,6 +479,31 @@ def test_retrieval_degrades_when_nothing_matches(tmp_path: Path) -> None:
 
     assert result.ok is False
     assert result.reason == CITE_UNAVAILABLE
+
+
+def test_retrieval_rejects_a_single_bigram_false_positive(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="corpus", chapter=3, section=1, body="可测变换与随机变量函数。")
+
+    result = retrieval.search("傅里叶变换", corpus_dir=tmp_path)
+
+    assert result.ok is False
+    assert result.reason == CITE_UNAVAILABLE
+
+
+def test_retrieval_rewrites_known_lecture_aliases(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="notes",
+        chapter=2,
+        section=1,
+        body="Bayes 公式把先验与证据连接起来；大数律讨论频率稳定性。",
+    )
+
+    bayes = retrieval.search("贝叶斯公式", corpus_dir=tmp_path)
+    law = retrieval.search("大数定律", corpus_dir=tmp_path)
+
+    assert bayes.ok is True and bayes.value["hits"][0]["cite_id"] == "notes-02-01"
+    assert law.ok is True and law.value["hits"][0]["cite_id"] == "notes-02-01"
 
 
 def test_retrieval_default_corpus_dir_is_derived_from_the_module() -> None:

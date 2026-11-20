@@ -56,6 +56,71 @@ BM25_B = 0.75
 #: ``snippet`` 的长度上界（正文片段，不是整节）。
 SNIPPET_MAX = 120
 
+#: 生成用证据正文上界；远大于摘要，避免模型只看到一句残片。
+EVIDENCE_MAX = 1800
+
+#: 查询词元覆盖率下界：防止“傅里叶变换”只因共享“变换”两个字而被误召回。
+MIN_QUERY_COVERAGE = 0.30
+
+#: 讲义与项目知识点的稳定别名；只做确定性替换，不调用模型。
+QUERY_SYNONYMS: "dict[str, tuple[str, ...]]" = {
+    "贝叶斯公式": ("Bayes 公式",),
+    "大数定律": ("大数律",),
+    "De Morgan": ("De-Morgan",),
+    "概率连续性": ("概率的连续性",),
+    "方差": ("Var",),
+    "协方差": ("Cov",),
+    "数学期望": ("E",),
+    "极大似然估计": ("ln P",),
+    "二项式系数": ("C_n",),
+    "arctan 变换": ("arctan 随机变量函数 概率密度",),
+    "特征函数": ("phi",),
+    "正负无穷": ("正无穷 负无穷",),
+    "极限": ("lim",),
+    "乘积的期望": ("E XY",),
+    "三门问题": ("3号门 主持人",),
+    "正无穷": ("infty",),
+    "负无穷": ("-infty",),
+}
+
+#: 问句中的功能词不参与召回覆盖率，否则长问题会被自身噪声压到门限以下。
+QUERY_STOP_PHRASES: "tuple[str, ...]" = (
+    "是什么",
+    "什么是",
+    "定义",
+    "如何",
+    "怎样",
+    "怎么",
+    "是否成立",
+    "是否",
+    "起什么作用",
+    "有什么关系",
+    "之间的关系",
+    "表示什么",
+    "得到",
+    "后的",
+    "解释",
+    "问题",
+    "描述",
+)
+
+#: 查询概念 → 讲义中的确定性符号；命中时给 BM25 加一个可解释的轻量短语权重。
+CONCEPT_BOOSTS: "tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...]" = (
+    (("二项式系数", "卷积"), ("C_n", "C_m", "展开式", "C_{m+n}"), 8.0),
+    (("方差",), ("Var(", "\\operatorname{Var}"), 5.0),
+    (("协方差",), ("Cov(", "\\operatorname{Cov}"), 5.0),
+    (("条件密度",), ("f_{X|Y}", "f_{Y|X}", "条件密度"), 6.0),
+    (("特征函数", "phi"), ("phi_", "phi_{", "特征函数"), 6.0),
+    (("arctan",), ("arctan",), 10.0),
+    (("乘积", "期望"), ("E(X_iX_j)", "EX_iEX_j", "E(XY)"), 6.0),
+    (("几乎处处",), ("a.s.", "几乎处处"), 8.0),
+    (("Chebyshev",), ("Chebyshev",), 8.0),
+    (("特征函数", "独立"), ("phi_X", "phi_Y", "phi_", "特征函数"), 10.0),
+    (("独立", "方差"), ("Var(", "X_iX_j", "相互独立"), 8.0),
+    (("期望", "方差"), ("EX", "Var("), 8.0),
+    (("三门", "后验"), ("A_1", "B|A", "3号门"), 10.0),
+)
+
 #: 许可白名单枚举（``docs/02 §1.3`` 规则 1）—— ★ **不在枚举内的语料不可用**（不是"警告后照用"）。
 LICENSE_WHITELIST = frozenset({"CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain"})
 
@@ -74,6 +139,9 @@ class Document:
     cite_id: str
     title: str
     chapter: int
+    section: str
+    source_url: str
+    source_rev: str
     body: str
     tokens: "tuple[str, ...]"
 
@@ -89,6 +157,17 @@ def tokenize(text: str) -> "list[str]":
     for run in _CJK_RUN.findall(lowered):
         tokens.extend(run[index : index + 2] for index in range(len(run) - 1))
     return tokens
+
+
+def rewrite_query(query: str) -> str:
+    """把项目常用名称替换成讲义中的确定表述（失败不影响原查询）。"""
+    rewritten = query
+    for phrase in QUERY_STOP_PHRASES:
+        rewritten = rewritten.replace(phrase, " ")
+    for source, aliases in QUERY_SYNONYMS.items():
+        if source in rewritten:
+            rewritten = rewritten.replace(source, aliases[0])
+    return " ".join(rewritten.split())
 
 
 def parse_front_matter(text: str) -> "tuple[dict[str, str], str] | None":
@@ -131,6 +210,9 @@ def load_document(path: Path) -> "Document | None":
         cite_id=fields["cite_id"],
         title=fields["title"],
         chapter=chapter,
+        section=fields.get("section", fields["title"]),
+        source_url=fields["source_url"],
+        source_rev=fields.get("source_rev", ""),
         body=body,
         tokens=tuple(tokenize(f"{fields['title']}\n{body}")),
     )
@@ -149,7 +231,7 @@ def rank(
     query: str, documents: Sequence[Document], limit: int
 ) -> "list[tuple[float, Document]]":
     """BM25 排序；**并列按 `cite_id` 升序**（同一份语料每次同一顺序）。"""
-    terms = tokenize(query)
+    terms = tokenize(rewrite_query(query))
     if not terms or not documents:
         return []
     lengths = [len(document.tokens) for document in documents]
@@ -159,10 +241,11 @@ def rank(
         document_frequencies.update(set(document.tokens))
 
     scored: "list[tuple[float, Document]]" = []
+    wanted = set(terms)
     for document, length in zip(documents, lengths):
         counts = Counter(document.tokens)
         score = 0.0
-        for term in set(terms):
+        for term in wanted:
             frequency = counts.get(term, 0)
             if not frequency:
                 continue
@@ -170,8 +253,16 @@ def rank(
             inverse = math.log(1 + (len(documents) - seen + 0.5) / (seen + 0.5))
             denominator = frequency + BM25_K1 * (1 - BM25_B + BM25_B * length / average)
             score += inverse * frequency * (BM25_K1 + 1) / denominator
-        if score > 0:
-            scored.append((score, document))
+        coverage = len(wanted & set(document.tokens)) / len(wanted)
+        if score > 0 and coverage >= MIN_QUERY_COVERAGE:
+            haystack = f"{document.title}\n{document.section}\n{document.body}".lower()
+            boost = sum(
+                weight
+                for triggers, markers, weight in CONCEPT_BOOSTS
+                if all(trigger.lower() in query.lower() for trigger in triggers)
+                and any(marker.lower() in haystack for marker in markers)
+            )
+            scored.append((score + boost, document))
     scored.sort(key=lambda item: (-item[0], item[1].cite_id))
     return scored[:limit]
 
@@ -213,18 +304,24 @@ def search(query: str, *, corpus_dir: "str | Path" = "", limit: int = 5) -> Tool
     documents = load_corpus(directory)
     if not documents:
         return _degrade("corpus_unusable")
+    effective_query = rewrite_query(query)
     hits = rank(query, documents, wanted)
     if not hits:
         return _degrade("no_hit")
-    terms = tokenize(query)
+    terms = tokenize(effective_query)
     rows = [
         {
             "cite_id": document.cite_id,
             "title": document.title,
             "chapter": document.chapter,
+            "section": document.section,
+            "source_url": document.source_url,
+            "source_rev": document.source_rev,
+            "score": round(score, 6),
             "snippet": snippet_of(document, terms),
+            "content": document.body[:EVIDENCE_MAX],
         }
-        for _, document in hits
+        for score, document in hits
     ]
     # ★ `ok` 派生自"真的产出了命中行"（R-Q ②：成功标记不得是字面量）
     return ToolResult(ok=bool(rows), value={"hits": rows})
@@ -250,16 +347,22 @@ __all__ = [
     "BM25_K1",
     "DEFAULT_CORPUS_DIR",
     "Document",
+    "EVIDENCE_MAX",
     "ENTRY",
+    "CONCEPT_BOOSTS",
     "FRONT_MATTER_FIELDS",
     "LICENSE_WHITELIST",
     "LIMIT_MAX",
     "LIMIT_MIN",
+    "MIN_QUERY_COVERAGE",
+    "QUERY_SYNONYMS",
+    "QUERY_STOP_PHRASES",
     "SNIPPET_MAX",
     "load_corpus",
     "load_document",
     "parse_front_matter",
     "rank",
+    "rewrite_query",
     "search",
     "snippet_of",
     "tokenize",

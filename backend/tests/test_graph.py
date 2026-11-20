@@ -438,6 +438,48 @@ def test_parse_solution_requires_non_empty_steps() -> None:
     assert len(parsed["steps"]) == 3 and parsed["answer"] == "0.25"
 
 
+def test_parse_solution_reads_cite_ids() -> None:
+    payload = dict(SOLUTION)
+    payload["cite_ids"] = ["probnote-c07-e005", 7]
+    payload["citations"] = [{"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"}]
+    parsed = solve.parse_solution(json.dumps(payload, ensure_ascii=False))
+    assert parsed is not None
+    assert parsed["cite_ids"] == ["probnote-c07-e005", "7"]
+    assert parsed["citations"][0]["quote"] == "大数律讨论频率稳定性。"
+
+
+def test_evidence_prompt_uses_content_and_validate_filters_unknown_ids() -> None:
+    from app.tools import ToolResult
+
+    found = ToolResult(
+        ok=True,
+        value={
+            "hits": [
+                {
+                    "cite_id": "probnote-c07-e005",
+                    "title": "第7章习题 · 片段 1",
+                    "section": "第7章习题",
+                    "snippet": "大数律讨论频率稳定性。",
+                    "content": "完整证据：大数律讨论频率稳定性。",
+                }
+            ]
+        },
+    )
+    hits = solve.evidence_hits(found)
+    prompt = solve.evidence_prompt(hits)
+    assert "完整证据" in prompt and "probnote-c07-e005" in prompt
+    assert solve.validate_cite_ids(
+        ["probnote-c07-e005", "model-invented", "probnote-c07-e005"], hits
+    ) == ["probnote-c07-e005"]
+    assert solve.validate_citations(
+        [
+            {"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"},
+            {"cite_id": "probnote-c07-e005", "quote": "模型改写的不存在句子"},
+        ],
+        hits,
+    ) == [{"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"}]
+
+
 def test_full_run_streams_the_pipeline_and_keeps_one_steps_object(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

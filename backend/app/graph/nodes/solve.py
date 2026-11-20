@@ -57,11 +57,17 @@ TITLE_MAX = 120
 
 #: 交给 verify 的表达式 / 答案的宽度上限（与 `tools.expression.MAX_EXPRESSION_LENGTH` 对齐）。
 EXPRESSION_MAX = 2000
+EVIDENCE_LIMIT = 3
+EVIDENCE_EXCERPT_MAX = 1200
+
+NO_COURSE_EVIDENCE = "未找到课程依据，无法基于当前课程语料作答。"
+CITATION_REJECTED = "回答未通过课程引用校验，不能作为有依据的课程回答展示。"
 
 _SYSTEM_PROMPT = (
     "你是概率论助教。**只输出一个 JSON 对象**，不要输出任何其它字符：\n"
     '{"title": "一句话标题", "answer": "最终结果", '
     '"expression": "可被 SymPy 独立重算的表达式（纯数值或代数式，不含中文、不含单位）", '
+    '"citations": [{"cite_id": "课程证据中实际使用的 cite_id", "quote": "从该证据正文逐字摘录的短句"}], '
     '"steps": [{"explanation": "这一步的说明", "formula": "这一步的式子"}], '
     '"decomposition": {"known": "已知条件", "asked": "所求", '
     '"model_id": "pt_ 开头的题型 ID；无法判定时为 null", "note": "可选说明"}}\n'
@@ -93,7 +99,27 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     emit_tool_call(ctx, "retrieval", args={"query": query})
     found = ctx.tools.call("retrieval", query=query)
     emit_tool_result(ctx, "retrieval", found, duration_ms=elapsed_ms(started))
-    cite_id = first_cite(found)
+    hits = evidence_hits(found)
+
+    # 概念 / 查公式类必须先有课程证据；题目求解允许只依据题目。
+    if intent in ("explain", "lookup") and not hits:
+        text = NO_COURSE_EVIDENCE
+        ctx.events.emit("artifact", kind="explanation", payload={"body": text})
+        emit_node_end(ctx, ok=bool(text), duration_ms=elapsed_ms(started), summary="未找到课程依据，已明确降级")
+        update = {"solve": tool_update(("retrieval", found))}
+        update.update(
+            {
+                "steps": [],
+                "artifact_kind": "explanation",
+                "answer_text": text,
+                "final_answer": text,
+                "answer": "",
+                "expression": "",
+                "cite_id": None,
+                "cite_ids": [],
+            }
+        )
+        return update
 
     # ② 求解（唯一出网口；端点与凭据由 `NodeContext` 带进来）
     started = time.perf_counter()
@@ -101,7 +127,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     answer = ctx.call_model(
         (
             {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": f"{hint}\n{prompt_query(state)}"},
+            {"role": "user", "content": f"{hint}\n{evidence_prompt(hits)}\n{prompt_query(state)}"},
         )
     )
     elapsed = elapsed_ms(started)
@@ -115,17 +141,31 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     text = str((answer.value or {}).get("text") or "") if isinstance(answer.value, Mapping) else ""
     parsed = parse_solution(text)
     steps = parsed["steps"] if parsed else []
+    citations = validate_citations((parsed or {}).get("citations"), hits)
+    cited = [item["cite_id"] for item in citations]
+    cite_ids = cited or validate_cite_ids((parsed or {}).get("cite_ids"), hits)
+    if intent in ("explain", "lookup") and hits and not cite_ids:
+        text = CITATION_REJECTED
+        parsed = None
+        steps = []
     if parsed and parsed.get("decomposition"):
         ctx.events.emit("artifact", kind="decomposition", payload=parsed["decomposition"])
+
+    if cite_ids:
+        ctx.events.emit(
+            "artifact",
+            kind="cite",
+            payload={"items": citations or [{"cite_id": cite_id, "quote": quote_for(cite_id, hits)} for cite_id in cite_ids]},
+        )
 
     if intent == "solve" and len(steps) >= MIN_STEPS:
         kind = "solution"
         ctx.events.emit(
             "artifact",
             kind=kind,
-            payload={"title": parsed["title"], "steps": steps, "cite_id": cite_id},
+            payload={"title": parsed["title"], "steps": steps, "cite_id": cite_ids[0] if cite_ids else None},
         )
-        summary = f"已出解答（{len(steps)} 步 · 出处 {cite_id or '无'}）"
+        summary = f"已出解答（{len(steps)} 步 · 出处 {', '.join(cite_ids) if cite_ids else '无'}）"
     else:
         kind = "explanation"
         ctx.events.emit("artifact", kind=kind, payload={"body": text[:BODY_MAX]})
@@ -145,7 +185,8 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
             "final_answer": concise_final_answer(parsed, text),
             "answer": (parsed or {}).get("answer", ""),
             "expression": (parsed or {}).get("expression", ""),
-            "cite_id": cite_id,
+            "cite_id": cite_ids[0] if cite_ids else None,
+            "cite_ids": cite_ids,
         }
     )
     return update
@@ -190,6 +231,72 @@ def first_cite(result: Any) -> "str | None":
     return None
 
 
+def evidence_hits(result: Any) -> "list[dict[str, Any]]":
+    """取本轮真实命中的证据对象；失败或空命中返回空列表。"""
+    value = getattr(result, "value", None)
+    if not getattr(result, "ok", False) or not isinstance(value, Mapping):
+        return []
+    hits = value.get("hits")
+    if not isinstance(hits, list):
+        return []
+    return [dict(hit) for hit in hits[:EVIDENCE_LIMIT] if isinstance(hit, Mapping)]
+
+
+def evidence_prompt(hits: "list[dict[str, Any]]") -> str:
+    """把命中正文（不只 120 字摘要）装成模型可用的证据包。"""
+    if not hits:
+        return "课程证据：无。不得声称回答有课程依据。"
+    parts = ["课程证据（引用时必须使用下列 cite_id）："]
+    for hit in hits:
+        content = str(hit.get("content") or hit.get("snippet") or "").strip()[:EVIDENCE_EXCERPT_MAX]
+        parts.append(
+            f"[{hit.get('cite_id')}] {hit.get('title', '')} / {hit.get('section', '')}\n{content}"
+        )
+    return "\n\n".join(parts)
+
+
+def validate_cite_ids(raw: Any, hits: "list[dict[str, Any]]") -> "list[str]":
+    """只保留本轮证据中真实存在、顺序稳定且不重复的 cite_id。"""
+    allowed = {str(hit.get("cite_id")) for hit in hits if hit.get("cite_id")}
+    if not isinstance(raw, list):
+        return []
+    valid: "list[str]" = []
+    for item in raw:
+        cite_id = str(item)
+        if cite_id in allowed and cite_id not in valid:
+            valid.append(cite_id)
+    return valid
+
+
+def validate_citations(raw: Any, hits: "list[dict[str, Any]]") -> "list[dict[str, str]]":
+    """校验模型引用：cite_id 必须来自本轮证据，quote 必须逐字出现在该证据正文。"""
+    if not isinstance(raw, list):
+        return []
+    by_id = {str(hit.get("cite_id")): str(hit.get("content") or "") for hit in hits}
+    valid: "list[dict[str, str]]" = []
+    seen: "set[tuple[str, str]]" = set()
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        cite_id = str(item.get("cite_id") or "")
+        quote = " ".join(str(item.get("quote") or "").split()).strip()[:300]
+        content = " ".join(by_id.get(cite_id, "").split())
+        key = (cite_id, quote)
+        if not cite_id or not quote or cite_id not in by_id or quote not in content or key in seen:
+            continue
+        seen.add(key)
+        valid.append({"cite_id": cite_id, "quote": quote})
+    return valid
+
+
+def quote_for(cite_id: str, hits: "list[dict[str, Any]]") -> str:
+    """引用片段优先用摘要，限制在契约 quote 的 300 字上界。"""
+    for hit in hits:
+        if str(hit.get("cite_id")) == cite_id:
+            return str(hit.get("snippet") or hit.get("content") or "")[:300]
+    return ""
+
+
 def parse_solution(text: str) -> "dict[str, Any] | None":
     """把模型回答解析成 ``{title, steps, answer, expression}``；**解析不了就返回 `None`**。
 
@@ -218,6 +325,13 @@ def parse_solution(text: str) -> "dict[str, Any] | None":
         "steps": steps,
         "answer": str(payload.get("answer") or "").strip()[:EXPRESSION_MAX],
         "expression": str(payload.get("expression") or "").strip()[:EXPRESSION_MAX],
+        "cite_ids": [str(item) for item in payload.get("cite_ids", [])][:20]
+        if isinstance(payload.get("cite_ids"), list) else [],
+        "citations": [
+            {"cite_id": str(item.get("cite_id") or ""), "quote": str(item.get("quote") or "")}
+            for item in payload.get("citations", [])
+            if isinstance(item, Mapping)
+        ][:20] if isinstance(payload.get("citations"), list) else [],
         "decomposition": parse_decomposition(payload.get("decomposition")),
     }
 
@@ -278,10 +392,16 @@ def _extract_object(text: str) -> "dict[str, Any] | None":
 __all__ = [
     "LABEL",
     "MIN_STEPS",
+    "NO_COURSE_EVIDENCE",
     "STRATEGY_HINTS",
     "concise_final_answer",
+    "evidence_hits",
+    "evidence_prompt",
     "first_cite",
     "parse_decomposition",
     "parse_solution",
+    "quote_for",
     "run",
+    "validate_cite_ids",
+    "validate_citations",
 ]

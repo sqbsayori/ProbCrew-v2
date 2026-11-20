@@ -367,6 +367,9 @@ function renderChatFrame(frame) {
     body.push(el('span', { text: `调用工具：${payload.tool || '—'}` }))
   } else if (type === 'tool.result') {
     body.push(el('span', { text: `工具 ${payload.tool || '—'}：${payload.ok ? '成功' : `失败${payload.reason ? `（${payload.reason}）` : ''}`}` }))
+    if (payload.tool === 'retrieval' && Array.isArray(payload.data?.hits)) {
+      body.push(el('span', { text: `命中课程证据 ${payload.data.hits.length} 条` }))
+    }
   } else if (type === 'artifact') {
     const artifact = payload.payload || {}
     body.push(el('span', { text: `产物：${payload.kind || 'artifact'}${artifact.title ? ` · ${artifact.title}` : ''}` }))
@@ -388,6 +391,12 @@ function renderChatFrame(frame) {
         step.explanation ? el('span', { text: step.explanation }) : null,
         step.formula ? el('span', { class: 'practice-solution__formula', text: step.formula }) : null,
       ])))))
+    }
+    if (payload.kind === 'cite' && Array.isArray(artifact.items)) {
+      body.push(el('ul', { class: 'practice-chat__steps' }, artifact.items.map((item) => el('li', {}, [
+        el('strong', { text: `课程来源 ${item.cite_id || '—'}` }),
+        item.quote ? el('p', { class: 'practice-chat__delta', text: item.quote }) : null,
+      ].filter(Boolean)))))
     }
   } else if (type === 'node.end') {
     body.push(el('span', { text: `处理结束：${payload.node || '—'}（${payload.ok ? '成功' : '失败'}）` }))

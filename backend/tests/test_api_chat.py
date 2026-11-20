@@ -293,6 +293,49 @@ def test_f1_missing_context_still_degrades_explicitly(client, monkeypatch):
     assert resolved["payload"]["reason"]
 
 
+def test_chat_injects_course_evidence_and_emits_valid_citations(client, monkeypatch, tmp_path):
+    corpus = tmp_path / "corpus"
+    chapter = corpus / "notes" / "ch02"
+    chapter.mkdir(parents=True)
+    (chapter / "sec01.md").write_text(
+        "---\n"
+        "cite_id: course-02-01\n"
+        "title: 第2章 Bayes 公式\nchapter: 2\nlicense: CC-BY-4.0\n"
+        "source_url: https://example.invalid/course-02-01\nfetched_at: 2026-11-21\n"
+        "section: 第2章笔记\nsource_rev: test-rev\n"
+        "---\n\n完整证据：Bayes 公式描述后验概率。\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PROBCREW_CORPUS_DIR", str(corpus))
+    answer = {
+        "title": "Bayes 公式",
+        "answer": "后验概率",
+        "expression": "1/2",
+        "citations": [{"cite_id": "course-02-01", "quote": "Bayes 公式描述后验概率。"}],
+        "steps": [
+            {"explanation": "识别先验", "formula": "P(A)"},
+            {"explanation": "结合证据", "formula": "P(B|A)"},
+            {"explanation": "得到后验", "formula": "P(A|B)"},
+        ],
+    }
+    transport = FakeTransport(solve_text=json.dumps(answer, ensure_ascii=False))
+    monkeypatch.setattr(llm, "_TRANSPORT", transport)
+    _seed()
+    token = _token(client)
+    response = client.post(
+        "/api/chat",
+        json={"query": "贝叶斯公式是什么", "endpoint": REMOTE},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200
+    frames = _frames(response.text)
+    assert "完整证据" in transport.bodies[1]
+    cite = next(frame for frame in frames if frame["type"] == "artifact" and frame["payload"]["kind"] == "cite")
+    assert cite["payload"]["payload"]["items"][0]["cite_id"] == "course-02-01"
+    solution = next(frame for frame in frames if frame["type"] == "artifact" and frame["payload"]["kind"] == "solution")
+    assert solution["payload"]["payload"]["cite_id"] == "course-02-01"
+
+
 def test_hitl_endpoint_validates_contract_owner_and_state(client, monkeypatch):
     owner = _seed("stu01")
     _seed("stu02")
