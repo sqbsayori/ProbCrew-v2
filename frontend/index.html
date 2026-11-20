@@ -49,7 +49,7 @@
     import { store } from './core/store.js'
     import { register, setFallback, start, navigate, parse } from './core/router.js'
     import { ApiError, get, post } from './core/api.js'
-    import { role, token } from './core/auth.js'
+    import { clearSession, role, setUser, token } from './core/auth.js'
     import { emptyState, notice } from './components/index.js'
     import './features/home/index.js'
     import './features/login/index.js'
@@ -163,6 +163,21 @@
       setText(sessionBadge, token() ? `已登录 · ${role() ?? '角色待取回'}` : '未登录')
     }
 
+    /**
+     * 刷新后只保留令牌；用户对象与角色必须从服务端恢复（B0.1）。
+     * ★ 捕获启动时的令牌：请求期间若用户切换账号/登出，旧响应不得覆盖新会话。
+     */
+    async function restoreCurrentUser() {
+      const startedToken = token()
+      if (!startedToken || role()) return
+      try {
+        const current = await get('/api/me', { silent: true })
+        if (token() === startedToken) setUser(current)
+      } catch (error) {
+        if (error?.status === 401 && token() === startedToken) clearSession()
+      }
+    }
+
     on(EVENTS.AUTH_CHANGED, paintSession)
     /** 登录成功后（含换账号）问一次"这次要不要告知" —— N15 的触发粒度是**每账号一次**。 */
     on(EVENTS.AUTH_CHANGED, ({ token: nextToken } = {}) => { if (nextToken) announceIfNeeded() })
@@ -202,9 +217,9 @@
     })
 
     paintSession()
-    // ★ 刷新后令牌还在（`core/auth.js` 只把令牌落 localStorage）⇒ 也要问一次：
-    //   `notice_ack_at` 在**服务端**，所以"确认过就不再问"由服务端保证。
-    announceIfNeeded()
+    // ★ 先恢复角色，再启动路由：管理员页与顶栏不再各自猜一次身份。
+    //   `setUser()` 会广播 `auth:changed`，并由监听触发一次 N15 告知检查。
+    await restoreCurrentUser()
     /**
      * ★ **空哈希（首次打开站点 `/`）⇒ 落到 `#/home`**（`docs/02 §7.1` 的落地页约定）。
      *

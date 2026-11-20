@@ -25,7 +25,7 @@ import json
 import shutil
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 #: 让 `from app.core.logging import …` 成立（与 backend/tests/conftest.py 同一手法）。
@@ -48,6 +48,9 @@ _FILE_TS_FMT = "%Y%m%dT%H%M%SZ"
 #: 后缀的定宽（`%Y%m%dT%H%M%SZ` = 16 位）—— restore 按**宽度**反解文件名，不按 `-` 切
 #: （库名若含连字符，`rsplit` 会切错）。
 _STAMP_WIDTH = len(datetime.now(timezone.utc).strftime(_FILE_TS_FMT))
+
+#: 备份保留期（`docs/01` N19 · 删除边界）：超过 7 天的旧批次可清理。
+BACKUP_RETENTION_DAYS = 7
 
 
 def _now() -> str:
@@ -103,6 +106,44 @@ def _stamp(path: Path) -> str:
     return path.stem[-_STAMP_WIDTH:]
 
 
+def _stamp_time(stamp: str) -> "datetime | None":
+    """解析备份批次时间戳；无法解析的文件不参与轮转，避免误删未知文件。"""
+    try:
+        return datetime.strptime(stamp, _FILE_TS_FMT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _batch_files(backups_dir: Path) -> "list[Path]":
+    """同一备份批次可能包含 SQLite、墓碑快照和 MANIFEST 快照三类文件。"""
+    paths: "set[Path]" = set()
+    for pattern in ("*-*.sqlite", "tombstones-*.jsonl", "manifest-rev-*.json"):
+        paths.update(backups_dir.glob(pattern))
+    return sorted(paths)
+
+
+def _rotate_backups(
+    backups_dir: Path,
+    *,
+    now: "datetime | None" = None,
+    protect_stamp: "str | None" = None,
+) -> "list[Path]":
+    """删除超过保留期的整批备份；最新（或显式保护的）批次永不删。"""
+    current = now or datetime.now(timezone.utc)
+    cutoff = current - timedelta(days=BACKUP_RETENTION_DAYS)
+    candidates = [(path, _stamp(path)) for path in _batch_files(backups_dir)]
+    valid_stamps = [stamp for _, stamp in candidates if _stamp_time(stamp) is not None]
+    protected = protect_stamp or (max(valid_stamps) if valid_stamps else None)
+    removed: "list[Path]" = []
+    for path, stamp in candidates:
+        stamp_time = _stamp_time(stamp)
+        if stamp_time is None or stamp == protected or stamp_time >= cutoff:
+            continue
+        path.unlink()
+        removed.append(path)
+    return removed
+
+
 def _dbname(path: Path) -> str:
     """从备份文件名取库名（去掉 `-` 与定宽时间戳；库名可含连字符）。"""
     return path.stem[: -(1 + _STAMP_WIDTH)]
@@ -145,9 +186,20 @@ def run_backup(data_dir: Path, content_dir: Path) -> int:
             json.dumps({"content_rev": rev}, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
+    try:
+        removed = _rotate_backups(backups_dir, protect_stamp=stamp)
+    except OSError as exc:
+        _write_last(backups_dir, success=False)
+        log_action("backup", status="failed", reason="rotation_failed")
+        print(f"[失败] 备份已生成，但旧批次轮转失败：{exc}")
+        return 1
+
     _write_last(backups_dir, success=True)
     log_action("backup", status="ok")
-    print(f"[成功] 备份 {len(db_files)} 个库到 {backups_dir}（content_rev={rev}）")
+    print(
+        f"[成功] 备份 {len(db_files)} 个库到 {backups_dir}（content_rev={rev}；"
+        f"清理旧批次文件 {len(removed)} 个）"
+    )
     return 0
 
 

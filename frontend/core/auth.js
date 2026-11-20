@@ -5,8 +5,8 @@
  * `dsh.token`（会话令牌）· `dsh.model_key`（模型凭据，N14）· `dsh.endpoint`（端点配置，N16）。
  * ★ 本模块**只动这三个键**：`localStorage` 里多出第四个键，就是一次没记账的口径扩张。
  *
- * ★ **当前用户不落 `localStorage`** —— §7.4 的表里没有它。刷新后角色由服务端
- * `/api/me`（W1）重新取；在那之前 `role()` 是 `null`，界面按"未登录"处理。
+ * ★ **当前用户不落 `localStorage`** —— §7.4 的表里没有它。外壳启动时用令牌调用
+ * `GET /api/me` 恢复用户；在响应回来之前 `role()` 是 `null`。
  */
 
 import { emit, EVENTS } from './bus.js'
