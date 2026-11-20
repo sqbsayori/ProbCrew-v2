@@ -506,6 +506,25 @@ def test_retrieval_rewrites_known_lecture_aliases(tmp_path: Path) -> None:
     assert law.ok is True and law.value["hits"][0]["cite_id"] == "notes-02-01"
 
 
+def test_dense_and_hybrid_modes_return_evidence_with_mode_metadata(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=2, section=1, body="Bayes 公式与后验概率。")
+    dense = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="dense")
+    hybrid = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="hybrid")
+    assert dense.ok is True and dense.value["retrieval_mode"] == "dense"
+    assert hybrid.ok is True and hybrid.value["retrieval_mode"] == "hybrid"
+    assert hybrid.value["embedding_model"] == retrieval.EMBEDDING_MODEL
+    assert hybrid.value["hits"][0]["content"].startswith("Bayes 公式")
+    adaptive = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="adaptive")
+    assert adaptive.ok is True and adaptive.value["retrieval_mode"] == "adaptive"
+
+
+def test_retrieval_rejects_an_unknown_mode(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=1, section=1, body="条件概率。")
+    result = retrieval.search("条件概率", corpus_dir=tmp_path, mode="neural")
+    assert result.ok is False
+    assert result.reason == PARSE_ERROR
+
+
 def test_retrieval_default_corpus_dir_is_derived_from_the_module() -> None:
     """默认语料目录**由 `__file__` 推导**（不依赖 cwd —— 计划 §4.7①）。"""
     assert retrieval.DEFAULT_CORPUS_DIR == BACKEND_DIR / "data" / "corpus"

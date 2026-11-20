@@ -97,7 +97,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     # ① 检索（**可缺环**：无命中/语料未就绪 ⇒ 如实降级，不编造出处）
     started = time.perf_counter()
     emit_tool_call(ctx, "retrieval", args={"query": query})
-    found = ctx.tools.call("retrieval", query=query)
+    found = ctx.tools.call("retrieval", query=query, mode="adaptive")
     emit_tool_result(ctx, "retrieval", found, duration_ms=elapsed_ms(started))
     hits = evidence_hits(found)
 

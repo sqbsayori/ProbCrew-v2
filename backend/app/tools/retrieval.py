@@ -41,6 +41,7 @@ from typing import Any, Iterable, Sequence
 from app.core.config import load_settings
 from app.core.logging import log_action
 from app.tools import CITE_UNAVAILABLE, PARSE_ERROR, ToolResult
+from app.tools.embedding import MODEL_ID as EMBEDDING_MODEL, cosine, embed_text
 
 #: 默认语料根 —— ``<repo>/backend/data/corpus``（``__file__`` 推导，不依赖 cwd）。
 DEFAULT_CORPUS_DIR = Path(__file__).resolve().parents[2] / "data" / "corpus"
@@ -61,6 +62,13 @@ EVIDENCE_MAX = 1800
 
 #: 查询词元覆盖率下界：防止“傅里叶变换”只因共享“变换”两个字而被误召回。
 MIN_QUERY_COVERAGE = 0.30
+
+#: D2 检索模式；默认仍走 BM25，运行期答题显式选择 hybrid。
+RETRIEVAL_MODES = frozenset({"bm25", "dense", "hybrid", "adaptive"})
+RRF_K = 60
+RRF_BM25_WEIGHT = 0.80
+RRF_DENSE_WEIGHT = 0.20
+CANDIDATE_LIMIT = 20
 
 #: 讲义与项目知识点的稳定别名；只做确定性替换，不调用模型。
 QUERY_SYNONYMS: "dict[str, tuple[str, ...]]" = {
@@ -267,6 +275,48 @@ def rank(
     return scored[:limit]
 
 
+def _coverage(terms: Sequence[str], document: Document) -> float:
+    wanted = set(terms)
+    return len(wanted & set(document.tokens)) / len(wanted) if wanted else 0.0
+
+
+def dense_rank(
+    query: str, documents: Sequence[Document], limit: int
+) -> "list[tuple[float, Document]]":
+    """固定维度本地向量检索；仍使用查询覆盖率门限防止超纲误召回。"""
+    effective = rewrite_query(query)
+    terms = tokenize(effective)
+    query_vector = embed_text(effective)
+    ranked: "list[tuple[float, Document]]" = []
+    for document in documents:
+        if _coverage(terms, document) < MIN_QUERY_COVERAGE:
+            continue
+        score = cosine(query_vector, embed_text(document.body))
+        if score > 0:
+            ranked.append((score, document))
+    ranked.sort(key=lambda item: (-item[0], item[1].cite_id))
+    return ranked[:limit]
+
+
+def rrf_fuse(
+    bm25: "list[tuple[float, Document]]",
+    dense: "list[tuple[float, Document]]",
+    limit: int,
+    *,
+    k: int = RRF_K,
+) -> "list[tuple[float, Document]]":
+    """倒数排名融合；BM25 与 cosine 分数不同尺度，不能直接相加。"""
+    scores: "dict[str, float]" = {}
+    documents: "dict[str, Document]" = {}
+    for ranked, weight in ((bm25, RRF_BM25_WEIGHT), (dense, RRF_DENSE_WEIGHT)):
+        for position, (_, document) in enumerate(ranked, 1):
+            documents[document.cite_id] = document
+            scores[document.cite_id] = scores.get(document.cite_id, 0.0) + weight / (k + position)
+    fused = [(scores[cite_id], document) for cite_id, document in documents.items()]
+    fused.sort(key=lambda item: (-item[0], item[1].cite_id))
+    return fused[:limit]
+
+
 def snippet_of(document: Document, terms: Iterable[str]) -> str:
     """取**第一条含命中词元的行**（压缩空白后截断）；没有命中行就取正文首个非空行。
 
@@ -285,13 +335,21 @@ def snippet_of(document: Document, terms: Iterable[str]) -> str:
     return fallback[:SNIPPET_MAX]
 
 
-def search(query: str, *, corpus_dir: "str | Path" = "", limit: int = 5) -> ToolResult:
+def search(
+    query: str,
+    *,
+    corpus_dir: "str | Path" = "",
+    limit: int = 5,
+    mode: str = "bm25",
+) -> ToolResult:
     """检索本地教材语料（W4 · T1 的真实现）。
 
     命中 ⇒ 返回成功结果，且每条 ``hit`` 都带 ``cite_id``（F10 的验收对象）；否则**如实降级**。
     """
     if not isinstance(query, str) or not query.strip():
         return ToolResult(ok=False, reason=PARSE_ERROR)  # 未执行，不是不通过
+    if mode not in RETRIEVAL_MODES:
+        return ToolResult(ok=False, reason=PARSE_ERROR)
     try:
         wanted = int(limit)
     except (TypeError, ValueError):
@@ -305,7 +363,25 @@ def search(query: str, *, corpus_dir: "str | Path" = "", limit: int = 5) -> Tool
     if not documents:
         return _degrade("corpus_unusable")
     effective_query = rewrite_query(query)
-    hits = rank(query, documents, wanted)
+    if mode == "bm25":
+        hits = rank(query, documents, wanted)
+    elif mode == "adaptive":
+        hits = rank(query, documents, wanted) or dense_rank(query, documents, wanted)
+    elif mode == "dense":
+        hits = dense_rank(query, documents, wanted)
+    else:
+        candidates = max(wanted, CANDIDATE_LIMIT)
+        bm25 = rank(query, documents, candidates)
+        allowed = {document.cite_id for _, document in bm25}
+        dense = [
+            item for item in dense_rank(query, documents, candidates)
+            if item[1].cite_id in allowed
+        ]
+        hits = rrf_fuse(
+            bm25,
+            dense,
+            wanted,
+        )
     if not hits:
         return _degrade("no_hit")
     terms = tokenize(effective_query)
@@ -318,13 +394,17 @@ def search(query: str, *, corpus_dir: "str | Path" = "", limit: int = 5) -> Tool
             "source_url": document.source_url,
             "source_rev": document.source_rev,
             "score": round(score, 6),
+            "retrieval_mode": mode,
             "snippet": snippet_of(document, terms),
             "content": document.body[:EVIDENCE_MAX],
         }
         for score, document in hits
     ]
     # ★ `ok` 派生自"真的产出了命中行"（R-Q ②：成功标记不得是字面量）
-    return ToolResult(ok=bool(rows), value={"hits": rows})
+    return ToolResult(
+        ok=bool(rows),
+        value={"hits": rows, "retrieval_mode": mode, "embedding_model": EMBEDDING_MODEL},
+    )
 
 
 def _degrade(status: str) -> ToolResult:
@@ -345,9 +425,11 @@ ENTRY = search
 __all__ = [
     "BM25_B",
     "BM25_K1",
+    "CANDIDATE_LIMIT",
     "DEFAULT_CORPUS_DIR",
     "Document",
     "EVIDENCE_MAX",
+    "EMBEDDING_MODEL",
     "ENTRY",
     "CONCEPT_BOOSTS",
     "FRONT_MATTER_FIELDS",
@@ -357,11 +439,17 @@ __all__ = [
     "MIN_QUERY_COVERAGE",
     "QUERY_SYNONYMS",
     "QUERY_STOP_PHRASES",
+    "RETRIEVAL_MODES",
+    "RRF_BM25_WEIGHT",
+    "RRF_DENSE_WEIGHT",
+    "RRF_K",
     "SNIPPET_MAX",
     "load_corpus",
     "load_document",
     "parse_front_matter",
     "rank",
+    "dense_rank",
+    "rrf_fuse",
     "rewrite_query",
     "search",
     "snippet_of",

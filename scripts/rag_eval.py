@@ -36,7 +36,13 @@ def _dcg(rank: int) -> float:
     return 1.0 / math.log2(rank + 1) if rank <= 5 else 0.0
 
 
-def evaluate(cases: "list[dict[str, Any]]", corpus_dir: Path, *, limit: int = 10) -> "dict[str, Any]":
+def evaluate(
+    cases: "list[dict[str, Any]]",
+    corpus_dir: Path,
+    *,
+    limit: int = 10,
+    mode: str = "bm25",
+) -> "dict[str, Any]":
     documents = load_corpus(corpus_dir)
     known = {document.cite_id for document in documents}
     missing = sorted({cite for case in cases for cite in case.get("gold_cite_ids", []) if cite not in known})
@@ -47,7 +53,7 @@ def evaluate(cases: "list[dict[str, Any]]", corpus_dir: Path, *, limit: int = 10
     latencies: "list[float]" = []
     for case in cases:
         started = time.perf_counter()
-        result = search(case["query"], corpus_dir=corpus_dir, limit=limit)
+        result = search(case["query"], corpus_dir=corpus_dir, limit=limit, mode=mode)
         elapsed = (time.perf_counter() - started) * 1000
         latencies.append(elapsed)
         hits = (result.value or {}).get("hits", []) if result.ok else []
@@ -77,7 +83,8 @@ def evaluate(cases: "list[dict[str, Any]]", corpus_dir: Path, *, limit: int = 10
     ordered = sorted(latencies)
     p95 = ordered[max(0, math.ceil(0.95 * len(ordered)) - 1)] if ordered else 0.0
     return {
-        "suite": "rag-d1",
+        "suite": f"rag-d1-{mode}",
+        "retrieval_mode": mode,
         "summary": {
             "total": len(rows),
             "answerable": len(answerable_rows),
@@ -104,11 +111,23 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
     parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS)
     parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--mode", choices=("bm25", "dense", "hybrid", "adaptive"), default="adaptive")
+    parser.add_argument("--ablation", action="store_true")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--no-gate", action="store_true")
     args = parser.parse_args(argv)
     try:
-        report = evaluate(_load_cases(args.cases), args.corpus_dir, limit=args.limit)
+        cases = _load_cases(args.cases)
+        if args.ablation:
+            report = {
+                "suite": "rag-d1-ablation",
+                "modes": {
+                    mode: evaluate(cases, args.corpus_dir, limit=args.limit, mode=mode)["summary"]
+                    for mode in ("bm25", "dense", "hybrid", "adaptive")
+                },
+            }
+        else:
+            report = evaluate(cases, args.corpus_dir, limit=args.limit, mode=args.mode)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(f"[失败] {exc}")
         return 2
@@ -117,7 +136,10 @@ def main(argv: "list[str] | None" = None) -> int:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(text + "\n", encoding="utf-8")
     print(text)
-    summary = report["summary"]
+    if args.ablation:
+        summary = report["modes"]["adaptive"]
+    else:
+        summary = report["summary"]
     if args.no_gate:
         return 0
     passed = (

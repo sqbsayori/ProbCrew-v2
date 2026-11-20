@@ -39,7 +39,7 @@ def test_rag_eval_computes_retrieval_and_abstention(tmp_path: Path) -> None:
         {"case_id": "a", "category": "hit", "query": "贝叶斯公式", "answerable": True, "gold_cite_ids": ["doc-bayes"]},
         {"case_id": "b", "category": "miss", "query": "傅里叶变换", "answerable": False, "gold_cite_ids": []},
     ]
-    report = _script().evaluate(cases, corpus, limit=5)
+    report = _script().evaluate(cases, corpus, limit=5, mode="hybrid")
     assert report["summary"]["recall_at_5"] == 1.0
     assert report["summary"]["unanswerable_correct"] == 1
     assert report["cases"][0]["status"] == "pass"
@@ -64,3 +64,6 @@ def test_repository_rag_assets_are_complete() -> None:
     assert source["license"] == "CC-BY-4.0"
     assert source["pinned_revision"] == "e5b7e1047970c290256fdea2957a278aad89ef7f"
     assert source["excluded"] == ["simulation"]
+    gaps = json.loads((REPO_ROOT / "content" / "rag" / "d2-gaps.json").read_text(encoding="utf-8"))
+    assert gaps["status"] == "deferred"
+    assert len(gaps["gaps"]) >= 3
