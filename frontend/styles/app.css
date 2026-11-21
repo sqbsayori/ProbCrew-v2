@@ -89,10 +89,37 @@ body {
 
 .app-nav__link:hover { background: var(--color-surface-muted); }
 
+.app-nav__button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .app-nav__link[aria-current="page"] {
   background: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
+}
+
+/* ---- 登录页独立布局 ------------------------------------------------------ */
+
+.app-shell--auth {
+  grid-template-areas: "main";
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.app-shell--auth .app-topbar,
+.app-shell--auth .app-sidebar { display: none; }
+
+.app-shell--auth .app-main {
+  grid-area: main;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
 }
 
 /* ---- 键盘可达（N8②）----------------------------------------------------- */

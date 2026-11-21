@@ -17,6 +17,8 @@ import {
   qaAvailability,
 } from './hitl.js'
 import { card, table, notice, emptyState, skeleton } from '../../components/index.js'
+import { knowledgeLabel, loadKnowledgeNodes, resolveKnowledgeQuery } from '../../core/knowledge.js'
+import { renderWrongReview } from './wrong-review.js'
 
 if (!document.querySelector('link[data-practice-style]')) {
   document.head.append(el('link', {
@@ -77,7 +79,7 @@ function sessionId() {
 }
 
 function kcLabel(kc) {
-  return KC_LABELS[kc] || String(kc || '未标注知识点').replace(/^kc_/, '').replaceAll('_', ' ')
+  return knowledgeLabel(state?.knowledge || [], kc)
 }
 
 function problemId(item) {
@@ -122,22 +124,36 @@ function buildFilter() {
   const input = el('input', {
     class: 'practice-filter__input',
     type: 'search',
-    placeholder: '按知识点筛选，例如 kc_bayes',
+    list: 'practice-kc-options',
+    placeholder: '输入中文知识点，例如“贝叶斯”或“条件”',
     value: state.kc || '',
   })
+  const options = el('datalist', { id: 'practice-kc-options' }, (state.knowledge || []).map((node) => el('option', {
+    value: node.name,
+    label: `${node.kc_id} · 第${node.chapter}章`,
+  })))
   const form = el('form', { class: 'practice-filter' }, [
     input,
+    options,
     el('button', { class: 'button button--primary', type: 'submit', text: '筛选' }),
   ])
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     const next = new URLSearchParams()
-    const kc = input.value.trim()
+    const raw = input.value.trim()
+    const resolved = resolveKnowledgeQuery(state.knowledge || [], raw)
+    if (raw && !resolved.selected) {
+      state.filterError = `未找到知识点“${raw}”，请从候选名称中选择。`
+      draw()
+      return
+    }
+    const kc = resolved.selected?.kc_id || ''
     if (kc) next.set('kc', kc)
     if (state.selected) next.set('item', problemId(state.selected))
+    if (state.view === 'wrong') next.set('view', 'wrong')
     navigate(`#/practice?${next.toString()}`)
   })
-  return form
+  return el('div', {}, [form, state.filterError ? notice({ message: state.filterError, tone: 'warn' }) : null].filter(Boolean))
 }
 
 function buildProblemList() {
@@ -242,7 +258,7 @@ function buildResult() {
   }
   if (solution?.explanation) lines.push(el('p', { class: 'practice-result__line', text: solution.explanation }))
   if (!result.correct) lines.push(el('p', { class: 'practice-result__line' }, [
-    el('a', { class: 'practice-problem-link', href: '#/wrong', text: '去错题本查看这道题' }),
+    el('a', { class: 'practice-problem-link', href: '#/practice?view=wrong', text: '查看错题复习' }),
   ]))
   return el('div', { class: 'practice-result' }, lines)
 }
@@ -620,7 +636,8 @@ function buildPage(current) {
         el('p', { class: 'page__subtitle', text: '按知识点刷题 · 作答 · 提示 · 判定与依据' }),
       ]),
       el('div', { class: 'page__toolbar' }, [
-        el('a', { class: 'button', href: '#/wrong', text: '查看错题本' }),
+        el('a', { class: 'button button--primary', href: '#/practice', text: '刷题' }),
+        el('a', { class: 'button', href: '#/practice?view=wrong', text: '错题复习' }),
       ]),
     ]),
     ...notices,
@@ -709,11 +726,16 @@ function chooseProblem(problems, itemId) {
 export async function renderPractice(route = { query: {} }) {
   const main = qs('#app-main')
   if (!main) return
+  if (route.query.view === 'wrong') {
+    await renderWrongReview(route)
+    return
+  }
   const seq = ++renderSeq
   mainEl = main
   mount(main, buildLoading())
 
   let problems = FALLBACK_PROBLEMS
+  let knowledge = []
   let backendUnavailable = false
   let noticeText = '题库接口尚未就绪（属 W2 · 后端与数据）；当前显示契约示例，接口接通后自动加载真实题目。'
   try {
@@ -724,11 +746,19 @@ export async function renderPractice(route = { query: {} }) {
     backendUnavailable = true
     noticeText = fallbackMessage(error)
   }
+  try {
+    knowledge = await loadKnowledgeNodes()
+  } catch {
+    knowledge = []
+  }
 
   if (seq !== renderSeq) return
   if (activeChatAbort) { activeChatAbort.abort(); activeChatAbort = null }
   state = {
     kc: route.query.kc || '',
+    view: 'practice',
+    knowledge,
+    filterError: '',
     problems,
     selected: chooseProblem(problems, route.query.item),
     answer: '',

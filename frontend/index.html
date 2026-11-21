@@ -23,15 +23,7 @@
     </header>
 
     <nav class="app-sidebar" aria-label="主导航">
-      <ul class="app-nav">
-        <li><a class="app-nav__link" href="#/home">首页</a></li>
-        <li><a class="app-nav__link" href="#/practice">练习</a></li>
-        <li><a class="app-nav__link" href="#/wrong">错题本</a></li>
-        <li><a class="app-nav__link" href="#/knowledge">知识点</a></li>
-        <li><a class="app-nav__link" href="#/settings">设置</a></li>
-        <li><a class="app-nav__link" href="#/admin">管理</a></li>
-        <li><a class="app-nav__link" href="#/login">登录</a></li>
-      </ul>
+      <ul class="app-nav" id="app-nav"></ul>
     </nav>
 
     <!-- ★ DOM 挂载点：外壳唯一渲染目标（docs/03 §5.1） -->
@@ -49,7 +41,7 @@
     import { store } from './core/store.js'
     import { register, setFallback, start, navigate, parse } from './core/router.js'
     import { ApiError, get, post } from './core/api.js'
-    import { clearSession, role, setUser, token } from './core/auth.js'
+    import { clearCredentials, clearSession, role, setUser, token } from './core/auth.js'
     import { emptyState, notice } from './components/index.js'
     import './features/home/index.js'
     import './features/login/index.js'
@@ -74,6 +66,8 @@
 
     const main = qs('#app-main')
     const sessionBadge = qs('#app-session')
+    const shell = qs('.app-shell')
+    const navList = qs('#app-nav')
 
     /** 占位页：W0a 的外壳**故意不实现任何页面逻辑**（docs/06 §12.6 规则 1）。 */
     function placeholder(page) {
@@ -178,14 +172,69 @@
       }
     }
 
-    on(EVENTS.AUTH_CHANGED, paintSession)
+    /** 未登录只保留登录入口；学生与管理员使用不同业务导航。 */
+    function renderNavigation() {
+      const authenticated = Boolean(token())
+      const items = authenticated
+        ? [
+            ['#/home', '首页'],
+            ['#/practice', '练习'],
+            ['#/knowledge', '知识点'],
+            ['#/settings', '设置'],
+            ...(role() === 'admin' ? [['#/admin', '管理']] : []),
+          ]
+        : [['#/login', '登录']]
+      mount(navList, ...items.map(([href, label]) => el('li', {}, [
+        el('a', { class: 'app-nav__link', href, text: label }),
+      ])))
+      if (authenticated) {
+        navList.append(el('li', {}, [el('button', {
+          class: 'app-nav__button',
+          type: 'button',
+          text: '退出登录',
+          onclick: () => {
+            clearCredentials()
+            clearSession()
+          },
+        })]))
+      }
+    }
+
+    /** 登录页脱离业务外壳；业务页保持侧栏 + 顶栏布局。 */
+    function paintShell(route) {
+      shell?.classList.toggle('app-shell--auth', route.path === '/login')
+    }
+
+    function guardRoute(route) {
+      if (!token() && route.path !== '/login') {
+        navigate('#/login')
+        return false
+      }
+      if (token() && route.path === '/login') {
+        navigate('#/home')
+        return false
+      }
+      return true
+    }
+
+    on(EVENTS.AUTH_CHANGED, () => {
+      paintSession()
+      renderNavigation()
+      if (!token()) {
+        egressBanner?.remove()
+        egressBanner = null
+        if (parse().path !== '/login') navigate('#/login')
+      }
+    })
     /** 登录成功后（含换账号）问一次"这次要不要告知" —— N15 的触发粒度是**每账号一次**。 */
     on(EVENTS.AUTH_CHANGED, ({ token: nextToken } = {}) => { if (nextToken) announceIfNeeded() })
 
     /** 导航高亮 + 当前路由进 store（跨页面临时态的唯一去处，docs/02 §7.4）。 */
     on(EVENTS.ROUTE_CHANGED, (route) => {
+      if (!guardRoute(route)) return
+      paintShell(route)
       store.set('route', route)
-      for (const link of document.querySelectorAll('.app-nav__link')) {
+      for (const link of document.querySelectorAll('a.app-nav__link')) {
         if (link.getAttribute('href') === `#${route.path}`) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
       }
@@ -217,6 +266,7 @@
     })
 
     paintSession()
+    renderNavigation()
     // ★ 先恢复角色，再启动路由：管理员页与顶栏不再各自猜一次身份。
     //   `setUser()` 会广播 `auth:changed`，并由监听触发一次 N15 告知检查。
     await restoreCurrentUser()
@@ -229,7 +279,10 @@
      * ★ 必须在 `start()` **之前**改哈希：`navigate()` 改的是 `location.hash`，
      *   而 `hashchange` 只有 `start()` 挂上监听后才有人接（否则那一次跳转没人渲染）。
      */
-    if (parse().path === '/') location.hash = '#/home'
+    const initial = parse()
+    if (!token() && initial.path !== '/login') location.hash = '#/login'
+    else if (token() && initial.path === '/login') location.hash = '#/home'
+    else if (initial.path === '/') location.hash = token() ? '#/home' : '#/login'
     start()
     emit(EVENTS.APP_READY, { version: SHELL_VERSION })
   </script>
