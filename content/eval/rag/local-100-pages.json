@@ -1,0 +1,26 @@
+{
+  "suite": "local-ocr-part1-20",
+  "description": "教材前100页 local RAG 正式小评估。gold 以教材页范围和标题路径表达，运行时解析为当前索引的 cite_id。",
+  "cases": [
+    {"case_id":"l100-01","category":"direct_definition","query":"条件概率的定义是什么","answerable":true,"gold_page_ranges":[[15,16]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-02","category":"direct_definition","query":"什么是随机变量","answerable":true,"gold_page_ranges":[[30,31]],"gold_heading_contains":["第二章 随机变量及其分布","§1 随机变量"]},
+    {"case_id":"l100-03","category":"direct_definition","query":"离散型随机变量是怎样定义的","answerable":true,"gold_page_ranges":[[32,38]],"gold_heading_contains":["离散型随机变量及其分布律"]},
+    {"case_id":"l100-04","category":"direct_definition","query":"随机变量的分布函数是什么","answerable":true,"gold_page_ranges":[[38,41]],"gold_heading_contains":["随机变量的分布函数"]},
+    {"case_id":"l100-05","category":"direct_definition","query":"二维随机变量的联合分布函数如何定义","answerable":true,"gold_page_ranges":[[61,64]],"gold_heading_contains":["第三章 多维随机变量及其分布","§1 二维随机变量"]},
+    {"case_id":"l100-06","category":"formula_or_theorem","query":"条件概率的乘法定理","answerable":true,"gold_page_ranges":[[16,17]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-07","category":"formula_or_theorem","query":"全概率公式是什么","answerable":true,"gold_page_ranges":[[17,20]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-08","category":"formula_or_theorem","query":"贝叶斯公式及其使用条件","answerable":true,"gold_page_ranges":[[18,20]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-09","category":"formula_or_theorem","query":"连续型随机变量的概率密度满足哪些性质","answerable":true,"gold_page_ranges":[[42,49]],"gold_heading_contains":["连续型随机变量及其概率密度"]},
+    {"case_id":"l100-10","category":"formula_or_theorem","query":"正态分布的概率密度函数","answerable":true,"gold_page_ranges":[[47,50]],"gold_heading_contains":["连续型随机变量及其概率密度"]},
+    {"case_id":"l100-11","category":"paraphrase_alias","query":"A已经发生时，B发生的可能性怎样度量","answerable":true,"gold_page_ranges":[[15,16]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-12","category":"paraphrase_alias","query":"只能取有限个或可列多个值的随机变量","answerable":true,"gold_page_ranges":[[32,38]],"gold_heading_contains":["离散型随机变量及其分布律"]},
+    {"case_id":"l100-13","category":"multi_concept","query":"全概率公式和贝叶斯公式如何配合使用","answerable":true,"gold_page_ranges":[[17,20]],"gold_heading_contains":["§5 条件概率"]},
+    {"case_id":"l100-14","category":"multi_concept","query":"已知两个边缘分布能否唯一确定联合分布","answerable":true,"gold_page_ranges":[[65,69]],"gold_heading_contains":["§2 边缘分布"]},
+    {"case_id":"l100-15","category":"formula_or_theorem","query":"两个随机变量相互独立的充要条件","answerable":true,"gold_page_ranges":[[74,78]],"gold_heading_contains":["相互独立的随机变量"]},
+    {"case_id":"l100-16","category":"formula_or_theorem","query":"两个独立随机变量最大值的分布函数","answerable":true,"gold_page_ranges":[[83,85]],"gold_heading_contains":["两个随机变量的函数的分布"]},
+    {"case_id":"l100-17","category":"unanswerable","query":"傅里叶变换的定义","answerable":false,"gold_cite_ids":[]},
+    {"case_id":"l100-18","category":"unanswerable","query":"马尔可夫链的平稳分布","answerable":false,"gold_cite_ids":[]},
+    {"case_id":"l100-19","category":"unanswerable","query":"随机变量的方差计算公式","answerable":false,"gold_cite_ids":[]},
+    {"case_id":"l100-20","category":"unanswerable","query":"假设检验中p值的定义","answerable":false,"gold_cite_ids":[]}
+  ]
+}

@@ -19,6 +19,45 @@ _BM25_B = 0.75
 _RRF_K = 60
 _DENSE_WEIGHT = 0.20
 _NOTE_BOOST = 1.15
+_CONTENT_DIR = Path(__file__).resolve().parents[3] / "content"
+
+
+@lru_cache(maxsize=1)
+def _curriculum_concepts() -> "tuple[str, ...]":
+    names: "set[str]" = set()
+    for filename in ("dag.json", "formula.json"):
+        try:
+            document = json.loads((_CONTENT_DIR / filename).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        for item in document.get("items", []):
+            name = str(item.get("name") or "").strip()
+            if len(name) >= 2:
+                names.add(name)
+    return tuple(sorted(names, key=len, reverse=True))
+
+
+def _missing_requested_concepts(query: str, chunks: Sequence["dict[str, Any]"]) -> "list[str]":
+    flattened = "".join(retrieval.clean_query(query).split()).lower()
+    requested = [
+        concept for concept in _curriculum_concepts()
+        if concept.lower() in flattened
+        or (len(concept) >= 4 and concept.lower()[:4] in flattened)
+    ]
+    if not requested:
+        return []
+    missing: "list[str]" = []
+    for concept in requested:
+        lowered = concept.lower()
+        stem = lowered[:4] if len(lowered) >= 4 else lowered
+        found = any(
+            lowered in (" ".join(chunk.get("heading_path") or []) + str(chunk.get("body") or "")).lower()
+            or stem in (" ".join(chunk.get("heading_path") or []) + str(chunk.get("body") or "")).lower()
+            for chunk in chunks
+        )
+        if not found:
+            missing.append(concept)
+    return missing
 
 
 def _scopes(source: str) -> "tuple[str, ...]":
@@ -111,11 +150,14 @@ def _bm25(
             score *= _NOTE_BOOST
         heading_text = " ".join(str(value) for value in chunk.get("heading_path", []))
         heading_flat = "".join(heading_text.split()).lower()
+        section_flat = str((chunk.get("heading_path") or [""])[-1]).replace(" ", "").lower()
         heading_terms = set(tokenize(heading_text))
         heading_coverage = len(set(wanted) & heading_terms) / len(wanted)
         score *= 1.0 + 1.2 * heading_coverage
         if phrase and phrase in heading_flat:
-            score += 4.0
+            score += 2.0
+        if phrase and phrase in section_flat:
+            score += 8.0 * len(phrase) / max(1, len(section_flat))
         ranked.append((score, chunk))
     ranked.sort(key=lambda item: (-item[0], item[1]["cite_id"]))
     return ranked[:retrieval.CANDIDATE_LIMIT]
@@ -249,6 +291,8 @@ def search(
         chunks = _published(conn, resolved, selected_source)
         if not chunks:
             return {"status": "unavailable", "mode": mode, "provider": resolved.rag_embedding_provider, "hits": []}
+        if _missing_requested_concepts(query, chunks):
+            return {"status": "empty", "mode": mode, "provider": resolved.rag_embedding_provider, "hits": []}
         bm25 = _bm25(conn, chunks, query, terms)
         if mode == "bm25":
             ranked = bm25

@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any, Mapping
 
 SCHEMA_VERSION = "rag-v2"
-PIPELINE_VERSION = "rag-parser-v3-chunker-v2"
+PIPELINE_VERSION = "rag-parser-v4-chunker-v2"
 MODEL_ID = "BAAI/bge-small-zh-v1.5"
 MODEL_REVISION = "7999e1d3359715c523056ef9478215996d62a620"
 VECTOR_DIMENSION = 512
 BUSY_TIMEOUT_MS = 5000
+_initialized: "set[str]" = set()
 
 TABLE_NAMES = (
     "rag_document",
@@ -187,8 +188,12 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 
 
 def initialize(path: "str | Path") -> sqlite3.Connection:
-    conn = connect(path)
-    ensure_schema(conn)
+    target = Path(path)
+    key = str(target.resolve())
+    conn = connect(target)
+    if key not in _initialized:
+        ensure_schema(conn)
+        _initialized.add(key)
     return conn
 
 

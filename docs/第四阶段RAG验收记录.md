@@ -170,7 +170,7 @@ scripts/verify.sh（通过 Windows Python 执行同一内联检查体）
 
 ```text
 python -m pytest -q backend/tests
-# 382 passed
+# 383 passed
 
 scripts/verify.sh 内联检查体（Windows Python）
 # 29 PASS / 0 FAIL / 0 SKIP
@@ -231,3 +231,42 @@ scripts/verify.sh 内联检查体（Windows Python）
 - API：`GET /api/knowledge/search` 返回 `page_start` 与 `pdf_page_start`；超纲查询返回 `status=empty`；受控原文端点返回原始 `_pages.json`。
 - 浏览器：知识页显示 5 条证据，证据卡展示教材页、PDF 页、标题路径、公式正文和原文入口。
 - 截图：`output/playwright/ocr-100-pages-rag.png`（本地验收产物，不入 Git）。
+
+## 13. 20 题正式小集、四模式消融与覆盖报告（2026-11-22）
+
+### 评测集
+
+- 文件：`content/eval/rag/local-100-pages.json`
+- 16 道可答题 + 4 道超纲题，覆盖直接定义、公式/定理、同义改写和多概念组合。
+- gold 不写死 `cite_id`，而使用教材页范围与标题路径；每次按当前已发布索引自动解析，OCR 重切块后仍可复用。
+
+### 四模式结果
+
+| 模式 | Recall@5 | MRR@10 | nDCG@5 | 无答案正确率 | 误答率 | p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| BM25 | 1.00 | 1.00 | 1.00 | 1.00 | 0 | 14.56 ms |
+| BGE Dense | 0.94 | 0.94 | 0.94 | 0.75 | 0.25 | 479.83 ms |
+| BGE Hybrid | 1.00 | 0.97 | 0.98 | 1.00 | 0 | 67.87 ms |
+| Adaptive | 1.00 | 1.00 | 1.00 | 1.00 | 0 | 28.87 ms |
+
+结论：
+
+- BGE Dense 仍会误放行教材外问题，不能独立决定“可答”；
+- Hybrid 没有超过 BM25 的 MRR/nDCG，且延迟更高；
+- 生产默认保持 BM25/adaptive；BGE 只做显式实验或已放行候选的融合。
+
+### 失败题修正
+
+- 排除封面、前言、出版信息等正文前页面，避免目录/前言中的章节名造成超纲误命中。
+- 对项目 DAG 中已知但当前索引完全缺失的概念增加覆盖门限；“方差”“假设检验”“马尔可夫链”现在返回 `empty`。
+- 标题路径加入章节标题长度归一化加权，“什么是随机变量”从失败提升到 Top-1。
+- `schema.initialize` 增加进程内建表缓存，`evaluate` 结果记录逐题延迟。
+
+### 覆盖报告
+
+机器报告：`backend/data/rag/local-100-pages-coverage.json`。
+
+- ToC：19/19 条目覆盖。
+- 教材：第 1–3 章已覆盖，第 4–15 章缺失。
+- 项目 DAG：第 1 章 6/6、第 2 章 10/10、第 3 章 6/9；项目第 4–7 章未覆盖。
+- 文字报告：`docs/第四阶段OCR覆盖报告.md`。

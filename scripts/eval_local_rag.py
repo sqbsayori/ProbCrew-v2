@@ -36,13 +36,40 @@ def _load_cases(path: Path) -> "tuple[str, list[dict[str, Any]]]":
         gold = case.get("gold_cite_ids", [])
         if not isinstance(gold, list) or any(not isinstance(item, str) for item in gold):
             raise ValueError(f"{case['case_id']}: gold_cite_ids 必须是字符串数组")
-        if case["answerable"] and not gold:
-            raise ValueError(f"{case['case_id']}: 可答题必须提供 gold_cite_ids")
+        ranges = case.get("gold_page_ranges", [])
+        if not isinstance(ranges, list) or any(
+            not isinstance(item, list) or len(item) != 2 or not all(isinstance(value, int) for value in item)
+            for item in ranges
+        ):
+            raise ValueError(f"{case['case_id']}: gold_page_ranges 必须是 [start,end] 数组")
+        headings = case.get("gold_heading_contains", [])
+        if not isinstance(headings, list) or any(not isinstance(item, str) for item in headings):
+            raise ValueError(f"{case['case_id']}: gold_heading_contains 必须是字符串数组")
+        if case["answerable"] and not (gold or ranges or headings):
+            raise ValueError(f"{case['case_id']}: 可答题必须提供 gold_cite_ids、gold_page_ranges 或 gold_heading_contains")
     return str(document.get("suite") or path.stem), cases
 
 
 def _dcg(rank: "int | None") -> float:
     return 1.0 / math.log2(rank + 1) if rank and rank <= 5 else 0.0
+
+
+def _resolve_gold(case: "dict[str, Any]", published: "list[dict[str, Any]]") -> "set[str]":
+    gold = set(case.get("gold_cite_ids", []))
+    ranges = case.get("gold_page_ranges", [])
+    headings = case.get("gold_heading_contains", [])
+    for item in published:
+        page = item.get("page_start")
+        page_end = item.get("page_end") or page
+        page_match = bool(ranges) and any(
+            page is not None and page_end is not None and page <= end and page_end >= start
+            for start, end in ranges
+        )
+        heading_text = " / ".join(item.get("heading_path", []))
+        heading_match = bool(headings) and all(term in heading_text for term in headings)
+        if page_match or heading_match:
+            gold.add(item["cite_id"])
+    return gold
 
 
 def evaluate(
@@ -64,18 +91,21 @@ def evaluate(
     rows: "list[dict[str, Any]]" = []
     latencies: "list[float]" = []
     for case in cases:
+        gold = _resolve_gold(case, published)
+        if case["answerable"] and not gold:
+            raise ValueError(f"{case['case_id']}: 页码范围/标题条件没有解析出 gold chunk")
         started = time.perf_counter()
         result = search(case["query"], limit=limit, mode=mode, source=source)
         latencies.append((time.perf_counter() - started) * 1000)
         ranked = [hit["cite_id"] for hit in result["hits"]]
-        gold = set(case.get("gold_cite_ids", []))
         rank = next((index for index, cite in enumerate(ranked, 1) if cite in gold), None)
         answerable = case["answerable"]
         passed = bool(rank) if answerable else not ranked
         rows.append({
             "case_id": case["case_id"], "query": case["query"], "answerable": answerable,
+            "resolved_gold_cite_ids": sorted(gold),
             "rank": rank, "ranked_cite_ids": ranked, "retrieval_status": result["status"],
-            "status": "pass" if passed else "fail",
+            "status": "pass" if passed else "fail", "latency_ms": round(latencies[-1], 3),
         })
 
     answerable_rows = [row for row in rows if row["answerable"]]
@@ -122,6 +152,7 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--no-gate", action="store_true")
+    parser.add_argument("--ablation", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.inventory_only and args.inventory_out is None:
@@ -133,7 +164,19 @@ def main(argv: "list[str] | None" = None) -> int:
         if args.inventory_only:
             return 0
         suite, cases = _load_cases(args.cases)
-        report = evaluate(cases, suite=suite, source=args.source, mode=args.mode, limit=args.limit)
+        if args.ablation:
+            reports = {
+                mode: evaluate(cases, suite=suite, source=args.source, mode=mode, limit=args.limit)
+                for mode in ("bm25", "dense", "hybrid", "adaptive")
+            }
+            report = {
+                "suite": f"{suite}-ablation",
+                "source": args.source,
+                "modes": reports,
+                "summary": {mode: value["summary"] for mode, value in reports.items()},
+            }
+        else:
+            report = evaluate(cases, suite=suite, source=args.source, mode=args.mode, limit=args.limit)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(f"[失败] {exc}")
         return 2
@@ -142,7 +185,8 @@ def main(argv: "list[str] | None" = None) -> int:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(text + "\n", encoding="utf-8")
     print(text)
-    return 0 if args.no_gate or _gate(report["summary"], min_cases=args.min_cases) else 1
+    summary = report["summary"]["adaptive"] if args.ablation else report["summary"]
+    return 0 if args.no_gate or _gate(summary, min_cases=args.min_cases) else 1
 
 
 if __name__ == "__main__":

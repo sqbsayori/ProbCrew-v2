@@ -293,7 +293,7 @@ def test_failed_new_version_keeps_published_version_searchable(tmp_path: Path) -
 
     settings = _settings(tmp_path)
     source = tmp_path / "course.md"
-    source.write_text("# 第3章 条件概率\n\n贝叶斯公式描述后验概率。", encoding="utf-8")
+    source.write_text("# 第3章 条件概率\n\n<!-- page: 25 -->\n\n贝叶斯公式描述后验概率。", encoding="utf-8")
     digest = blobstore.file_sha256(source)
     relative = blobstore.blob_relative_path(digest, source.name)
     blobstore.hardlink_or_copy(source, settings.local_docs_dir / relative)
@@ -339,7 +339,7 @@ def test_local_eval_inventory_and_metrics(tmp_path: Path, monkeypatch) -> None:
 
     settings = _settings(tmp_path)
     source = tmp_path / "course.md"
-    source.write_text("# 第3章 条件概率\n\n贝叶斯公式描述后验概率。", encoding="utf-8")
+    source.write_text("# 第3章 条件概率\n\n<!-- page: 25 -->\n\n贝叶斯公式描述后验概率。", encoding="utf-8")
     digest = blobstore.file_sha256(source)
     relative = blobstore.blob_relative_path(digest, source.name)
     blobstore.hardlink_or_copy(source, settings.local_docs_dir / relative)
@@ -362,10 +362,12 @@ def test_local_eval_inventory_and_metrics(tmp_path: Path, monkeypatch) -> None:
     gold = items[0]["cite_id"]
     assert search("贝叶斯公式", source="local", settings=settings)["hits"][0]["cite_id"] == gold
     assert search("傅里叶变换", source="local", settings=settings)["status"] == "empty"
+    assert search("随机变量的方差计算公式", source="local", settings=settings)["status"] == "empty"
+    assert search("假设检验中p值的定义", source="local", settings=settings)["status"] == "empty"
     monkeypatch.setattr("app.rag.search._dense", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("adaptive 不应在 BM25 无证据时调用神经检索")))
     assert search("傅里叶变换", source="local", settings=settings, mode="adaptive")["status"] == "empty"
 
-    from scripts.eval_local_rag import _gate, evaluate
+    from scripts.eval_local_rag import _gate, _resolve_gold, evaluate
 
     monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(settings.rag_index_path))
     monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(settings.local_docs_dir))
@@ -381,3 +383,18 @@ def test_local_eval_inventory_and_metrics(tmp_path: Path, monkeypatch) -> None:
     assert report["summary"]["recall_at_5"] == 1.0
     assert report["summary"]["unanswerable_accuracy"] == 1.0
     assert _gate(report["summary"], min_cases=2)
+    page = items[0]["page_start"]
+    resolved = _resolve_gold(
+        {"gold_cite_ids": [], "gold_page_ranges": [[page, page]], "gold_heading_contains": []},
+        items,
+    )
+    assert gold in resolved
+
+
+def test_coverage_report_chapter_helpers() -> None:
+    from scripts.rag_coverage_report import _chunk_chapter, _toc_report
+
+    assert _chunk_chapter({"heading_path": ["第二章 随机变量及其分布", "§1 随机变量"]}) == 2
+    chunks = [{"searchable": "第二章随机变量及其分布§1随机变量正文"}]
+    report = _toc_report([{"title": "§1 随机变量", "page": 30, "level": "section"}], chunks)
+    assert report["covered"] == 1 and report["coverage"] == 1.0

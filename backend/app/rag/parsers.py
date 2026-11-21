@@ -284,6 +284,8 @@ def parse_structured_json(path: Path) -> ParseResult:
         if not isinstance(printed_page, int) or isinstance(printed_page, bool):
             inferred = physical_page - page_offset if page_offset is not None else None
             printed_page = inferred if inferred is not None and inferred >= 1 else None
+            if printed_page is None and page_offset is not None:
+                continue
         citation_page = printed_page if printed_page is not None else physical_page
         page_blocks = page_item.get("blocks")
         if not isinstance(page_blocks, list):
