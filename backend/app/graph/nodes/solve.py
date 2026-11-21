@@ -41,6 +41,7 @@ from app.graph.state import (
     tool_update,
 )
 from app.tools import retrieval as retrieval_tool
+from app.rag import search as rag_search
 
 LABEL = "求解"
 
@@ -267,7 +268,7 @@ def merge_pinned_hits(
     """把用户选中的课程证据放在检索命中前部，再补普通检索并去重。"""
     merged: "list[dict[str, Any]]" = []
     seen: "set[str]" = set()
-    for hit in [*retrieval_tool.hits_by_ids(cite_ids), *retrieved]:
+    for hit in [*rag_search.selected(cite_ids), *retrieved]:
         cite_id = str(hit.get("cite_id") or "")
         if cite_id and cite_id not in seen:
             seen.add(cite_id)

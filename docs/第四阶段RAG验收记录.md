@@ -154,3 +154,34 @@ scripts/verify.sh（通过 Windows Python 执行同一内联检查体）
 - 查询“协方差为零时随机变量和差的方差”返回 5 条证据。
 - 页面展示笔记/习题来源类型、`cite_id`、正文摘录、CC-BY-4.0 许可、固定 revision 和原始来源链接。
 - 未配置模型时“生成基于这些证据的讲解”按钮禁用并显示设置入口；知识图谱、公式检索和 DAG 上溯不回归。
+
+## 11. 本地文档 RAG 闭环验收（2026-11-21）
+
+### 实施结果
+
+- 离线链路：本地文件按 SHA-256 进入内容寻址 blob，解析、切块、BGE/可选 hash 向量化后写入 SQLite。
+- 在线链路：只读取已发布 chunk、posting 与 vector；不再扫描 PDF 或重新编码文档集合。
+- 管理入口：上传、索引进度、发布/下线、重建、软删除、主来源切换；所有动作写审计。
+- 证据卡：文件、页码或标题路径、内容哈希、版本、许可与受控原文入口。
+- 备份：学生库、RAG SQLite、本地原文和 manifest 同批快照。
+- SQLite 热查询基准（111 个 legacy chunk、hash provider）：p50 4.73 ms，p95 7.30 ms，max 8.66 ms。
+
+### 自动化与页面证据
+
+```text
+python -m pytest -q backend/tests
+# 380 passed
+
+scripts/verify.sh 内联检查体（Windows Python）
+# 29 PASS / 0 FAIL / 0 SKIP
+```
+
+浏览器完成：上传 Markdown → 索引成功 → 发布 → 切换 `local` → 知识页检索命中 → 打开原文下载。证据截图见 `output/playwright/rag-evidence.png`。
+
+### 用户提供 PDF 的实测
+
+- 文件：`概率论与数理统计.pdf`
+- 大小：34,157,265 字节；443 页；Producer：Epson Scan 2。
+- 整份读取完成：**无可提取文字层**。
+- 系统结果：`pdf_no_text`，不创建空索引、不进入检索。
+- 结论：该文件是扫描版 PDF。首版不做 OCR，需提供可搜索版本或文字源文件后才能用于 RAG。

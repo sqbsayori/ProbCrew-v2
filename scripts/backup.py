@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -115,9 +116,9 @@ def _stamp_time(stamp: str) -> "datetime | None":
 
 
 def _batch_files(backups_dir: Path) -> "list[Path]":
-    """同一备份批次可能包含 SQLite、墓碑快照和 MANIFEST 快照三类文件。"""
+    """同一备份批次可包含 SQLite、墓碑、MANIFEST 与 RAG 原文目录。"""
     paths: "set[Path]" = set()
-    for pattern in ("*-*.sqlite", "tombstones-*.jsonl", "manifest-rev-*.json"):
+    for pattern in ("*-*.sqlite", "tombstones-*.jsonl", "manifest-rev-*.json", "rag-assets-*"):
         paths.update(backups_dir.glob(pattern))
     return sorted(paths)
 
@@ -139,7 +140,10 @@ def _rotate_backups(
         stamp_time = _stamp_time(stamp)
         if stamp_time is None or stamp == protected or stamp_time >= cutoff:
             continue
-        path.unlink()
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
         removed.append(path)
     return removed
 
@@ -149,6 +153,27 @@ def _dbname(path: Path) -> str:
     return path.stem[: -(1 + _STAMP_WIDTH)]
 
 
+def _snapshot_tree(source: Path, destination: Path, *, prefer_link: bool = True) -> None:
+    """RAG 原文与 manifest 快照；备份优先硬链接，恢复必须复制。"""
+    if not source.is_dir():
+        return
+    destination.mkdir(parents=True, exist_ok=True)
+    for item in source.rglob("*"):
+        if not item.is_file():
+            continue
+        target = destination / item.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            continue
+        if prefer_link:
+            try:
+                os.link(item, target)
+                continue
+            except OSError:
+                pass
+        shutil.copy2(item, target)
+
+
 def run_backup(data_dir: Path, content_dir: Path) -> int:
     setup_logging(data_dir / "logs")
     backups_dir = data_dir / "backups"
@@ -156,6 +181,9 @@ def run_backup(data_dir: Path, content_dir: Path) -> int:
     stamp = datetime.now(timezone.utc).strftime(_FILE_TS_FMT)
 
     db_files = sorted(data_dir.glob("*.sqlite"))
+    rag_index = data_dir / "rag" / "index.sqlite"
+    if rag_index.is_file():
+        db_files.append(rag_index)
     if not db_files:
         _write_last(backups_dir, success=False)
         log_action("backup", status="failed", reason="no_db")
@@ -163,7 +191,12 @@ def run_backup(data_dir: Path, content_dir: Path) -> int:
         return 1
 
     for db in db_files:
-        _snapshot_sqlite(db, backups_dir / f"{db.stem}-{stamp}.sqlite")
+        name = "rag-index" if db == rag_index else db.stem
+        _snapshot_sqlite(db, backups_dir / f"{name}-{stamp}.sqlite")
+
+    rag_assets = backups_dir / f"rag-assets-{stamp}"
+    _snapshot_tree(data_dir / "local_docs", rag_assets / "local_docs")
+    _snapshot_tree(data_dir / "rag" / "manifests", rag_assets / "manifests")
 
     # ★ 墓碑必须在 DB 快照之后复制：若备份期间发生删除，后复制的墓碑仍能覆盖
     #   刚写入快照的旧数据；换机恢复只有备份目录时，这个快照是唯一的删除依据。
@@ -217,8 +250,14 @@ def run_restore(data_dir: Path) -> int:
     batch = [p for p in backups if _stamp(p) == latest]
 
     for backup_file in batch:
-        live = data_dir / f"{_dbname(backup_file)}.sqlite"
+        name = _dbname(backup_file)
+        live = data_dir / "rag" / "index.sqlite" if name == "rag-index" else data_dir / f"{name}.sqlite"
         _snapshot_sqlite(backup_file, live)
+
+    rag_assets = backups_dir / f"rag-assets-{latest}"
+    if rag_assets.is_dir():
+        _snapshot_tree(rag_assets / "local_docs", data_dir / "local_docs", prefer_link=False)
+        _snapshot_tree(rag_assets / "manifests", data_dir / "rag" / "manifests", prefer_link=False)
 
     # ★ **重放删除墓碑**（`docs/02 §1.4` 的 2026-11-08 裁定 · `docs/06 §15.3 B2.3`）：
     #   备份是"某时刻的快照"，它会把删除之后的行带回来 ⇒ 恢复完必须按墓碑再删一遍，

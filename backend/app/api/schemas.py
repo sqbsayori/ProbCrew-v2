@@ -40,6 +40,8 @@ __all__ = [
     "LoginRequest",
     "NoticeAckRequest",
     "PasswordChangeRequest",
+    "PrimarySourceRequest",
+    "RagDocumentPatch",
 ]
 
 
@@ -201,3 +203,20 @@ class AdminUserPatch(BaseModel):
             and self.password is None
             and not self.unlock
         )
+
+
+class RagDocumentPatch(BaseModel):
+    """发布或下线一个已索引版本。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: "str | None" = Field(default=None, pattern=r"^ver_[0-9a-f]{12}$", max_length=64)
+    published: bool
+
+
+class PrimarySourceRequest(BaseModel):
+    """切换知识检索主来源。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["legacy", "local", "hybrid"]

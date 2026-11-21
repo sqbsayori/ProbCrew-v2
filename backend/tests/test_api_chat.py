@@ -55,6 +55,11 @@ HINT = json.loads((CONTRACTS / "hint.schema.json").read_text(encoding="utf-8"))
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "w3.sqlite"))
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
+    monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(tmp_path / "docs"))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(tmp_path / "manifests"))
+    monkeypatch.setenv("PROBCREW_RAG_WORKER_ENABLED", "1")
+    monkeypatch.setenv("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")
     with TestClient(app) as test_client:
         yield test_client
 

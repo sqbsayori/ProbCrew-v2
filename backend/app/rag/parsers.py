@@ -1,0 +1,252 @@
+"""PDF / DOCX / Markdown / TXT 统一解析。"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable, Sequence
+
+ALLOWED_EXTENSIONS = frozenset({".pdf", ".docx", ".md", ".markdown", ".txt"})
+MAX_EXTRACTED_TEXT = 20 * 1024 * 1024
+PARSER_VERSION = "parser-v1"
+_BLANK = re.compile(r"\n\s*\n+")
+
+
+class ParseFailure(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class ParsedBlock:
+    text: str
+    heading_path: "tuple[str, ...]" = ()
+    page_start: "int | None" = None
+    page_end: "int | None" = None
+    paragraph_start: "int | None" = None
+    paragraph_end: "int | None" = None
+    kind: str = "paragraph"
+
+
+@dataclass(frozen=True)
+class ParseResult:
+    blocks: "tuple[ParsedBlock, ...]"
+    parser_version: str = PARSER_VERSION
+    encoding: "str | None" = None
+    page_count: "int | None" = None
+    mime_type: str = "application/octet-stream"
+    warnings: "tuple[str, ...]" = field(default_factory=tuple)
+
+
+def _clean(text: str) -> str:
+    return "\n".join(" ".join(line.split()) for line in text.replace("\x00", " ").splitlines()).strip()
+
+
+def _paragraph_blocks(text: str, *, page: "int | None" = None) -> "list[ParsedBlock]":
+    parts = [_clean(part) for part in _BLANK.split(text) if _clean(part)]
+    return [ParsedBlock(part, page_start=page, page_end=page) for part in parts]
+
+
+def parse_pdf(path: Path) -> ParseResult:
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:  # pragma: no cover - optional dependency
+        raise ParseFailure("parser_dependency_missing", "缺少 pypdf") from exc
+    try:
+        reader = PdfReader(str(path))
+    except Exception as exc:  # noqa: BLE001
+        raise ParseFailure("pdf_parse_failed", "PDF 无法读取") from exc
+    blocks: "list[ParsedBlock]" = []
+    total = 0
+    for page_number, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception:  # noqa: BLE001
+            text = ""
+        text = _clean(text)
+        if not text:
+            continue
+        total += len(text)
+        if total > MAX_EXTRACTED_TEXT:
+            raise ParseFailure("extracted_text_too_large", "PDF 提取文本超过 20MB")
+        for block in _paragraph_blocks(text, page=page_number):
+            blocks.append(block)
+    if not blocks:
+        raise ParseFailure("pdf_no_text", "PDF 无可提取文字层；首版不做 OCR")
+    return ParseResult(tuple(blocks), page_count=len(reader.pages), mime_type="application/pdf")
+
+
+def _heading_level(style_name: str) -> "int | None":
+    match = re.search(r"(\d+)$", style_name or "")
+    if not match:
+        return None
+    lowered = style_name.lower()
+    if lowered.startswith("heading") or style_name.startswith("标题"):
+        return max(1, min(9, int(match.group(1))))
+    return None
+
+
+def parse_docx(path: Path) -> ParseResult:
+    try:
+        from docx import Document
+    except ImportError as exc:  # pragma: no cover
+        raise ParseFailure("parser_dependency_missing", "缺少 python-docx") from exc
+    try:
+        document = Document(str(path))
+    except Exception as exc:  # noqa: BLE001
+        raise ParseFailure("docx_parse_failed", "DOCX 无法读取") from exc
+    stack: "list[tuple[int, str]]" = []
+    blocks: "list[ParsedBlock]" = []
+    paragraph_index = 0
+    table_index = 0
+    for item in document.iter_inner_content():
+        if hasattr(item, "style") and hasattr(item, "text"):
+            text = _clean(item.text)
+            paragraph_index += 1
+            if not text:
+                continue
+            level = _heading_level(getattr(item.style, "name", ""))
+            if level is not None:
+                while stack and stack[-1][0] >= level:
+                    stack.pop()
+                stack.append((level, text))
+                continue
+            blocks.append(ParsedBlock(
+                text,
+                heading_path=tuple(value for _, value in stack),
+                paragraph_start=paragraph_index,
+                paragraph_end=paragraph_index,
+                kind="paragraph",
+            ))
+        else:
+            table_index += 1
+            rows: "list[str]" = []
+            for row in item.rows:
+                cells = [_clean(cell.text) for cell in row.cells]
+                if any(cells):
+                    rows.append(" | ".join(cells))
+            if rows:
+                blocks.append(ParsedBlock(
+                    "\n".join(rows),
+                    heading_path=tuple(value for _, value in stack),
+                    paragraph_start=paragraph_index,
+                    paragraph_end=paragraph_index,
+                    kind=f"table:{table_index}",
+                ))
+    if not blocks:
+        raise ParseFailure("docx_no_text", "DOCX 无可提取正文")
+    return ParseResult(tuple(blocks), mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+def parse_markdown(path: Path) -> ParseResult:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ParseFailure("unsupported_encoding", "Markdown 不是 UTF-8") from exc
+    lines = text.replace("\x00", " ").splitlines()
+    stack: "list[tuple[int, str]]" = []
+    blocks: "list[ParsedBlock]" = []
+    paragraph: "list[str]" = []
+    paragraph_index = 0
+
+    def flush() -> None:
+        nonlocal paragraph, paragraph_index
+        joined = _clean("\n".join(paragraph))
+        if joined:
+            paragraph_index += 1
+            blocks.append(ParsedBlock(
+                joined, heading_path=tuple(v for _, v in stack),
+                paragraph_start=paragraph_index, paragraph_end=paragraph_index,
+            ))
+        paragraph = []
+
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", line)
+        if heading:
+            flush()
+            level = len(heading.group(1))
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, heading.group(2).strip()))
+            index += 1
+            continue
+        if line.strip().startswith("```"):
+            flush()
+            fence = line.strip()[:3]
+            code = [line]
+            index += 1
+            while index < len(lines):
+                code.append(lines[index])
+                if lines[index].strip().startswith(fence):
+                    break
+                index += 1
+            paragraph_index += 1
+            blocks.append(ParsedBlock(
+                _clean("\n".join(code)), heading_path=tuple(v for _, v in stack),
+                paragraph_start=paragraph_index, paragraph_end=paragraph_index, kind="code",
+            ))
+            index += 1
+            continue
+        if line.strip().startswith("|") and index + 1 < len(lines) and re.match(r"^\s*\|?[\s:|-]+\|", lines[index + 1]):
+            flush()
+            table = [line, lines[index + 1]]
+            index += 2
+            while index < len(lines) and lines[index].strip().startswith("|"):
+                table.append(lines[index])
+                index += 1
+            paragraph_index += 1
+            blocks.append(ParsedBlock(
+                _clean("\n".join(table)), heading_path=tuple(v for _, v in stack),
+                paragraph_start=paragraph_index, paragraph_end=paragraph_index, kind="table",
+            ))
+            continue
+        if not line.strip():
+            flush()
+        else:
+            paragraph.append(line)
+        index += 1
+    flush()
+    if not blocks:
+        raise ParseFailure("markdown_no_text", "Markdown 无可提取正文")
+    return ParseResult(tuple(blocks), encoding="utf-8", mime_type="text/markdown")
+
+
+def parse_text(path: Path) -> ParseResult:
+    raw = path.read_bytes()
+    encoding = "utf-8"
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            encoding = "gb18030"
+            text = raw.decode("gb18030")
+        except UnicodeDecodeError as exc:
+            raise ParseFailure("unsupported_encoding", "TXT 既不是 UTF-8 也不是 GB18030") from exc
+    blocks = tuple(_paragraph_blocks(text))
+    if not blocks:
+        raise ParseFailure("txt_no_text", "TXT 无可提取正文")
+    return ParseResult(blocks, encoding=encoding, mime_type="text/plain")
+
+
+def parse_file(path: Path) -> ParseResult:
+    suffix = path.suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise ParseFailure("unsupported_extension", f"不支持的文件类型：{suffix or '无扩展名'}")
+    if suffix == ".pdf":
+        return parse_pdf(path)
+    if suffix == ".docx":
+        return parse_docx(path)
+    if suffix in {".md", ".markdown"}:
+        return parse_markdown(path)
+    return parse_text(path)
+
+
+__all__ = [
+    "ALLOWED_EXTENSIONS", "MAX_EXTRACTED_TEXT", "PARSER_VERSION", "ParseFailure",
+    "ParseResult", "ParsedBlock", "parse_docx", "parse_file", "parse_markdown",
+    "parse_pdf", "parse_text",
+]

@@ -37,6 +37,12 @@ AUDIT_ACTIONS = frozenset(
         "reset_password",
         "delete_user",
         "delete_own_data",
+        "upload_rag_document",
+        "view_rag_documents",
+        "publish_rag_document",
+        "reindex_rag_document",
+        "delete_rag_document",
+        "switch_rag_source",
     }
 )
 

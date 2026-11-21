@@ -51,6 +51,15 @@ class Settings:
     corpus_dir: Path
     #: ★ W1 增量：L2 库文件（`backend/data/<DB_FILENAME>`）。
     db_path: Path
+    local_docs_dir: Path
+    rag_index_path: Path
+    rag_manifests_dir: Path
+    rag_source: str = "legacy"
+    rag_embedding_provider: str = "bge-small-zh-v1.5"
+    rag_worker_enabled: bool = True
+    rag_upload_max_bytes: int = 52_428_800
+    rag_upload_max_files: int = 20
+    rag_upload_total_bytes: int = 1_073_741_824
     log_max_bytes: int = LOG_MAX_BYTES
     log_backup_count: int = LOG_BACKUP_COUNT
 
@@ -72,6 +81,18 @@ def load_settings(env: "dict[str, str] | None" = None) -> Settings:
         content_dir=Path(source.get(ENV_PREFIX + "CONTENT_DIR", str(root / "content"))),
         corpus_dir=Path(source.get(ENV_PREFIX + "CORPUS_DIR", str(root / "backend" / "data" / "corpus"))),
         db_path=Path(source.get(ENV_PREFIX + "DB_PATH", str(root / "backend" / "data" / DB_FILENAME))),
+        local_docs_dir=Path(source.get(ENV_PREFIX + "LOCAL_DOCS_DIR", str(root / "backend" / "data" / "local_docs"))),
+        rag_index_path=Path(source.get(ENV_PREFIX + "RAG_INDEX_PATH", str(root / "backend" / "data" / "rag" / "index.sqlite"))),
+        rag_manifests_dir=Path(source.get(ENV_PREFIX + "RAG_MANIFESTS_DIR", str(root / "backend" / "data" / "rag" / "manifests"))),
+        rag_source=source.get(ENV_PREFIX + "RAG_SOURCE", "legacy").strip().lower(),
+        rag_embedding_provider=source.get(
+            ENV_PREFIX + "RAG_EMBEDDING_PROVIDER", "bge-small-zh-v1.5"
+        ).strip().lower(),
+        rag_worker_enabled=source.get(ENV_PREFIX + "RAG_WORKER_ENABLED", "1").strip().lower()
+        not in {"0", "false", "no", "off"},
+        rag_upload_max_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_BYTES", "52428800")),
+        rag_upload_max_files=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_FILES", "20")),
+        rag_upload_total_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_TOTAL_BYTES", "1073741824")),
     )
 
 

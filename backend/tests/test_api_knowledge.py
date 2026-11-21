@@ -35,6 +35,11 @@ VALIDATOR = Draft7Validator(KNOWLEDGE, registry=_registry())
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "knowledge.sqlite"))
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
+    monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(tmp_path / "docs"))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(tmp_path / "manifests"))
+    monkeypatch.setenv("PROBCREW_RAG_WORKER_ENABLED", "1")
+    monkeypatch.setenv("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")
     with TestClient(app) as test_client:
         yield test_client
 
@@ -167,7 +172,7 @@ def test_knowledge_search_reports_empty_and_unavailable(client, monkeypatch, tmp
     VALIDATOR.validate(empty.json())
     assert empty.json()["status"] == "empty" and empty.json()["hits"] == []
 
-    monkeypatch.setenv("PROBCREW_CORPUS_DIR", str(tmp_path / "missing"))
+    monkeypatch.setattr("app.rag.repository.primary_source", lambda *args, **kwargs: "local")
     unavailable = client.get(
         "/api/knowledge/search",
         params={"query": "贝叶斯公式"},

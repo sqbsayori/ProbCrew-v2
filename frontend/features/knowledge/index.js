@@ -276,18 +276,35 @@ function courseKnowledgeRag() {
 }
 
 function evidenceCard(hit) {
-  const kind = hit?.source_kind === 'note' ? '笔记' : '习题'
+  const kind = { note: '笔记', exercise: '习题', document: '本地资料' }[hit?.source_kind] || '课程资料'
   const source = typeof hit?.source_url === 'string' && hit.source_url
     ? el('a', { href: hit.source_url, target: '_blank', rel: 'noopener noreferrer', text: '查看原始来源' })
-    : null
+    : hit?.open_url ? el('button', {
+      class: 'button', type: 'button', text: '打开课程原文',
+      onclick: async (event) => {
+        const button = event.currentTarget
+        button.disabled = true
+        try {
+          const response = await get(hit.open_url, { raw: true })
+          const url = URL.createObjectURL(await response.blob())
+          const link = el('a', { href: url, download: hit?.title || '课程资料' })
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 30_000)
+        } finally {
+          button.disabled = false
+        }
+      },
+    }) : null
+  const path = Array.isArray(hit?.heading_path) && hit.heading_path.length ? hit.heading_path.join(' / ') : hit?.section
+  const pages = hit?.page_start ? `第 ${hit.page_start}${hit.page_end && hit.page_end !== hit.page_start ? `–${hit.page_end}` : ''} 页` : null
   return el('article', { class: 'knowledge__evidence' }, [
     el('div', { class: 'knowledge__evidence-head' }, [
       el('strong', { text: hit?.title || hit?.cite_id || '课程证据' }),
       el('span', { class: 'knowledge__evidence-kind', text: kind }),
     ]),
-    el('p', { class: 'knowledge__note', text: `${hit?.cite_id || '—'} · 第${hit?.chapter ?? '—'}章 · ${hit?.section || '—'}` }),
+    el('p', { class: 'knowledge__note', text: [hit?.cite_id || '—', pages, path || '—'].filter(Boolean).join(' · ') }),
     el('p', { text: hit?.excerpt || hit?.snippet || '证据正文暂不可用' }),
-    el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_rev || 'revision 未知'}`].filter(Boolean)),
+    el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`].filter(Boolean)),
   ])
 }
 

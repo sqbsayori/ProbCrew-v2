@@ -15,6 +15,7 @@ conftest 就绪后删除"）在本文件落地后**已可删除**；删不删由
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -23,3 +24,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
+
+# 测试默认不启动后台线程、不加载本地神经模型；需要验证 RAG 全链路的用例显式覆盖。
+os.environ.setdefault("PROBCREW_RAG_WORKER_ENABLED", "0")
+os.environ.setdefault("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")

@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/user.schema.json",
   "title": "账号（Account）",
   "description": "登录账号的对外视图。**任何接口都不得返回 password_hash** —— 本契约用 additionalProperties:false 把这条钉死：往响应里加字段会直接违反契约。账号是权限的唯一来源（服务端 identity/），前端藏菜单不算权限。★ 本文件**搬运自旧仓 `contracts/user.schema.json`**（ADR-0003 决策 1 指定的唯一搬运契约），**形状逐字保留**，只做「只增不改」允许的增量 —— 增量清单见 `x-v2-deviations`。",
-  "version": "v1.4",
+  "version": "v1.5",
   "type": "object",
   "additionalProperties": false,
   "required": ["user_id", "username", "display_name", "role", "status", "created_at"],
@@ -593,9 +593,15 @@
             "update_user",
             "reset_password",
             "delete_user",
-            "delete_own_data"
+            "delete_own_data",
+            "upload_rag_document",
+            "view_rag_documents",
+            "publish_rag_document",
+            "reindex_rag_document",
+            "delete_rag_document",
+            "switch_rag_source"
           ],
-          "description": "★ **已确认取值（2026-09-24 起草 · ✅ 2026-10-20 由 W1 / 域2 确认照用、不增删；枚举未变 ⇒ version 仍为 v1.3）**，逐项对应一条**已发布**的动作：`view_students` = `GET /api/admin/students`（数据视图）· `view_users` = `GET /api/admin/users` · `view_audit` = `GET /api/admin/audit`（**看审计本身也要留痕**）· `import_users` = `POST /api/admin/users/import` · `update_user` = `PATCH /api/admin/users/{id}` 的其余字段（角色 / 状态 / 锁定）· `reset_password` = 同一个 `PATCH` 的**重置密码**分支（它同时写 `adminPasswordResetResult.audit_written`）· `delete_user` = `DELETE /api/admin/users/{id}` · `delete_own_data` = **学生自己**的 `DELETE /api/me/data`（`docs/02 §3.1` 已裁定「**删除动作本身必须写一条审计**（谁删的、删了几行）」⇒ 因此 `actor_role` 可以是 `student`）。★ **不含 `export_students`**：`ADR-0002` 的散文里提到管理员「导出 CSV」，但 v2 的 **25 条 path 里没有导出端点** ⇒ 按 `docs/04 §5` 口径 3「从未发布过的取值不进枚举」处理。★ **只增不改**：新增动作 = 加一个枚举值 + 记一笔（`docs/04 §6`）。"
+          "description": "逐项对应一条已发布动作；RAG 管理新增上传、查看、发布、重建、软删除和主来源切换。审计 detail 只记 ID、数量、版本和来源枚举，不记录教材正文。"
         },
         "detail": {
           "type": "object",
@@ -690,6 +696,12 @@
       "shape_choice": "★ **`mastery[]` 用跨文件 `$ref` 复用** `mastery.schema.json#/definitions/topicProgress`（形状只有一个家）· **`recent_attempts[]` 内联**：它是**摘要**（`attempt_id` / `item_id` / `correct` / `hint_used` / `source` / `created_at`），**不含** `answer_raw` / `expected` —— 不是 `attempt` 的视图，因此不复用、也不假装是。",
       "boundary_evaluation": "★ **`docs/01 §9` 把「跨用户聚合」列为排除项**：本行里的 `attempt_count` / `correct_count` / `mastery` 全部是**该生自己的**计数；形状里刻意**没有**平均分 / 排名 / 分布 / 热力图字段（连可算的原料都不给页面的「顺手聚合」留口子）。",
       "compat": "只新增一个 `definitions` 条目 + 一处跨文件 `$ref`（指向**已存在**的 `mastery` 定义）：没有任何既有字段被删改或收紧；`docs/04 §5` 口径下属兼容变更。"
+    },
+    "increment_v1_5": {
+      "changed": "新增 RAG 管理的六个 `auditRow.action` 枚举值，本文件 version 提到 v1.5",
+      "why": "上传、查看、发布、重建、软删除和主来源切换都属于管理员对课程资料的高影响动作，必须留下可追责记录。",
+      "privacy": "detail 只允许 document_id、version_id、数量、字节数、作用域和来源枚举，不记录教材正文或学生内容。",
+      "compat": "仅新增枚举值；既有 8 个动作不变，属于 `docs/04 §5` 的兼容变更。"
     }
   },
   "examples": [

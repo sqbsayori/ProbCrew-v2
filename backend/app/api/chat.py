@@ -32,7 +32,8 @@ from app.graph.events import encode_frame
 from app.graph.runner import CHAT_SLOTS, message_for, stream_run
 from app.identity.auth import AuthContext
 from app.learning import store
-from app.tools import llm, retrieval
+from app.rag import search as rag_search
+from app.tools import llm
 from app.tools.endpoint import EndpointRejection, validate_endpoint
 
 __all__ = ["PROVIDERS", "router"]
@@ -213,7 +214,7 @@ def _validate_corpus_refs(payload: ChatRequest) -> None:
     ids = [ref.id for ref in payload.context.refs if ref.kind == "corpus"]
     if not ids:
         return
-    found = {document.cite_id for document in retrieval.documents_by_ids(ids)}
+    found = {hit["cite_id"] for hit in rag_search.selected(ids)}
     missing = [cite_id for cite_id in ids if cite_id not in found]
     if missing:
         raise AppError(
