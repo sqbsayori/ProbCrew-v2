@@ -70,3 +70,19 @@ def test_ingest_rejects_unknown_license(tmp_path: Path) -> None:
         assert "CC-BY-4.0" in str(exc)
     else:
         raise AssertionError("未知许可必须拒绝汇入")
+
+
+def test_exercise_question_and_solution_stay_in_the_same_unit() -> None:
+    script = _script()
+    text = script.tex_to_text(
+        "\\begin{exercise}求条件概率。\\end{exercise}\n"
+        "\\begin{solution}由定义计算。\\end{solution}\n"
+        "\\begin{exercise}求独立事件的概率。\\end{exercise}\n"
+        "\\begin{solution}由乘法公式计算。\\end{solution}"
+    )
+
+    units = script.split_exercise_units(text)
+
+    assert len(units) == 2
+    assert "求条件概率" in units[0] and "由定义计算" in units[0]
+    assert "求独立事件的概率" in units[1] and "由乘法公式计算" in units[1]

@@ -19,13 +19,15 @@ if str(BACKEND) not in sys.path:
 from app.tools.retrieval import load_corpus, search  # noqa: E402
 
 DEFAULT_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases.json"
+DEFAULT_HOLDOUT_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases-heldout.json"
+DEFAULT_CHALLENGE_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases-challenge.json"
 DEFAULT_CORPUS = BACKEND / "data" / "corpus" / "lecturenote"
 
 
 def _load_cases(path: Path) -> "list[dict[str, Any]]":
     cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
-    if len(cases) != 60:
-        raise ValueError(f"RAG 金标准集应为 60 题，实际 {len(cases)}")
+    if len(cases) not in {24, 60, 120}:
+        raise ValueError(f"RAG 评测集应为 24、60 或 120 题，实际 {len(cases)}")
     ids = [case["case_id"] for case in cases]
     if len(ids) != len(set(ids)):
         raise ValueError("RAG case_id 有重复")
@@ -42,6 +44,9 @@ def evaluate(
     *,
     limit: int = 10,
     mode: str = "bm25",
+    suite_name: str = "rag-d2-s1",
+    embedding_provider: str = "hash",
+    rrf_dense_weight: float = 0.20,
 ) -> "dict[str, Any]":
     documents = load_corpus(corpus_dir)
     known = {document.cite_id for document in documents}
@@ -53,7 +58,14 @@ def evaluate(
     latencies: "list[float]" = []
     for case in cases:
         started = time.perf_counter()
-        result = search(case["query"], corpus_dir=corpus_dir, limit=limit, mode=mode)
+        result = search(
+            case["query"],
+            corpus_dir=corpus_dir,
+            limit=limit,
+            mode=mode,
+            embedding_provider=embedding_provider,
+            rrf_dense_weight=rrf_dense_weight,
+        )
         elapsed = (time.perf_counter() - started) * 1000
         latencies.append(elapsed)
         hits = (result.value or {}).get("hits", []) if result.ok else []
@@ -83,8 +95,9 @@ def evaluate(
     ordered = sorted(latencies)
     p95 = ordered[max(0, math.ceil(0.95 * len(ordered)) - 1)] if ordered else 0.0
     return {
-        "suite": f"rag-d1-{mode}",
+        "suite": f"{suite_name}-{mode}",
         "retrieval_mode": mode,
+        "embedding_provider": embedding_provider,
         "summary": {
             "total": len(rows),
             "answerable": len(answerable_rows),
@@ -108,26 +121,59 @@ def evaluate(
 
 def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(prog="scripts/rag_eval.py")
-    parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    parser.add_argument("--cases", type=Path)
+    parser.add_argument("--split", choices=("regression", "heldout", "challenge", "all"), default="regression")
     parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS)
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--mode", choices=("bm25", "dense", "hybrid", "adaptive"), default="adaptive")
+    parser.add_argument("--embedding-provider", choices=("hash", "bge-small-zh-v1.5"), default="hash")
+    parser.add_argument("--dense-weight", type=float, default=0.20)
     parser.add_argument("--ablation", action="store_true")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--no-gate", action="store_true")
     args = parser.parse_args(argv)
     try:
-        cases = _load_cases(args.cases)
+        if args.cases:
+            cases = _load_cases(args.cases)
+            suite_name = args.cases.stem
+        elif args.split == "heldout":
+            cases = _load_cases(DEFAULT_HOLDOUT_CASES)
+            suite_name = "rag-d2-s1-heldout"
+        elif args.split == "challenge":
+            cases = _load_cases(DEFAULT_CHALLENGE_CASES)
+            suite_name = "rag-d2-s1-challenge"
+        elif args.split == "all":
+            cases = _load_cases(DEFAULT_CASES) + _load_cases(DEFAULT_HOLDOUT_CASES)
+            suite_name = "rag-d2-s1-all"
+        else:
+            cases = _load_cases(DEFAULT_CASES)
+            suite_name = "rag-d2-s1-regression"
         if args.ablation:
             report = {
-                "suite": "rag-d1-ablation",
+                "suite": f"{suite_name}-ablation",
                 "modes": {
-                    mode: evaluate(cases, args.corpus_dir, limit=args.limit, mode=mode)["summary"]
+                    mode: evaluate(
+                        cases,
+                        args.corpus_dir,
+                        limit=args.limit,
+                        mode=mode,
+                        suite_name=suite_name,
+                        embedding_provider=args.embedding_provider,
+                        rrf_dense_weight=args.dense_weight,
+                    )["summary"]
                     for mode in ("bm25", "dense", "hybrid", "adaptive")
                 },
             }
         else:
-            report = evaluate(cases, args.corpus_dir, limit=args.limit, mode=args.mode)
+            report = evaluate(
+                cases,
+                args.corpus_dir,
+                limit=args.limit,
+                mode=args.mode,
+                suite_name=suite_name,
+                embedding_provider=args.embedding_provider,
+                rrf_dense_weight=args.dense_weight,
+            )
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(f"[失败] {exc}")
         return 2

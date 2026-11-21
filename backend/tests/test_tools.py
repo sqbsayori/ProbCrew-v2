@@ -506,6 +506,59 @@ def test_retrieval_rewrites_known_lecture_aliases(tmp_path: Path) -> None:
     assert law.ok is True and law.value["hits"][0]["cite_id"] == "notes-02-01"
 
 
+def test_query_rewrite_preserves_chinese_and_appends_symbol_aliases() -> None:
+    rewritten = retrieval.rewrite_query("协方差为零时随机变量和差的方差")
+
+    assert "协方差" in rewritten
+    assert "方差" in rewritten
+    assert "Cov" in rewritten
+    assert "Var" in rewritten
+    assert "协Var" not in rewritten
+
+
+def test_strong_concept_rule_can_bypass_coverage_but_generic_variance_cannot(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="notes",
+        chapter=5,
+        section=1,
+        body=r"若 $\operatorname{Cov}(X,Y)=0$, 则 $\operatorname{Var}(X\pm Y)=\operatorname{Var}(X)+\operatorname{Var}(Y)$.",
+    )
+
+    concept = retrieval.search("协方差为零时随机变量和差的方差", corpus_dir=tmp_path)
+    generic = retrieval.search("蒙特卡洛积分方差缩减", corpus_dir=tmp_path)
+
+    assert concept.ok is True
+    assert concept.value["hits"][0]["cite_id"] == "notes-05-01"
+    assert generic.ok is False
+    assert generic.reason == CITE_UNAVAILABLE
+
+
+def test_adjacent_chunks_share_weak_retrieval_context(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="question",
+        chapter=3,
+        section=1,
+        body="设点随机落在半径为 R 的圆周上，求落点横坐标的概率密度。",
+        title="第3章笔记",
+    )
+    write_section(
+        tmp_path,
+        slug="answer",
+        chapter=3,
+        section=1,
+        body="由上一步得到 f(x) 的最终表达式。",
+        title="第3章笔记",
+    )
+
+    result = retrieval.search("圆周上的随机点横坐标", corpus_dir=tmp_path, limit=5)
+    cite_ids = [hit["cite_id"] for hit in result.value["hits"]]
+
+    assert "question-03-01" in cite_ids
+    assert "answer-03-01" in cite_ids
+
+
 def test_dense_and_hybrid_modes_return_evidence_with_mode_metadata(tmp_path: Path) -> None:
     write_section(tmp_path, slug="notes", chapter=2, section=1, body="Bayes 公式与后验概率。")
     dense = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="dense")
@@ -513,6 +566,7 @@ def test_dense_and_hybrid_modes_return_evidence_with_mode_metadata(tmp_path: Pat
     assert dense.ok is True and dense.value["retrieval_mode"] == "dense"
     assert hybrid.ok is True and hybrid.value["retrieval_mode"] == "hybrid"
     assert hybrid.value["embedding_model"] == retrieval.EMBEDDING_MODEL
+    assert hybrid.value["embedding_provider"] == "hash"
     assert hybrid.value["hits"][0]["content"].startswith("Bayes 公式")
     adaptive = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="adaptive")
     assert adaptive.ok is True and adaptive.value["retrieval_mode"] == "adaptive"
@@ -521,6 +575,13 @@ def test_dense_and_hybrid_modes_return_evidence_with_mode_metadata(tmp_path: Pat
 def test_retrieval_rejects_an_unknown_mode(tmp_path: Path) -> None:
     write_section(tmp_path, slug="notes", chapter=1, section=1, body="条件概率。")
     result = retrieval.search("条件概率", corpus_dir=tmp_path, mode="neural")
+    assert result.ok is False
+    assert result.reason == PARSE_ERROR
+
+
+def test_retrieval_rejects_an_unknown_embedding_provider(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=1, section=1, body="条件概率。")
+    result = retrieval.search("条件概率", corpus_dir=tmp_path, embedding_provider="unknown")
     assert result.ok is False
     assert result.reason == PARSE_ERROR
 

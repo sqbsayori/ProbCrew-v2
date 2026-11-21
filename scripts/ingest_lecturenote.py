@@ -24,10 +24,12 @@ SOURCE_FILE = "lecturenote.tex"
 SOURCE_LICENSE = "CC-BY-4.0"
 PINNED_REVISION = "e5b7e1047970c290256fdea2957a278aad89ef7f"
 MAX_CHUNK_CHARS = 1800
+MAX_EXERCISE_UNIT_CHARS = 5000
 
 SECTION = re.compile(r"\\section\*?\{([^}]*)\}")
 NOTE_TITLE = re.compile(r"^第(?P<chapter>\d+)章笔记$")
 EXERCISE_TITLE = re.compile(r"^第(?P<chapter>\d+)章习题$")
+EXERCISE_MARKER = re.compile(r"(?m)^【习题(?:（[^】]*）)?】\s*$")
 
 
 @dataclass(frozen=True)
@@ -178,10 +180,40 @@ def chunk_text(text: str, *, max_chars: int = MAX_CHUNK_CHARS) -> "list[str]":
     return chunks
 
 
-def _write_document(out_dir: Path, *, section: SourceSection, index: int, body: str, revision: str) -> Path:
+def split_exercise_units(text: str) -> "list[str]":
+    """把习题 section 按“题目开始”切成语义单元，每题连同其解答留在同一单元。
+
+    第一个题目前若只有 LaTeX 计数器等短前缀，归入第一题；没有题目标记时退回普通段落切块。
+    """
+    markers = list(EXERCISE_MARKER.finditer(text))
+    if not markers:
+        return chunk_text(text)
+    units: "list[str]" = []
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(text)
+        unit = text[marker.start() : end].strip()
+        if index == 0:
+            prefix = text[: marker.start()].strip()
+            if prefix:
+                unit = f"{prefix}\n\n{unit}"
+        if len(unit) > MAX_EXERCISE_UNIT_CHARS:
+            raise ValueError(f"单道习题超过 {MAX_EXERCISE_UNIT_CHARS} 字符，拒绝静默拆分：{unit[:80]}")
+        units.append(unit)
+    return units
+
+
+def _write_document(
+    out_dir: Path,
+    *,
+    section: SourceSection,
+    index: int,
+    body: str,
+    revision: str,
+    label: str,
+) -> Path:
     prefix = "n" if section.kind == "note" else "e"
     cite_id = f"probnote-c{section.chapter:02d}-{prefix}{index:03d}"
-    title = f"{section.title} · 片段 {index}"
+    title = f"{section.title} · {label}"
     source_url = f"{SOURCE_REPO}/blob/{revision}/{SOURCE_FILE}#L{section.start_line}-L{section.end_line}"
     path = out_dir / f"ch{section.chapter:02d}" / f"{section.kind}-{index:03d}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -224,8 +256,17 @@ def ingest(source: Path, out_dir: Path, *, revision: "str | None" = None) -> "di
         index = counters.get(key, 0) + 1
         counters[key] = index
         clean = tex_to_text(section.body)
-        for chunk in chunk_text(clean):
-            path = _write_document(out_dir, section=section, index=index, body=chunk, revision=actual_revision)
+        chunks = split_exercise_units(clean) if section.kind == "exercise" else chunk_text(clean)
+        for chunk in chunks:
+            label = f"第 {index} 题" if section.kind == "exercise" else f"片段 {index}"
+            path = _write_document(
+                out_dir,
+                section=section,
+                index=index,
+                body=chunk,
+                revision=actual_revision,
+                label=label,
+            )
             files.append(str(path.relative_to(out_dir)))
             index += 1
             counters[key] = index
@@ -240,6 +281,7 @@ def ingest(source: Path, out_dir: Path, *, revision: "str | None" = None) -> "di
         "excluded": ["simulation"],
         "chapters": len({section.chapter for section in sections}),
         "sections": len(sections),
+        "chunking": "semantic_exercise_units",
         "chunks": len(files),
         "files": files,
     }

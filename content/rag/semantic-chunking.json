@@ -1,0 +1,23 @@
+{
+  "version": "lecturenote-semantic-v1",
+  "source_revision": "e5b7e1047970c290256fdea2957a278aad89ef7f",
+  "chunking": "semantic_exercise_units",
+  "chunks": 111,
+  "notes": 16,
+  "exercises": 95,
+  "rules": [
+    "笔记仍按段落窗口切分，并保留同章节相邻块弱上下文",
+    "习题按【习题】标记切分，每题连同后续【解答】保持在同一语义单元",
+    "题块 cite_id 使用章节内稳定题序，如 probnote-c05-e010",
+    "单题超过 5000 字符时拒绝静默拆分",
+    "不同习题之间不共享邻接上下文"
+  ],
+  "evaluation": {
+    "regression_recall_at_5": 1.0,
+    "heldout_recall_at_5": 0.98,
+    "all_120_recall_at_5": 0.99,
+    "challenge_recall_at_5": 0.95,
+    "unanswerable_accuracy": 1.0,
+    "false_answer_rate": 0.0
+  }
+}

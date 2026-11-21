@@ -1,8 +1,8 @@
 """本地语料检索工具 —— W4 · T1（``docs/06 §11`` 的 W4 行 · F10 的检索侧）。
 
-**只做词法检索**（决策 1A —— ``docs/02 §1.3`` / §3.3：不用嵌入、不用重排权重、不下载任何模型权重）：
-BM25 + 中文 bigram。**不承诺召回率** —— F10 是 SHOULD，验收只要求"命中带出处 / 无命中如实说明"
-（``docs/01 §4.1`` 的 F10 行）。
+D1 主路径是 BM25 + 中文 bigram；D2 增加可选的 dense/hybrid/adaptive 实验通道。运行期默认仍以
+BM25 为主，只有 BM25 无结果时才由 dense 兜底。检索不承诺任何语料外的答案：没有可信命中就必须
+返回 ``cite_unavailable``。
 
 形状（计划 §4.7① 写死）：
 
@@ -34,14 +34,20 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from app.core.config import load_settings
 from app.core.logging import log_action
 from app.tools import CITE_UNAVAILABLE, PARSE_ERROR, ToolResult
-from app.tools.embedding import MODEL_ID as EMBEDDING_MODEL, cosine, embed_text
+from app.tools.embedding import (
+    MODEL_ID as EMBEDDING_MODEL,
+    PROVIDERS as EMBEDDING_PROVIDERS,
+    embedding_model_id,
+    embed_texts,
+)
 
 #: 默认语料根 —— ``<repo>/backend/data/corpus``（``__file__`` 推导，不依赖 cwd）。
 DEFAULT_CORPUS_DIR = Path(__file__).resolve().parents[2] / "data" / "corpus"
@@ -58,17 +64,32 @@ BM25_B = 0.75
 SNIPPET_MAX = 120
 
 #: 生成用证据正文上界；远大于摘要，避免模型只看到一句残片。
-EVIDENCE_MAX = 1800
+EVIDENCE_MAX = 5000
 
 #: 查询词元覆盖率下界：防止“傅里叶变换”只因共享“变换”两个字而被误召回。
 MIN_QUERY_COVERAGE = 0.30
 
-#: D2 检索模式；默认仍走 BM25，运行期答题显式选择 hybrid。
+#: 相邻 chunk 作为弱上下文时的 BM25 权重。它只用于修复“题目在上一块、解答在下一块”的切块边界，
+#: 不能把相邻正文当成当前 cite_id 的逐字证据。
+NEIGHBOR_TOKEN_WEIGHT = 0.10
+
+#: 上下文覆盖率必须高于普通门限，避免超纲问题借相邻段落里的通用词越过拒答边界。
+MIN_CONTEXT_COVERAGE = 0.35
+
+#: 强概念命中的旁路门限。只有同时满足完整的查询触发词和讲义标记词时才启用，避免把单一
+#: 词元（例如“方差”）当成越过覆盖率门限的理由。
+CONCEPT_GATE_MIN = 8.0
+
+#: D2 检索模式；运行期答题使用 adaptive。
 RETRIEVAL_MODES = frozenset({"bm25", "dense", "hybrid", "adaptive"})
 RRF_K = 60
 RRF_BM25_WEIGHT = 0.80
 RRF_DENSE_WEIGHT = 0.20
 CANDIDATE_LIMIT = 20
+
+#: BGE v1.5 的 cosine 分数下限。阈值只用回归集校准，留出集只做最终复核；低于阈值的文档不进入
+#: 神经 dense/hybrid 候选，避免语义模型把完全无关问题强行映射到某段讲义。
+NEURAL_MIN_SCORE = 0.35
 
 #: 讲义与项目知识点的稳定别名；只做确定性替换，不调用模型。
 QUERY_SYNONYMS: "dict[str, tuple[str, ...]]" = {
@@ -79,9 +100,19 @@ QUERY_SYNONYMS: "dict[str, tuple[str, ...]]" = {
     "方差": ("Var",),
     "协方差": ("Cov",),
     "数学期望": ("E",),
-    "极大似然估计": ("ln P",),
+    "极大似然估计": ("ln P 最大",),
+    "条件密度": ("条件概率密度", "f_{X|Y}", "f_{Y|X}", "归一化"),
+    "二项分布": ("mathcal{B}", "C_n", "C_m", "展开式", "系数"),
+    "贝叶斯更新": ("Bayes", "后验概率", "先验概率", "P(B|A)"),
+    "后验概率": ("P(B|A)", "Bayes"),
+    "独立变量": ("独立随机变量",),
+    "乘积期望": ("E(XY)", "EXEY", "乘积的期望"),
+    "重期望": ("条件数学期望", "E(E(X|Y))", "重期望公式"),
+    "条件期望": ("条件数学期望", "E(X|Y)"),
+    "母函数": ("g(s)", "h(s)", "aX+b"),
+    "装配概率": ("P(X<Y)", "装入", "Gauss"),
     "二项式系数": ("C_n",),
-    "arctan 变换": ("arctan 随机变量函数 概率密度",),
+    "arctan 变换": ("arctan",),
     "特征函数": ("phi",),
     "正负无穷": ("正无穷 负无穷",),
     "极限": ("lim",),
@@ -114,6 +145,8 @@ QUERY_STOP_PHRASES: "tuple[str, ...]" = (
 
 #: 查询概念 → 讲义中的确定性符号；命中时给 BM25 加一个可解释的轻量短语权重。
 CONCEPT_BOOSTS: "tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...]" = (
+    (("协方差", "方差"), ("Cov(", "operatorname{Cov}", "Var(", "operatorname{Var}"), 14.0),
+    (("极大似然", "lambda"), ("ln P", "ln\\lambda", "lambda"), 10.0),
     (("二项式系数", "卷积"), ("C_n", "C_m", "展开式", "C_{m+n}"), 8.0),
     (("方差",), ("Var(", "\\operatorname{Var}"), 5.0),
     (("协方差",), ("Cov(", "\\operatorname{Cov}"), 5.0),
@@ -127,6 +160,16 @@ CONCEPT_BOOSTS: "tuple[tuple[tuple[str, ...], tuple[str, ...], float], ...]" = (
     (("独立", "方差"), ("Var(", "X_iX_j", "相互独立"), 8.0),
     (("期望", "方差"), ("EX", "Var("), 8.0),
     (("三门", "后验"), ("A_1", "B|A", "3号门"), 10.0),
+)
+
+#: 需要多个标记**同时出现**才成立的强概念救援规则。用于避免 ``lim``、``F(x)`` 这类在讲义中
+#: 到处存在的通用记号把普通覆盖率失败无差别地放行。
+CONCEPT_RESCUES: "tuple[tuple[tuple[str, ...], tuple[tuple[str, ...], ...], float], ...]" = (
+    (
+        ("正负无穷", "极限"),
+        (("x\\to\\infty", "x\\to+\\infty"), ("x\\to-\\infty", "x\\to -\\infty")),
+        20.0,
+    ),
 )
 
 #: 许可白名单枚举（``docs/02 §1.3`` 规则 1）—— ★ **不在枚举内的语料不可用**（不是"警告后照用"）。
@@ -152,6 +195,11 @@ class Document:
     source_rev: str
     body: str
     tokens: "tuple[str, ...]"
+    neighbor_tokens: "tuple[str, ...]" = ()
+    weighted_counts: "dict[str, float]" = field(default_factory=dict, compare=False, repr=False)
+    context_length: float = 0.0
+    corpus_document_frequencies: "dict[str, int]" = field(default_factory=dict, compare=False, repr=False)
+    corpus_average_length: float = 0.0
 
 
 def tokenize(text: str) -> "list[str]":
@@ -167,15 +215,29 @@ def tokenize(text: str) -> "list[str]":
     return tokens
 
 
-def rewrite_query(query: str) -> str:
-    """把项目常用名称替换成讲义中的确定表述（失败不影响原查询）。"""
-    rewritten = query
+def clean_query(query: str) -> str:
+    """移除问句功能词并压缩空白；不改变领域词和符号。"""
+    cleaned = query
     for phrase in QUERY_STOP_PHRASES:
-        rewritten = rewritten.replace(phrase, " ")
-    for source, aliases in QUERY_SYNONYMS.items():
+        cleaned = cleaned.replace(phrase, " ")
+    return " ".join(cleaned.split())
+
+
+def rewrite_query(query: str) -> str:
+    """清理问句噪声，并**追加**讲义中的确定性别名。
+
+    不能把中文原词直接替换成符号：``协方差`` 在某些规则顺序下会被 ``方差 → Var`` 误伤成
+    ``协Var``，而 ``特征函数 → phi`` 又会丢掉原词。这里保留原查询，只追加最长匹配的别名；
+    这样既增加讲义符号的召回面，也不破坏中文词法证据。
+    """
+    rewritten = clean_query(query)
+    expansions: "list[str]" = []
+    # 最长优先：先识别“协方差”，避免短的“方差”同时误判；所有匹配都基于同一份清理后文本，
+    # 不对已经追加的展开串做二次替换。
+    for source in sorted(QUERY_SYNONYMS, key=len, reverse=True):
         if source in rewritten:
-            rewritten = rewritten.replace(source, aliases[0])
-    return " ".join(rewritten.split())
+            expansions.extend(QUERY_SYNONYMS[source])
+    return " ".join([rewritten, *expansions]).strip()
 
 
 def parse_front_matter(text: str) -> "tuple[dict[str, str], str] | None":
@@ -226,32 +288,121 @@ def load_document(path: Path) -> "Document | None":
     )
 
 
-def load_corpus(corpus_dir: Path) -> "list[Document]":
-    """扫描 ``corpus_dir/**/*.md``，返回可用文档（按 ``cite_id`` 升序 ⇒ 确定性）。"""
+def _load_corpus_uncached(corpus_dir: Path) -> "list[Document]":
+    """扫描并建立相邻 chunk 的弱上下文索引。"""
     if not corpus_dir.is_dir():
         return []
     documents = [document for path in sorted(corpus_dir.rglob("*.md")) if (document := load_document(path))]
     documents.sort(key=lambda document: document.cite_id)
-    return documents
+    contextual: "list[Document]" = []
+    for index, document in enumerate(documents):
+        neighbors: "list[str]" = []
+        # 习题已按“题目 + 解答”形成完整语义单元，不再引入跨题邻接；只有仍按窗口切分的
+        # 笔记块需要相邻上下文来补全跨段定义/证明。
+        if "笔记" in document.section:
+            for neighbor_index in (index - 1, index + 1):
+                if not 0 <= neighbor_index < len(documents):
+                    continue
+                neighbor = documents[neighbor_index]
+                if (neighbor.chapter, neighbor.section) != (document.chapter, document.section):
+                    continue
+                neighbors.extend(neighbor.tokens)
+        weighted = Counter(document.tokens)
+        if neighbors:
+            weighted.update(
+                {
+                    token: count * NEIGHBOR_TOKEN_WEIGHT
+                    for token, count in Counter(neighbors).items()
+                }
+            )
+        contextual.append(
+            replace(
+                document,
+                neighbor_tokens=tuple(neighbors),
+                weighted_counts=dict(weighted),
+                context_length=sum(weighted.values()),
+            )
+        )
+    if not contextual:
+        return []
+    document_frequencies: Counter[str] = Counter()
+    for document in contextual:
+        document_frequencies.update(set(document.weighted_counts))
+    average_length = sum(document.context_length for document in contextual) / len(contextual)
+    return [
+        replace(
+            document,
+            corpus_document_frequencies=dict(document_frequencies),
+            corpus_average_length=average_length,
+        )
+        for document in contextual
+    ]
+
+
+def _corpus_signature(corpus_dir: Path) -> "tuple[tuple[str, int, int], ...]":
+    """返回语料路径、mtime 和大小签名，用于失效缓存。"""
+    if not corpus_dir.is_dir():
+        return ()
+    return tuple(
+        (str(path), path.stat().st_mtime_ns, path.stat().st_size)
+        for path in sorted(corpus_dir.rglob("*.md"))
+    )
+
+
+@lru_cache(maxsize=8)
+def _load_corpus_cached(corpus_dir: str, signature: "tuple[tuple[str, int, int], ...]") -> "tuple[Document, ...]":
+    del signature  # 只参与缓存键；文件内容由 _load_corpus_uncached 读取。
+    return tuple(_load_corpus_uncached(Path(corpus_dir)))
+
+
+def load_corpus(corpus_dir: Path) -> "list[Document]":
+    """扫描 ``corpus_dir/**/*.md``，返回可用文档（按 ``cite_id`` 升序 ⇒ 确定性）。
+
+    解析结果按“目录 + 文件 mtime/大小签名”缓存；文件变化后自动失效。
+    """
+    directory = Path(corpus_dir)
+    return list(_load_corpus_cached(str(directory), _corpus_signature(directory)))
+
+
+def _concept_boost(query: str, document: Document) -> float:
+    """返回查询与文档同时具备完整概念触发词和讲义标记时的可解释加权。"""
+    haystack = f"{document.title}\n{document.section}\n{document.body}".lower()
+    direct = sum(
+        weight
+        for triggers, markers, weight in CONCEPT_BOOSTS
+        if all(trigger.lower() in query.lower() for trigger in triggers)
+        and any(marker.lower() in haystack for marker in markers)
+    )
+    rescued = sum(
+        weight
+        for triggers, marker_groups, weight in CONCEPT_RESCUES
+        if all(trigger.lower() in query.lower() for trigger in triggers)
+        and all(any(marker.lower() in haystack for marker in group) for group in marker_groups)
+    )
+    return direct + rescued
 
 
 def rank(
     query: str, documents: Sequence[Document], limit: int
 ) -> "list[tuple[float, Document]]":
     """BM25 排序；**并列按 `cite_id` 升序**（同一份语料每次同一顺序）。"""
-    terms = tokenize(rewrite_query(query))
+    effective_query = rewrite_query(query)
+    terms = tokenize(effective_query)
     if not terms or not documents:
         return []
-    lengths = [len(document.tokens) for document in documents]
-    average = sum(lengths) / len(lengths)
-    document_frequencies: Counter[str] = Counter()
-    for document in documents:
-        document_frequencies.update(set(document.tokens))
+    counts_by_document = [document.weighted_counts or Counter(document.tokens) for document in documents]
+    lengths = [document.context_length or len(document.tokens) for document in documents]
+    average = documents[0].corpus_average_length or sum(lengths) / len(lengths)
+    if documents[0].corpus_document_frequencies:
+        document_frequencies = documents[0].corpus_document_frequencies
+    else:
+        document_frequencies = Counter()
+        for counts in counts_by_document:
+            document_frequencies.update(set(counts))
 
     scored: "list[tuple[float, Document]]" = []
     wanted = set(terms)
-    for document, length in zip(documents, lengths):
-        counts = Counter(document.tokens)
+    for document, counts, length in zip(documents, counts_by_document, lengths):
         score = 0.0
         for term in wanted:
             frequency = counts.get(term, 0)
@@ -261,15 +412,14 @@ def rank(
             inverse = math.log(1 + (len(documents) - seen + 0.5) / (seen + 0.5))
             denominator = frequency + BM25_K1 * (1 - BM25_B + BM25_B * length / average)
             score += inverse * frequency * (BM25_K1 + 1) / denominator
-        coverage = len(wanted & set(document.tokens)) / len(wanted)
-        if score > 0 and coverage >= MIN_QUERY_COVERAGE:
-            haystack = f"{document.title}\n{document.section}\n{document.body}".lower()
-            boost = sum(
-                weight
-                for triggers, markers, weight in CONCEPT_BOOSTS
-                if all(trigger.lower() in query.lower() for trigger in triggers)
-                and any(marker.lower() in haystack for marker in markers)
-            )
+        own_coverage = len(wanted & set(document.tokens)) / len(wanted)
+        context_coverage = len(wanted & (set(document.tokens) | set(document.neighbor_tokens))) / len(wanted)
+        boost = _concept_boost(effective_query, document) if score > 0 else 0.0
+        if score > 0 and (
+            own_coverage >= MIN_QUERY_COVERAGE
+            or context_coverage >= MIN_CONTEXT_COVERAGE
+            or boost >= CONCEPT_GATE_MIN
+        ):
             scored.append((score + boost, document))
     scored.sort(key=lambda item: (-item[0], item[1].cite_id))
     return scored[:limit]
@@ -281,18 +431,27 @@ def _coverage(terms: Sequence[str], document: Document) -> float:
 
 
 def dense_rank(
-    query: str, documents: Sequence[Document], limit: int
+    query: str,
+    documents: Sequence[Document],
+    limit: int,
+    *,
+    provider: str = "hash",
 ) -> "list[tuple[float, Document]]":
-    """固定维度本地向量检索；仍使用查询覆盖率门限防止超纲误召回。"""
-    effective = rewrite_query(query)
+    """本地向量检索；hash 使用覆盖率门限，神经 provider 使用 cosine 下限。"""
+    effective = clean_query(query) if provider != "hash" else rewrite_query(query)
     terms = tokenize(effective)
-    query_vector = embed_text(effective)
+    query_vector = embed_texts((effective,), provider=provider, query=True)[0]
+    document_vectors = embed_texts(
+        tuple(document.body for document in documents),
+        provider=provider,
+    )
     ranked: "list[tuple[float, Document]]" = []
-    for document in documents:
-        if _coverage(terms, document) < MIN_QUERY_COVERAGE:
+    for document, document_vector in zip(documents, document_vectors):
+        if provider == "hash" and _coverage(terms, document) < MIN_QUERY_COVERAGE:
             continue
-        score = cosine(query_vector, embed_text(document.body))
-        if score > 0:
+        score = sum(a * b for a, b in zip(query_vector, document_vector))
+        accepted = score >= NEURAL_MIN_SCORE if provider != "hash" else score > 0
+        if accepted:
             ranked.append((score, document))
     ranked.sort(key=lambda item: (-item[0], item[1].cite_id))
     return ranked[:limit]
@@ -304,11 +463,12 @@ def rrf_fuse(
     limit: int,
     *,
     k: int = RRF_K,
+    dense_weight: float = RRF_DENSE_WEIGHT,
 ) -> "list[tuple[float, Document]]":
     """倒数排名融合；BM25 与 cosine 分数不同尺度，不能直接相加。"""
     scores: "dict[str, float]" = {}
     documents: "dict[str, Document]" = {}
-    for ranked, weight in ((bm25, RRF_BM25_WEIGHT), (dense, RRF_DENSE_WEIGHT)):
+    for ranked, weight in ((bm25, 1.0 - dense_weight), (dense, dense_weight)):
         for position, (_, document) in enumerate(ranked, 1):
             documents[document.cite_id] = document
             scores[document.cite_id] = scores.get(document.cite_id, 0.0) + weight / (k + position)
@@ -341,6 +501,8 @@ def search(
     corpus_dir: "str | Path" = "",
     limit: int = 5,
     mode: str = "bm25",
+    embedding_provider: str = "hash",
+    rrf_dense_weight: float = RRF_DENSE_WEIGHT,
 ) -> ToolResult:
     """检索本地教材语料（W4 · T1 的真实现）。
 
@@ -349,6 +511,8 @@ def search(
     if not isinstance(query, str) or not query.strip():
         return ToolResult(ok=False, reason=PARSE_ERROR)  # 未执行，不是不通过
     if mode not in RETRIEVAL_MODES:
+        return ToolResult(ok=False, reason=PARSE_ERROR)
+    if embedding_provider not in EMBEDDING_PROVIDERS:
         return ToolResult(ok=False, reason=PARSE_ERROR)
     try:
         wanted = int(limit)
@@ -366,21 +530,30 @@ def search(
     if mode == "bm25":
         hits = rank(query, documents, wanted)
     elif mode == "adaptive":
-        hits = rank(query, documents, wanted) or dense_rank(query, documents, wanted)
+        hits = rank(query, documents, wanted) or dense_rank(
+            query,
+            documents,
+            wanted,
+            provider=embedding_provider,
+        )
     elif mode == "dense":
-        hits = dense_rank(query, documents, wanted)
+        hits = dense_rank(query, documents, wanted, provider=embedding_provider)
     else:
         candidates = max(wanted, CANDIDATE_LIMIT)
         bm25 = rank(query, documents, candidates)
-        allowed = {document.cite_id for _, document in bm25}
-        dense = [
-            item for item in dense_rank(query, documents, candidates)
-            if item[1].cite_id in allowed
-        ]
+        dense = dense_rank(query, documents, candidates, provider=embedding_provider)
+        # D1/D2 的可信边界不变：BM25 没有命中时直接拒答，神经 dense 不能单独建立“有依据”。
+        # BM25 已有依据时，hash 只做候选内重排；神经 provider 允许把语义近邻加入融合候选。
+        if not bm25:
+            dense = []
+        elif embedding_provider == "hash":
+            allowed = {document.cite_id for _, document in bm25}
+            dense = [item for item in dense if item[1].cite_id in allowed]
         hits = rrf_fuse(
             bm25,
             dense,
             wanted,
+            dense_weight=rrf_dense_weight,
         )
     if not hits:
         return _degrade("no_hit")
@@ -403,7 +576,12 @@ def search(
     # ★ `ok` 派生自"真的产出了命中行"（R-Q ②：成功标记不得是字面量）
     return ToolResult(
         ok=bool(rows),
-        value={"hits": rows, "retrieval_mode": mode, "embedding_model": EMBEDDING_MODEL},
+        value={
+            "hits": rows,
+            "retrieval_mode": mode,
+            "embedding_provider": embedding_provider,
+            "embedding_model": embedding_model_id(embedding_provider),
+        },
     )
 
 
@@ -426,6 +604,7 @@ __all__ = [
     "BM25_B",
     "BM25_K1",
     "CANDIDATE_LIMIT",
+    "clean_query",
     "DEFAULT_CORPUS_DIR",
     "Document",
     "EVIDENCE_MAX",
@@ -437,6 +616,9 @@ __all__ = [
     "LIMIT_MAX",
     "LIMIT_MIN",
     "MIN_QUERY_COVERAGE",
+    "MIN_CONTEXT_COVERAGE",
+    "NEIGHBOR_TOKEN_WEIGHT",
+    "NEURAL_MIN_SCORE",
     "QUERY_SYNONYMS",
     "QUERY_STOP_PHRASES",
     "RETRIEVAL_MODES",

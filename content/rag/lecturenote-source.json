@@ -8,6 +8,8 @@
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "included": ["第1–7章笔记", "第1–7章习题与答案"],
   "excluded": ["simulation"],
+  "chunking": "semantic_exercise_units",
+  "chunk_count": 111,
   "ingest_script": "scripts/ingest_lecturenote.py",
   "attribution": "ayhe123 · probabilityTheory-lecturenote · 修改形式：LaTeX 转为 RAG Markdown 分块"
 }

@@ -49,7 +49,7 @@ def test_repository_rag_assets_are_complete() -> None:
     cases = json.loads((REPO_ROOT / "content" / "eval" / "rag" / "cases.json").read_text(encoding="utf-8"))
     rows = cases["cases"]
     assert len(rows) == 60
-    assert {row["category"] for row in rows} == {
+    expected_categories = {
         "direct_definition",
         "formula_or_theorem",
         "paraphrase_alias",
@@ -57,13 +57,31 @@ def test_repository_rag_assets_are_complete() -> None:
         "multi_concept",
         "unanswerable",
     }
+    assert {row["category"] for row in rows} == expected_categories
     assert sum(not row["answerable"] for row in rows) == 10
+    heldout = json.loads(
+        (REPO_ROOT / "content" / "eval" / "rag" / "cases-heldout.json").read_text(encoding="utf-8")
+    )["cases"]
+    assert len(heldout) == 60
+    assert {row["category"] for row in heldout} == expected_categories
+    assert sum(not row["answerable"] for row in heldout) == 10
+    combined_ids = [row["case_id"] for row in rows + heldout]
+    assert len(combined_ids) == 120
+    assert len(combined_ids) == len(set(combined_ids))
+    challenge = json.loads(
+        (REPO_ROOT / "content" / "eval" / "rag" / "cases-challenge.json").read_text(encoding="utf-8")
+    )["cases"]
+    assert len(challenge) == 24
+    assert {row["category"] for row in challenge} == expected_categories
+    assert sum(not row["answerable"] for row in challenge) == 4
     source = json.loads(
         (REPO_ROOT / "content" / "rag" / "lecturenote-source.json").read_text(encoding="utf-8")
     )
     assert source["license"] == "CC-BY-4.0"
     assert source["pinned_revision"] == "e5b7e1047970c290256fdea2957a278aad89ef7f"
     assert source["excluded"] == ["simulation"]
+    assert source["chunking"] == "semantic_exercise_units"
+    assert source["chunk_count"] == 111
     gaps = json.loads((REPO_ROOT / "content" / "rag" / "d2-gaps.json").read_text(encoding="utf-8"))
     assert gaps["status"] == "deferred"
     assert len(gaps["gaps"]) >= 3

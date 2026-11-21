@@ -1,0 +1,539 @@
+{
+  "suite": "rag-d2-s1-heldout",
+  "corpus": "lecturenote",
+  "cases": [
+    {
+      "case_id": "rag_h_direct_01",
+      "category": "direct_definition",
+      "query": "可测空间由集合和 sigma 域怎样组成",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_02",
+      "category": "direct_definition",
+      "query": "随机变量为什么是可测映射",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_03",
+      "category": "direct_definition",
+      "query": "边缘分布函数是什么",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_04",
+      "category": "direct_definition",
+      "query": "条件数学期望的定义是什么",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_05",
+      "category": "direct_definition",
+      "query": "相合估计的含义是什么",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_06",
+      "category": "direct_definition",
+      "query": "无穷个集合的并集如何定义",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_07",
+      "category": "direct_definition",
+      "query": "概率连续性适用于什么事件序列",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n002"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_08",
+      "category": "direct_definition",
+      "query": "条件密度如何表示",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e005"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_09",
+      "category": "direct_definition",
+      "query": "母函数如何表示非负整数值随机变量",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e010"
+      ]
+    },
+    {
+      "case_id": "rag_h_direct_10",
+      "category": "direct_definition",
+      "query": "几乎处处收敛的 a.s. 定义",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n002"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_01",
+      "category": "formula_or_theorem",
+      "query": "单调增事件列的概率极限",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n002"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_02",
+      "category": "formula_or_theorem",
+      "query": "概率为 0 的事件和其他事件独立",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_03",
+      "category": "formula_or_theorem",
+      "query": "Borel-Cantelli 引理需要独立性吗",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-n003"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_04",
+      "category": "formula_or_theorem",
+      "query": "完备事件组和全概率公式",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e004"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_05",
+      "category": "formula_or_theorem",
+      "query": "两个二项分布相加的系数变化",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-e003"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_06",
+      "category": "formula_or_theorem",
+      "query": "独立随机变量和的方差展开",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-n003"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_07",
+      "category": "formula_or_theorem",
+      "query": "协方差为零时 X 加 Y 和 X 减 Y 的方差",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-e010"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_08",
+      "category": "formula_or_theorem",
+      "query": "特征函数在独立随机变量和中的乘法性质",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e012",
+        "probnote-c06-e013"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_09",
+      "category": "formula_or_theorem",
+      "query": "Markov 不等式的严格版本",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_theorem_10",
+      "category": "formula_or_theorem",
+      "query": "Chebyshev 估计样本比例波动",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-e005"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_01",
+      "category": "paraphrase_alias",
+      "query": "贝叶斯更新后的后验概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e010"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_02",
+      "category": "paraphrase_alias",
+      "query": "用完备事件拆分全概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e004"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_03",
+      "category": "paraphrase_alias",
+      "query": "CDF 在正负无穷远端的极限",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-e001"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_04",
+      "category": "paraphrase_alias",
+      "query": "从联合 CDF 求边缘 CDF",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_05",
+      "category": "paraphrase_alias",
+      "query": "独立变量的乘积期望怎么算",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-n003"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_06",
+      "category": "paraphrase_alias",
+      "query": "条件密度用联合密度归一化",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e005"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_07",
+      "category": "paraphrase_alias",
+      "query": "母函数求线性变换后的分布",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e010"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_08",
+      "category": "paraphrase_alias",
+      "query": "依概率收敛的小 o_p 记号",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_09",
+      "category": "paraphrase_alias",
+      "query": "arctan 的随机变量变换密度",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-e008"
+      ]
+    },
+    {
+      "case_id": "rag_h_paraphrase_10",
+      "category": "paraphrase_alias",
+      "query": "条件期望的重期望公式",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-n001",
+        "probnote-c06-e004"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_01",
+      "category": "exercise_application",
+      "query": "硬币落在方格纸上不相交的概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-e001"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_02",
+      "category": "exercise_application",
+      "query": "两门考试按先后顺序通过的概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e001"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_03",
+      "category": "exercise_application",
+      "query": "两个骰子至少一个点数为 3",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e002"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_04",
+      "category": "exercise_application",
+      "query": "电子邮件服从 Poisson 分布时被过滤的概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-e003"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_05",
+      "category": "exercise_application",
+      "query": "半径 R 圆周上随机点的横坐标密度",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-e012"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_06",
+      "category": "exercise_application",
+      "query": "联合密度 1 加 xy 除以 4 的独立性",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-e008",
+        "probnote-c04-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_07",
+      "category": "exercise_application",
+      "query": "七个 USB 接口至少五个正常",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e008"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_08",
+      "category": "exercise_application",
+      "query": "相邻两次广告短信之间的期望间隔",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-e001"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_09",
+      "category": "exercise_application",
+      "query": "活塞直径和气缸直径的装配概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-e012"
+      ]
+    },
+    {
+      "case_id": "rag_h_exercise_10",
+      "category": "exercise_application",
+      "query": "中心极限定理怎样做标准化近似",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-e011"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_01",
+      "category": "multi_concept",
+      "query": "测度空间随机变量与分布函数",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-n001"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_02",
+      "category": "multi_concept",
+      "query": "联合分布边缘分布和条件密度",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001",
+        "probnote-c06-e005"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_03",
+      "category": "multi_concept",
+      "query": "期望方差和二阶矩的关系",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-n001",
+        "probnote-c05-n002"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_04",
+      "category": "multi_concept",
+      "query": "协方差为零能否推出随机变量独立",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-e015",
+        "probnote-c05-n003"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_05",
+      "category": "multi_concept",
+      "query": "条件期望和重期望公式",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-n001",
+        "probnote-c06-e004"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_06",
+      "category": "multi_concept",
+      "query": "特征函数与中心极限定理",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e012",
+        "probnote-c06-e013",
+        "probnote-c07-e014"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_07",
+      "category": "multi_concept",
+      "query": "Markov 与 Chebyshev 不等式",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001",
+        "probnote-c07-e005"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_08",
+      "category": "multi_concept",
+      "query": "几乎处处收敛和弱大数律",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001",
+        "probnote-c07-e007"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_09",
+      "category": "multi_concept",
+      "query": "概率连续性与 Borel-Cantelli 引理",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n002",
+        "probnote-c02-n003"
+      ]
+    },
+    {
+      "case_id": "rag_h_multi_10",
+      "category": "multi_concept",
+      "query": "贝叶斯公式和全概率公式",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e004",
+        "probnote-c02-e010"
+      ]
+    },
+    {
+      "case_id": "rag_h_unanswerable_01",
+      "category": "unanswerable",
+      "query": "Dijkstra 最短路径算法",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_02",
+      "category": "unanswerable",
+      "query": "SQL 左连接查询优化",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_03",
+      "category": "unanswerable",
+      "query": "RSA 公钥加密原理",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_04",
+      "category": "unanswerable",
+      "query": "卷积神经网络池化层",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_05",
+      "category": "unanswerable",
+      "query": "线性规划单纯形法",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_06",
+      "category": "unanswerable",
+      "query": "化学平衡常数计算",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_07",
+      "category": "unanswerable",
+      "query": "黑洞事件视界半径",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_08",
+      "category": "unanswerable",
+      "query": "DNA 转录为 RNA",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_09",
+      "category": "unanswerable",
+      "query": "基尔霍夫电压定律",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_h_unanswerable_10",
+      "category": "unanswerable",
+      "query": "操作系统进程调度",
+      "answerable": false,
+      "gold_cite_ids": []
+    }
+  ]
+}

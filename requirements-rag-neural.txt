@@ -1,0 +1,6 @@
+# Stage 4 RAG 神经 embedding 可选依赖（不是应用运行必需）
+# 仅在显式选择 BAAI/bge-small-zh-v1.5 provider 时使用；模型权重不入 Git。
+huggingface-hub==1.23.0
+sentence-transformers==5.6.0
+torch==2.13.0
+transformers==5.13.1
