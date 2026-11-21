@@ -32,7 +32,7 @@ from app.graph.events import encode_frame
 from app.graph.runner import CHAT_SLOTS, message_for, stream_run
 from app.identity.auth import AuthContext
 from app.learning import store
-from app.tools import llm
+from app.tools import llm, retrieval
 from app.tools.endpoint import EndpointRejection, validate_endpoint
 
 __all__ = ["PROVIDERS", "router"]
@@ -118,6 +118,7 @@ def chat(
     """跑一次答疑并逐帧返回（`POST + fetch 流`，不是 `EventSource`）。"""
     config = _checked_endpoint(payload.endpoint)
     credential = _checked_credential(model_key, config.egress)
+    _validate_corpus_refs(payload)
 
     # ★ N20：先拿名额，再写 `qa_log`。第 11 路必须是 HTTP 503，
     #   不能先落一条"看似已发起"的流水。
@@ -203,3 +204,20 @@ def _checked_credential(model_key: "str | None", egress: str) -> str:
     if not model_key and egress == "remote":
         raise AppError("model_key_missing", "还没有配置模型凭据：请先在设置页填写 Key。")
     return model_key
+
+
+def _validate_corpus_refs(payload: ChatRequest) -> None:
+    """课程上下文必须真实存在；未知 cite_id 在流开始前拒绝。"""
+    if payload.context is None:
+        return
+    ids = [ref.id for ref in payload.context.refs if ref.kind == "corpus"]
+    if not ids:
+        return
+    found = {document.cite_id for document in retrieval.documents_by_ids(ids)}
+    missing = [cite_id for cite_id in ids if cite_id not in found]
+    if missing:
+        raise AppError(
+            "invalid_argument",
+            "课程证据引用不存在",
+            {"field": "context.refs", "missing": missing},
+        )

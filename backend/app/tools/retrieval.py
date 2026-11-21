@@ -91,6 +91,10 @@ CANDIDATE_LIMIT = 20
 #: 神经 dense/hybrid 候选，避免语义模型把完全无关问题强行映射到某段讲义。
 NEURAL_MIN_SCORE = 0.35
 
+#: 知识页 profile：全部语料都可检索，但笔记块的最终排序分固定乘以此权重。
+KNOWLEDGE_NOTE_BOOST = 1.15
+RETRIEVAL_PROFILES = frozenset({"default", "knowledge"})
+
 #: 讲义与项目知识点的稳定别名；只做确定性替换，不调用模型。
 QUERY_SYNONYMS: "dict[str, tuple[str, ...]]" = {
     "贝叶斯公式": ("Bayes 公式",),
@@ -191,6 +195,8 @@ class Document:
     title: str
     chapter: int
     section: str
+    license: str
+    source_kind: str
     source_url: str
     source_rev: str
     body: str
@@ -276,11 +282,16 @@ def load_document(path: Path) -> "Document | None":
         chapter = int(fields["chapter"])
     except ValueError:
         return None
+    source_kind = fields.get("source_kind", "note")
+    if source_kind not in {"note", "exercise"}:
+        return None
     return Document(
         cite_id=fields["cite_id"],
         title=fields["title"],
         chapter=chapter,
         section=fields.get("section", fields["title"]),
+        license=fields["license"],
+        source_kind=source_kind,
         source_url=fields["source_url"],
         source_rev=fields.get("source_rev", ""),
         body=body,
@@ -383,7 +394,11 @@ def _concept_boost(query: str, document: Document) -> float:
 
 
 def rank(
-    query: str, documents: Sequence[Document], limit: int
+    query: str,
+    documents: Sequence[Document],
+    limit: int,
+    *,
+    profile: str = "default",
 ) -> "list[tuple[float, Document]]":
     """BM25 排序；**并列按 `cite_id` 升序**（同一份语料每次同一顺序）。"""
     effective_query = rewrite_query(query)
@@ -420,7 +435,10 @@ def rank(
             or context_coverage >= MIN_CONTEXT_COVERAGE
             or boost >= CONCEPT_GATE_MIN
         ):
-            scored.append((score + boost, document))
+            final_score = score + boost
+            if profile == "knowledge" and document.source_kind == "note":
+                final_score *= KNOWLEDGE_NOTE_BOOST
+            scored.append((final_score, document))
     scored.sort(key=lambda item: (-item[0], item[1].cite_id))
     return scored[:limit]
 
@@ -436,6 +454,7 @@ def dense_rank(
     limit: int,
     *,
     provider: str = "hash",
+    profile: str = "default",
 ) -> "list[tuple[float, Document]]":
     """本地向量检索；hash 使用覆盖率门限，神经 provider 使用 cosine 下限。"""
     effective = clean_query(query) if provider != "hash" else rewrite_query(query)
@@ -450,6 +469,8 @@ def dense_rank(
         if provider == "hash" and _coverage(terms, document) < MIN_QUERY_COVERAGE:
             continue
         score = sum(a * b for a, b in zip(query_vector, document_vector))
+        if profile == "knowledge" and document.source_kind == "note":
+            score *= KNOWLEDGE_NOTE_BOOST
         accepted = score >= NEURAL_MIN_SCORE if provider != "hash" else score > 0
         if accepted:
             ranked.append((score, document))
@@ -495,7 +516,60 @@ def snippet_of(document: Document, terms: Iterable[str]) -> str:
     return fallback[:SNIPPET_MAX]
 
 
-def search(
+def _hit_row(
+    document: Document,
+    score: float,
+    *,
+    mode: str,
+    provider: str,
+    profile: str,
+    terms: Iterable[str],
+) -> "dict[str, Any]":
+    return {
+        "cite_id": document.cite_id,
+        "title": document.title,
+        "chapter": document.chapter,
+        "section": document.section,
+        "source_kind": document.source_kind,
+        "license": document.license,
+        "source_url": document.source_url,
+        "source_rev": document.source_rev,
+        "score": round(score, 6),
+        "retrieval_mode": mode,
+        "retrieval_profile": profile,
+        "embedding_provider": provider,
+        "embedding_model": embedding_model_id(provider),
+        "snippet": snippet_of(document, terms),
+        "excerpt": document.body[:1200],
+        "content": document.body[:EVIDENCE_MAX],
+    }
+
+
+def documents_by_ids(
+    cite_ids: Sequence[str], *, corpus_dir: "str | Path" = ""
+) -> "list[Document]":
+    """按请求顺序返回存在的语料块；未知 ID 不返回，由调用方显式报错。"""
+    directory = Path(corpus_dir) if str(corpus_dir) else load_settings().corpus_dir
+    index = {document.cite_id: document for document in load_corpus(directory)}
+    return [index[cite_id] for cite_id in cite_ids if cite_id in index]
+
+
+def hits_by_ids(cite_ids: Sequence[str], *, corpus_dir: "str | Path" = "") -> "list[dict[str, Any]]":
+    """把选中的 corpus refs 转成与检索命中同形的 pinned 证据。"""
+    return [
+        _hit_row(
+            document,
+            1.0,
+            mode="pinned",
+            provider="hash",
+            profile="knowledge",
+            terms=(),
+        )
+        for document in documents_by_ids(cite_ids, corpus_dir=corpus_dir)
+    ]
+
+
+def search_with_status(
     query: str,
     *,
     corpus_dir: "str | Path" = "",
@@ -503,17 +577,20 @@ def search(
     mode: str = "bm25",
     embedding_provider: str = "hash",
     rrf_dense_weight: float = RRF_DENSE_WEIGHT,
-) -> ToolResult:
+    profile: str = "default",
+) -> "tuple[ToolResult, str]":
     """检索本地教材语料（W4 · T1 的真实现）。
 
     命中 ⇒ 返回成功结果，且每条 ``hit`` 都带 ``cite_id``（F10 的验收对象）；否则**如实降级**。
     """
     if not isinstance(query, str) or not query.strip():
-        return ToolResult(ok=False, reason=PARSE_ERROR)  # 未执行，不是不通过
+        return ToolResult(ok=False, reason=PARSE_ERROR), "parse_error"
     if mode not in RETRIEVAL_MODES:
-        return ToolResult(ok=False, reason=PARSE_ERROR)
+        return ToolResult(ok=False, reason=PARSE_ERROR), "parse_error"
     if embedding_provider not in EMBEDDING_PROVIDERS:
-        return ToolResult(ok=False, reason=PARSE_ERROR)
+        return ToolResult(ok=False, reason=PARSE_ERROR), "parse_error"
+    if profile not in RETRIEVAL_PROFILES:
+        return ToolResult(ok=False, reason=PARSE_ERROR), "parse_error"
     try:
         wanted = int(limit)
     except (TypeError, ValueError):
@@ -522,26 +599,35 @@ def search(
 
     directory = Path(corpus_dir) if str(corpus_dir) else load_settings().corpus_dir
     if not directory.is_dir():
-        return _degrade("corpus_missing")
+        return _degrade("corpus_missing"), "corpus_missing"
     documents = load_corpus(directory)
     if not documents:
-        return _degrade("corpus_unusable")
+        return _degrade("corpus_unusable"), "corpus_unusable"
     effective_query = rewrite_query(query)
     if mode == "bm25":
-        hits = rank(query, documents, wanted)
+        hits = rank(query, documents, wanted, profile=profile)
     elif mode == "adaptive":
-        hits = rank(query, documents, wanted) or dense_rank(
+        hits = rank(query, documents, wanted, profile=profile) or dense_rank(
             query,
             documents,
             wanted,
             provider=embedding_provider,
+            profile=profile,
         )
     elif mode == "dense":
-        hits = dense_rank(query, documents, wanted, provider=embedding_provider)
+        hits = dense_rank(
+            query, documents, wanted, provider=embedding_provider, profile=profile
+        )
     else:
         candidates = max(wanted, CANDIDATE_LIMIT)
-        bm25 = rank(query, documents, candidates)
-        dense = dense_rank(query, documents, candidates, provider=embedding_provider)
+        bm25 = rank(query, documents, candidates, profile=profile)
+        dense = dense_rank(
+            query,
+            documents,
+            candidates,
+            provider=embedding_provider,
+            profile=profile,
+        )
         # D1/D2 的可信边界不变：BM25 没有命中时直接拒答，神经 dense 不能单独建立“有依据”。
         # BM25 已有依据时，hash 只做候选内重排；神经 provider 允许把语义近邻加入融合候选。
         if not bm25:
@@ -556,33 +642,56 @@ def search(
             dense_weight=rrf_dense_weight,
         )
     if not hits:
-        return _degrade("no_hit")
+        return _degrade("no_hit"), "no_hit"
     terms = tokenize(effective_query)
     rows = [
-        {
-            "cite_id": document.cite_id,
-            "title": document.title,
-            "chapter": document.chapter,
-            "section": document.section,
-            "source_url": document.source_url,
-            "source_rev": document.source_rev,
-            "score": round(score, 6),
-            "retrieval_mode": mode,
-            "snippet": snippet_of(document, terms),
-            "content": document.body[:EVIDENCE_MAX],
-        }
+        _hit_row(
+            document,
+            score,
+            mode=mode,
+            provider=embedding_provider,
+            profile=profile,
+            terms=terms,
+        )
         for score, document in hits
     ]
     # ★ `ok` 派生自"真的产出了命中行"（R-Q ②：成功标记不得是字面量）
-    return ToolResult(
-        ok=bool(rows),
-        value={
-            "hits": rows,
-            "retrieval_mode": mode,
-            "embedding_provider": embedding_provider,
-            "embedding_model": embedding_model_id(embedding_provider),
-        },
+    return (
+        ToolResult(
+            ok=bool(rows),
+            value={
+                "hits": rows,
+                "retrieval_mode": mode,
+                "retrieval_profile": profile,
+                "embedding_provider": embedding_provider,
+                "embedding_model": embedding_model_id(embedding_provider),
+            },
+        ),
+        "ok" if rows else "no_hit",
     )
+
+
+def search(
+    query: str,
+    *,
+    corpus_dir: "str | Path" = "",
+    limit: int = 5,
+    mode: str = "bm25",
+    embedding_provider: str = "hash",
+    rrf_dense_weight: float = RRF_DENSE_WEIGHT,
+    profile: str = "default",
+) -> ToolResult:
+    """兼容工具入口；状态细节由 ``search_with_status`` 提供给内部 API。"""
+    result, _ = search_with_status(
+        query,
+        corpus_dir=corpus_dir,
+        limit=limit,
+        mode=mode,
+        embedding_provider=embedding_provider,
+        rrf_dense_weight=rrf_dense_weight,
+        profile=profile,
+    )
+    return result
 
 
 def _degrade(status: str) -> ToolResult:
@@ -611,6 +720,7 @@ __all__ = [
     "EMBEDDING_MODEL",
     "ENTRY",
     "CONCEPT_BOOSTS",
+    "KNOWLEDGE_NOTE_BOOST",
     "FRONT_MATTER_FIELDS",
     "LICENSE_WHITELIST",
     "LIMIT_MAX",
@@ -622,6 +732,7 @@ __all__ = [
     "QUERY_SYNONYMS",
     "QUERY_STOP_PHRASES",
     "RETRIEVAL_MODES",
+    "RETRIEVAL_PROFILES",
     "RRF_BM25_WEIGHT",
     "RRF_DENSE_WEIGHT",
     "RRF_K",
@@ -631,9 +742,12 @@ __all__ = [
     "parse_front_matter",
     "rank",
     "dense_rank",
+    "documents_by_ids",
+    "hits_by_ids",
     "rrf_fuse",
     "rewrite_query",
     "search",
+    "search_with_status",
     "snippet_of",
     "tokenize",
 ]

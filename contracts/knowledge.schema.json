@@ -2,8 +2,8 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://probcrew.local/contracts/knowledge.schema.json",
   "title": "知识点与公式（Knowledge · API 视图）",
-  "description": "知识页两个端点的响应形状：`GET /api/knowledge/tree`（知识点 DAG）与 `GET /api/knowledge/formula`（按名称的公式检索，F18）。★ **本文件是「视图可直接复用资产条目」的例外**，理由写在 `x-view-vs-asset`：DAG 节点里**没有答案**，公式条目**正是 F18 要展示的东西**（学生主动检索一个定理，展示它就是功能本身）—— 因此它们不需要像 `problem.schema.json` 那样另立一份「去掉秘密」的形状。**判断标准不是「资产还是视图」，而是「这条目里有没有不该给学生看的字段」。**",
-  "version": "v1.1",
+  "description": "知识页三个端点的响应形状：知识点 DAG、精确公式检索和课程证据 RAG 检索。证据检索不调用模型，命中项包含可核对的 cite_id、来源、许可和正文摘录。",
+  "version": "v1.2",
   "oneOf": [
     {
       "title": "知识点树（GET /api/knowledge/tree）",
@@ -46,6 +46,10 @@
     {
       "title": "公式检索结果（GET /api/knowledge/formula）",
       "$ref": "content.schema.json#/definitions/formulaEntry"
+    },
+    {
+      "title": "课程证据检索结果（GET /api/knowledge/search）",
+      "$ref": "#/definitions/knowledgeSearchResponse"
     }
   ],
   "definitions": {
@@ -73,16 +77,63 @@
           "description": "可选知识点筛选。"
         }
       }
+    },
+    "knowledgeSearchQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "query": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5}
+      }
+    },
+    "knowledgeSearchHit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cite_id", "title", "chapter", "section", "source_kind", "license", "source_url", "source_rev", "score", "snippet", "excerpt"],
+      "properties": {
+        "cite_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "chapter": {"type": "integer", "minimum": 1},
+        "section": {"type": "string", "minLength": 1, "maxLength": 200},
+        "source_kind": {"type": "string", "enum": ["note", "exercise"]},
+        "license": {"type": "string", "enum": ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain"]},
+        "source_url": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "source_rev": {"type": "string", "maxLength": 128},
+        "score": {"type": "number"},
+        "snippet": {"type": "string", "maxLength": 120},
+        "excerpt": {"type": "string", "maxLength": 1200}
+      }
+    },
+    "knowledgeSearchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query", "status", "retrieval_mode", "retrieval_profile", "embedding_provider", "embedding_model", "hits"],
+      "properties": {
+        "query": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "status": {"type": "string", "enum": ["ok", "empty", "unavailable"]},
+        "retrieval_mode": {"type": "string", "enum": ["adaptive"]},
+        "retrieval_profile": {"type": "string", "enum": ["knowledge"]},
+        "embedding_provider": {"type": "string", "enum": ["hash", "bge-small-zh-v1.5"]},
+        "embedding_model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "hits": {"type": "array", "maxItems": 10, "items": {"$ref": "#/definitions/knowledgeSearchHit"}}
+      }
     }
   },
   "x-query-params": {
-    "description": "本契约负责 GET /api/knowledge/formula 的查询参数形状。",
+    "description": "本契约负责知识页查询参数形状。",
     "endpoints": [
       {
         "path": "GET /api/knowledge/formula",
         "definition": "#/definitions/formulaQuery",
         "response": "oneOf 的第二支（formulaEntry）",
         "not_found": "未命中返回 404 not_found，不增加 null 响应分支"
+      },
+      {
+        "path": "GET /api/knowledge/search",
+        "definition": "#/definitions/knowledgeSearchQuery",
+        "response": "#/definitions/knowledgeSearchResponse",
+        "not_found": "无证据不是 HTTP 错误；返回 status=empty，语料不可用返回 unavailable"
       }
     ],
     "not_covered": "GET /api/knowledge/tree 无查询参数；分页参数归 pagination.schema.json。"
@@ -90,6 +141,14 @@
   "x-changelog": {
     "description": "契约变更记录；历史由 git log 承担。",
     "entries": [
+      {
+        "version": "v1.2",
+        "date": "2026-11-21",
+        "type": "兼容增量",
+        "change": "新增 GET /api/knowledge/search 查询参数与响应定义",
+        "why": "知识类 RAG 证据检索必须在无模型凭据时可用，并展示课程来源、许可和摘录",
+        "compat": "现有 tree/formula 形状不变；新增一个只读 path，公开 path 25→26"
+      },
       {
         "version": "v1.1",
         "date": "2026-10-31",
@@ -161,6 +220,29 @@
         "kc_conditional_prob"
       ],
       "conditions": "P(B)>0，且 {A_i} 构成完备事件组时使用全概率形式。"
+    },
+    {
+      "query": "协方差为零时随机变量和差的方差",
+      "status": "ok",
+      "retrieval_mode": "adaptive",
+      "retrieval_profile": "knowledge",
+      "embedding_provider": "hash",
+      "embedding_model": "hash-char-v1",
+      "hits": [
+        {
+          "cite_id": "probnote-c05-e010",
+          "title": "第5章习题 · 第 10 题",
+          "chapter": 5,
+          "section": "第5章习题",
+          "source_kind": "exercise",
+          "license": "CC-BY-4.0",
+          "source_url": "https://github.com/ayhe123/probabilityTheory-lecturenote/blob/e5b7e10/lecturenote.tex#L1706-L2106",
+          "source_rev": "e5b7e1047970c290256fdea2957a278aad89ef7f",
+          "score": 32.1,
+          "snippet": "Cov(X,Y)=0 时，Var(X±Y)=Var(X)+Var(Y)",
+          "excerpt": "若 Cov(X,Y)=0，则 Var(X±Y)=Var(X)+Var(Y)。"
+        }
+      ]
     }
   ]
 }

@@ -8,7 +8,9 @@
  * - 无模型端点或缺 Key 时，只关闭答疑，不关闭刷题/错题/知识库。
  */
 
-const LOOPBACK_ENDPOINT = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?(?:\/[^\s]*)?$/i
+import { qaAvailability } from '../../core/model.js'
+
+export { qaAvailability }
 
 const ACTION_LABELS = Object.freeze({
   continue_uncertain: '接受草稿并继续',
@@ -82,28 +84,6 @@ export function hitlDoneMessage(status, lastAction) {
  * 本机 loopback 端点允许无 Key（单机形态由后端另行校验）；
  * 远端端点缺 Key 时必须在点击前明确不可用。
  */
-export function qaAvailability(config, key) {
-  const provider = typeof config?.provider === 'string' ? config.provider.trim() : ''
-  const model = typeof config?.model === 'string' ? config.model.trim() : ''
-  const baseUrl = typeof config?.base_url === 'string' ? config.base_url.trim() : ''
-  if (!provider || !model || !baseUrl) {
-    return {
-      available: false,
-      code: 'endpoint_incomplete',
-      message: '模型端点未配置完整：刷题、错题本和知识库仍可使用；答疑暂不可用。请到设置页补齐 provider、model 与 base_url。',
-    }
-  }
-  const hasCredential = typeof key === 'string' && key.trim().length > 0
-  if (!hasCredential && !LOOPBACK_ENDPOINT.test(baseUrl)) {
-    return {
-      available: false,
-      code: 'model_key_missing',
-      message: '未配置模型凭据：刷题、错题本和知识库仍可使用；答疑暂不可用。请到设置页填写 Key。',
-    }
-  }
-  return { available: true, code: '', message: '' }
-}
-
 /** 校验动作确实属于服务端 options，再构造契约请求体。 */
 export function hitlRequestBody(action, final, options) {
   const normalized = normalizeHitlOptions(options)

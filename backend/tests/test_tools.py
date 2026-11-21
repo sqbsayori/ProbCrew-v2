@@ -358,6 +358,7 @@ chapter: {chapter}
 license: {license_name}
 source_url: https://example.invalid/{cite_id}
 fetched_at: 2026-10-10
+source_kind: {source_kind}
 ---
 
 {body}
@@ -374,6 +375,7 @@ def write_section(
     cite_id: "str | None" = None,
     title: str = "第 1 章 古典概型",
     license_name: str = "CC0-1.0",
+    source_kind: str = "note",
 ) -> Path:
     """按 `docs/02 §1.3` 的落点与形状写一节语料 —— ★ 语料**不入仓**，所以用例自己造。"""
     path = root / slug / f"ch{chapter:02d}" / f"sec{section:02d}.md"
@@ -384,6 +386,7 @@ def write_section(
             title=title,
             chapter=chapter,
             license_name=license_name,
+            source_kind=source_kind,
             body=body,
         ),
         encoding="utf-8",
@@ -416,6 +419,21 @@ def test_retrieval_hits_carry_a_cite_id(tmp_path: Path) -> None:
     assert hits[0]["score"] > 0
     assert "条件概率描述" in hits[0]["snippet"]
     assert "cite_id" not in hits[0]["snippet"]  # ★ snippet 只见正文，front matter 不进去
+    assert hits[0]["source_kind"] == "note"
+    assert hits[0]["license"] == "CC0-1.0"
+
+
+def test_knowledge_profile_prefers_note_when_texts_are_equal(tmp_path: Path) -> None:
+    body = "重期望公式说明条件数学期望的复合结构。"
+    write_section(tmp_path, slug="note", chapter=2, section=1, body=body, source_kind="note")
+    write_section(tmp_path, slug="exercise", chapter=2, section=1, body=body, source_kind="exercise")
+
+    result = retrieval.search(
+        "重期望公式", corpus_dir=tmp_path, mode="bm25", profile="knowledge"
+    )
+
+    assert result.ok is True
+    assert result.value["hits"][0]["cite_id"] == "note-02-01"
 
 
 def test_retrieval_breaks_ties_by_cite_id(tmp_path: Path) -> None:

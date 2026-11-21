@@ -21,6 +21,16 @@ from app.tools.retrieval import load_corpus, search  # noqa: E402
 DEFAULT_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases.json"
 DEFAULT_HOLDOUT_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases-heldout.json"
 DEFAULT_CHALLENGE_CASES = REPO_ROOT / "content" / "eval" / "rag" / "cases-challenge.json"
+PROFILES = {
+    "all": None,
+    "knowledge": {
+        "direct_definition",
+        "formula_or_theorem",
+        "paraphrase_alias",
+        "multi_concept",
+        "unanswerable",
+    },
+}
 DEFAULT_CORPUS = BACKEND / "data" / "corpus" / "lecturenote"
 
 
@@ -47,6 +57,7 @@ def evaluate(
     suite_name: str = "rag-d2-s1",
     embedding_provider: str = "hash",
     rrf_dense_weight: float = 0.20,
+    profile: str = "all",
 ) -> "dict[str, Any]":
     documents = load_corpus(corpus_dir)
     known = {document.cite_id for document in documents}
@@ -92,6 +103,13 @@ def evaluate(
     mrrs = [1.0 / row["rank"] if row["rank"] else 0.0 for row in answerable_rows]
     ndcgs = [_dcg(row["rank"]) for row in answerable_rows if row["rank"]]
     ndcg = sum(ndcgs) / len(answerable_rows) if answerable_rows else 0.0
+    profile_categories = PROFILES[profile]
+    profile_rows = rows if profile_categories is None else [row for row in rows if row["category"] in profile_categories]
+    profile_answerable = [row for row in profile_rows if row["answerable"]]
+    profile_no_answer = [row for row in profile_rows if not row["answerable"]]
+    profile_recalls = [1.0 if row["rank"] and row["rank"] <= 5 else 0.0 for row in profile_answerable]
+    profile_mrrs = [1.0 / row["rank"] if row["rank"] else 0.0 for row in profile_answerable]
+    profile_ndcgs = [_dcg(row["rank"]) for row in profile_answerable if row["rank"]]
     ordered = sorted(latencies)
     p95 = ordered[max(0, math.ceil(0.95 * len(ordered)) - 1)] if ordered else 0.0
     return {
@@ -115,6 +133,21 @@ def evaluate(
             "latency_p50_ms": round(statistics.median(latencies), 3),
             "latency_p95_ms": round(p95, 3),
         },
+        "profile": {
+            "name": profile,
+            "total": len(profile_rows),
+            "answerable": len(profile_answerable),
+            "unanswerable": len(profile_no_answer),
+            "recall_at_5": round(sum(profile_recalls) / len(profile_recalls), 4) if profile_recalls else 0.0,
+            "mrr_at_10": round(sum(profile_mrrs) / len(profile_mrrs), 4) if profile_mrrs else 0.0,
+            "ndcg_at_5": round(sum(profile_ndcgs) / len(profile_answerable), 4) if profile_answerable else 0.0,
+            "unanswerable_accuracy": round(
+                sum(row["status"] == "pass" for row in profile_no_answer) / len(profile_no_answer), 4
+            ) if profile_no_answer else 0.0,
+            "false_answer_rate": round(
+                sum(row["ranked_cite_ids"] != [] for row in profile_no_answer) / len(profile_no_answer), 4
+            ) if profile_no_answer else 0.0,
+        },
         "cases": rows,
     }
 
@@ -128,6 +161,7 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--mode", choices=("bm25", "dense", "hybrid", "adaptive"), default="adaptive")
     parser.add_argument("--embedding-provider", choices=("hash", "bge-small-zh-v1.5"), default="hash")
     parser.add_argument("--dense-weight", type=float, default=0.20)
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="knowledge")
     parser.add_argument("--ablation", action="store_true")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--no-gate", action="store_true")
@@ -149,20 +183,23 @@ def main(argv: "list[str] | None" = None) -> int:
             cases = _load_cases(DEFAULT_CASES)
             suite_name = "rag-d2-s1-regression"
         if args.ablation:
+            evaluated = {
+                mode: evaluate(
+                    cases,
+                    args.corpus_dir,
+                    limit=args.limit,
+                    mode=mode,
+                    suite_name=suite_name,
+                    embedding_provider=args.embedding_provider,
+                    rrf_dense_weight=args.dense_weight,
+                    profile=args.profile,
+                )
+                for mode in ("bm25", "dense", "hybrid", "adaptive")
+            }
             report = {
                 "suite": f"{suite_name}-ablation",
-                "modes": {
-                    mode: evaluate(
-                        cases,
-                        args.corpus_dir,
-                        limit=args.limit,
-                        mode=mode,
-                        suite_name=suite_name,
-                        embedding_provider=args.embedding_provider,
-                        rrf_dense_weight=args.dense_weight,
-                    )["summary"]
-                    for mode in ("bm25", "dense", "hybrid", "adaptive")
-                },
+                "modes": {mode: value["summary"] for mode, value in evaluated.items()},
+                "profiles": {mode: value["profile"] for mode, value in evaluated.items()},
             }
         else:
             report = evaluate(
@@ -173,6 +210,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 suite_name=suite_name,
                 embedding_provider=args.embedding_provider,
                 rrf_dense_weight=args.dense_weight,
+                profile=args.profile,
             )
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(f"[失败] {exc}")
@@ -183,18 +221,28 @@ def main(argv: "list[str] | None" = None) -> int:
         args.report.write_text(text + "\n", encoding="utf-8")
     print(text)
     if args.ablation:
-        summary = report["modes"]["adaptive"]
+        summary = report["profiles"]["adaptive"]
     else:
-        summary = report["summary"]
+        summary = report["profile"]
     if args.no_gate:
         return 0
-    passed = (
-        summary["recall_at_5"] >= 0.80
-        and summary["mrr_at_10"] >= 0.65
-        and summary["ndcg_at_5"] >= 0.75
-        and summary["unanswerable_accuracy"] >= 0.90
-        and summary["false_answer_rate"] <= 0.10
-    )
+    if args.profile == "knowledge":
+        recall_floor = 0.90 if args.split == "challenge" else 0.95
+        passed = (
+            summary["recall_at_5"] >= recall_floor
+            and summary["mrr_at_10"] >= 0.82
+            and summary["ndcg_at_5"] >= 0.85
+            and summary["unanswerable_accuracy"] >= 1.0
+            and summary["false_answer_rate"] <= 0.0
+        )
+    else:
+        passed = (
+            summary["recall_at_5"] >= 0.80
+            and summary["mrr_at_10"] >= 0.65
+            and summary["ndcg_at_5"] >= 0.75
+            and summary["unanswerable_accuracy"] >= 0.90
+            and summary["false_answer_rate"] <= 0.10
+        )
     return 0 if passed else 1
 
 

@@ -57,6 +57,7 @@ def test_ingest_note_and_exercise_sections_and_writes_citations(tmp_path: Path) 
     exercise = next(path for path in docs if path.name.startswith("exercise-"))
     assert "【习题】" in exercise.read_text(encoding="utf-8")
     assert "【解答】" in exercise.read_text(encoding="utf-8")
+    assert "source_kind: exercise" in exercise.read_text(encoding="utf-8")
     saved = json.loads((out / ".ingest.json").read_text(encoding="utf-8"))
     assert saved["excluded"] == ["simulation"]
 

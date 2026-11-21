@@ -227,6 +227,7 @@ def _write_document(
             f"source_url: {source_url}",
             f"fetched_at: {date.today().isoformat()}",
             f"section: {section.title}",
+            f"source_kind: {section.kind}",
             f"source_rev: {revision}",
             "---",
             "",

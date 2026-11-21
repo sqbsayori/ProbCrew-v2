@@ -45,6 +45,20 @@ def test_rag_eval_computes_retrieval_and_abstention(tmp_path: Path) -> None:
     assert report["cases"][0]["status"] == "pass"
 
 
+def test_knowledge_profile_excludes_exercise_application(tmp_path: Path) -> None:
+    corpus = tmp_path / "corpus"
+    _write(corpus, "doc-bayes", "贝叶斯公式与后验概率。")
+    cases = [
+        {"case_id": "k", "category": "direct_definition", "query": "贝叶斯公式", "answerable": True, "gold_cite_ids": ["doc-bayes"]},
+        {"case_id": "e", "category": "exercise_application", "query": "贝叶斯公式", "answerable": True, "gold_cite_ids": ["doc-bayes"]},
+        {"case_id": "n", "category": "unanswerable", "query": "傅里叶变换", "answerable": False, "gold_cite_ids": []},
+    ]
+    report = _script().evaluate(cases, corpus, limit=5, mode="adaptive", profile="knowledge")
+    assert report["profile"]["total"] == 2
+    assert report["profile"]["answerable"] == 1
+    assert report["profile"]["unanswerable"] == 1
+
+
 def test_repository_rag_assets_are_complete() -> None:
     cases = json.loads((REPO_ROOT / "content" / "eval" / "rag" / "cases.json").read_text(encoding="utf-8"))
     rows = cases["cases"]

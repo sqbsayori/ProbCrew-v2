@@ -40,6 +40,7 @@ from app.graph.state import (
     prompt_query,
     tool_update,
 )
+from app.tools import retrieval as retrieval_tool
 
 LABEL = "求解"
 
@@ -99,7 +100,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     emit_tool_call(ctx, "retrieval", args={"query": query})
     found = ctx.tools.call("retrieval", query=query, mode="adaptive")
     emit_tool_result(ctx, "retrieval", found, duration_ms=elapsed_ms(started))
-    hits = evidence_hits(found)
+    hits = merge_pinned_hits(corpus_ref_ids(state), evidence_hits(found))
 
     # 概念 / 查公式类必须先有课程证据；题目求解允许只依据题目。
     if intent in ("explain", "lookup") and not hits:
@@ -240,6 +241,40 @@ def evidence_hits(result: Any) -> "list[dict[str, Any]]":
     if not isinstance(hits, list):
         return []
     return [dict(hit) for hit in hits[:EVIDENCE_LIMIT] if isinstance(hit, Mapping)]
+
+
+def corpus_ref_ids(state: Mapping[str, Any]) -> "list[str]":
+    """取当前请求中选择的课程证据 cite_id，保持请求顺序并去重。"""
+    context = state.get("context")
+    if not isinstance(context, Mapping):
+        return []
+    refs = context.get("refs")
+    if not isinstance(refs, list):
+        return []
+    ids: "list[str]" = []
+    for ref in refs:
+        if not isinstance(ref, Mapping) or ref.get("kind") != "corpus":
+            continue
+        cite_id = str(ref.get("id") or "")
+        if cite_id and cite_id not in ids:
+            ids.append(cite_id)
+    return ids
+
+
+def merge_pinned_hits(
+    cite_ids: "list[str]", retrieved: "list[dict[str, Any]]"
+) -> "list[dict[str, Any]]":
+    """把用户选中的课程证据放在检索命中前部，再补普通检索并去重。"""
+    merged: "list[dict[str, Any]]" = []
+    seen: "set[str]" = set()
+    for hit in [*retrieval_tool.hits_by_ids(cite_ids), *retrieved]:
+        cite_id = str(hit.get("cite_id") or "")
+        if cite_id and cite_id not in seen:
+            seen.add(cite_id)
+            merged.append(hit)
+        if len(merged) >= EVIDENCE_LIMIT:
+            break
+    return merged
 
 
 def evidence_prompt(hits: "list[dict[str, Any]]") -> str:
@@ -395,9 +430,11 @@ __all__ = [
     "NO_COURSE_EVIDENCE",
     "STRATEGY_HINTS",
     "concise_final_answer",
+    "corpus_ref_ids",
     "evidence_hits",
     "evidence_prompt",
     "first_cite",
+    "merge_pinned_hits",
     "parse_decomposition",
     "parse_solution",
     "quote_for",

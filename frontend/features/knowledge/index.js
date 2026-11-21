@@ -12,10 +12,12 @@
  */
 import { el, mount, txt } from '../../core/dom.js'
 import { navigate, register } from '../../core/router.js'
-import { get } from '../../core/api.js'
-import { card, emptyState, notice } from '../../components/index.js'
+import { get, stream } from '../../core/api.js'
+import { endpoint, modelKey } from '../../core/auth.js'
+import { card, createAnswerState, emptyState, notice, recordAnswerFrame, renderAnswerFrame } from '../../components/index.js'
 import katex from '../../vendor/katex/katex.mjs'
 import { knowledgeLabel, resolveKnowledgeQuery, searchKnowledgeNodes } from '../../core/knowledge.js'
+import { qaAvailability } from '../../core/model.js'
 
 if (!document.querySelector('link[data-knowledge-style]')) {
   document.head.append(el('link', {
@@ -155,10 +157,138 @@ async function paint(body, { kc, view }) {
   if (view !== 'graph') {
     blocks.push(notice({ message: `视图 ${view} 尚未实现 —— 本页只实现 graph`, tone: 'warn' }))
   }
+  blocks.push(courseKnowledgeRag())
   blocks.push(formulaSearch(kc, tree))
   blocks.push(knowledgeSearch(tree))
   blocks.push(await traceBlock(tree, kc))
   mount(body, ...blocks)
+}
+
+function courseKnowledgeRag() {
+  const input = el('input', {
+    class: 'knowledge__input', type: 'search', maxlength: 2000,
+    placeholder: '输入概念、公式或定理问题，例如：条件期望的重期望公式',
+    'aria-label': '课程知识检索',
+  })
+  const result = el('div', { class: 'knowledge__rag-result', role: 'status', 'aria-live': 'polite' })
+  const explanation = el('div', { class: 'knowledge__answer', 'aria-live': 'polite' })
+  const submit = el('button', { class: 'button button--primary', type: 'submit', text: '检索课程证据' })
+  const form = el('form', { class: 'knowledge__form' }, [input, submit])
+  let hits = []
+  let answer = createAnswerState()
+  let abort = null
+
+  const drawAnswer = () => {
+    const events = answer.frames.map((frame) => renderAnswerFrame(frame)).filter(Boolean)
+    const nodes = []
+    if (answer.error) nodes.push(notice({ message: answer.error, tone: 'danger' }))
+    if (events.length) nodes.push(el('ol', { class: 'answer-stream__events' }, events))
+    mount(explanation, ...nodes)
+  }
+
+  const explain = async () => {
+    const availability = qaAvailability(endpoint(), modelKey())
+    if (!hits.length || !availability.available) return
+    abort?.abort()
+    abort = new AbortController()
+    answer = createAnswerState()
+    answer.status = 'running'
+    drawAnswer()
+    const selected = hits.slice(0, 3)
+    const contextText = selected
+      .map((hit) => `[${hit.cite_id}] ${hit.title}\n${hit.excerpt}`)
+      .join('\n\n')
+      .slice(0, 4000)
+    try {
+      await stream('/api/chat', {
+        query: `请仅根据选中的课程证据解释：${input.value.trim()}`,
+        context: { text: contextText, refs: selected.map((hit) => ({ kind: 'corpus', id: hit.cite_id })) },
+        endpoint: endpoint(),
+      }, {
+        signal: abort.signal,
+        modelKey: true,
+        onFrame: (frame) => { recordAnswerFrame(answer, frame); drawAnswer() },
+      })
+    } catch (error) {
+      if (error?.name !== 'AbortError') answer.error = `生成讲解失败：${error?.message || '未知错误'}`
+      answer.status = 'error'
+      drawAnswer()
+    }
+  }
+
+  const drawResult = () => {
+    const availability = qaAvailability(endpoint(), modelKey())
+    if (!hits.length) {
+      mount(result, emptyState({ title: '暂未检索', hint: '输入知识问题后展示课程证据与来源。' }))
+      return
+    }
+    const action = el('button', {
+      class: 'button button--primary', type: 'button', disabled: !availability.available || answer.status === 'running',
+      text: answer.status === 'running' ? '讲解生成中…' : '生成基于这些证据的讲解', onclick: explain,
+    })
+    const settings = !availability.available
+      ? el('a', { class: 'button', href: '#/settings?tab=model', text: '配置模型后生成讲解' })
+      : null
+    mount(result, ...[
+      el('div', { class: 'knowledge__rag-meta' }, [
+        el('span', { text: `检索到 ${hits.length} 条课程证据` }), action, settings,
+      ].filter(Boolean)),
+      !availability.available ? notice({ message: availability.message, tone: 'info' }) : null,
+      el('div', { class: 'knowledge__evidence-list' }, hits.map(evidenceCard)),
+    ].filter(Boolean))
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const queryText = input.value.trim()
+    if (!queryText) {
+      mount(result, notice({ message: '请输入知识问题。', tone: 'warn' }))
+      return
+    }
+    submit.disabled = true
+    mount(result, el('p', { class: 'knowledge__note', text: '正在检索课程证据…' }))
+    try {
+      const params = new URLSearchParams({ query: queryText, limit: '5' })
+      const body = await get(`/api/knowledge/search?${params.toString()}`)
+      hits = Array.isArray(body?.hits) ? body.hits : []
+      answer = createAnswerState()
+      mount(explanation)
+      if (!hits.length) {
+        const message = body?.status === 'unavailable' ? '课程语料暂不可用，暂时无法展示证据。' : '没有找到可核对的课程证据。'
+        mount(result, notice({ message, tone: 'warn' }))
+        return
+      }
+      drawResult()
+    } catch (error) {
+      mount(result, notice({ message: `知识检索失败：${error?.message || '未知错误'}`, tone: 'danger' }))
+    } finally {
+      submit.disabled = false
+    }
+  })
+
+  drawResult()
+  return card({ title: '课程知识检索 RAG', body: el('div', { class: 'knowledge__formula' }, [
+    form,
+    el('p', { class: 'knowledge__note', text: '证据检索不需要模型凭据；配置模型后可基于前三条证据生成讲解。' }),
+    result,
+    explanation,
+  ]) })
+}
+
+function evidenceCard(hit) {
+  const kind = hit?.source_kind === 'note' ? '笔记' : '习题'
+  const source = typeof hit?.source_url === 'string' && hit.source_url
+    ? el('a', { href: hit.source_url, target: '_blank', rel: 'noopener noreferrer', text: '查看原始来源' })
+    : null
+  return el('article', { class: 'knowledge__evidence' }, [
+    el('div', { class: 'knowledge__evidence-head' }, [
+      el('strong', { text: hit?.title || hit?.cite_id || '课程证据' }),
+      el('span', { class: 'knowledge__evidence-kind', text: kind }),
+    ]),
+    el('p', { class: 'knowledge__note', text: `${hit?.cite_id || '—'} · 第${hit?.chapter ?? '—'}章 · ${hit?.section || '—'}` }),
+    el('p', { text: hit?.excerpt || hit?.snippet || '证据正文暂不可用' }),
+    el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_rev || 'revision 未知'}`].filter(Boolean)),
+  ])
 }
 
 function formulaSearch(kc, tree) {

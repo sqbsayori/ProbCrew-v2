@@ -252,7 +252,7 @@ def test_chat_without_a_key_is_503_and_writes_no_qa_row(client):
     [
         ("problem", "prob_bayes_0012"),
         ("kc", "kc_bayes_formula"),
-        ("corpus", "src_demo_001"),
+        ("corpus", "probnote-c03-n001"),
     ],
 )
 def test_f1_context_text_reaches_the_model_payload(client, monkeypatch, kind, ref_id):
@@ -277,6 +277,27 @@ def test_f1_context_text_reaches_the_model_payload(client, monkeypatch, kind, re
     assert resolved["type"] == "context.resolved"
     assert resolved["payload"]["context"]["text"] == marker
     assert resolved["payload"]["reason"] is None
+    if kind == "corpus":
+        assert "probnote-c03-n001" in transport.bodies[-1]
+
+
+def test_unknown_corpus_ref_is_rejected_before_stream(client, monkeypatch):
+    _seed()
+    transport = FakeTransport()
+    monkeypatch.setattr(llm, "_TRANSPORT", transport)
+    token = _token(client)
+    response = client.post(
+        "/api/chat",
+        json={
+            "query": "解释这个知识点",
+            "context": {"text": "测试", "refs": [{"kind": "corpus", "id": "probnote-missing"}]},
+            "endpoint": REMOTE,
+        },
+        headers=_auth(token),
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_argument"
+    assert transport.requests == 0
 
 
 def test_f1_missing_context_still_degrades_explicitly(client, monkeypatch):
