@@ -1,0 +1,5 @@
+{
+  "suite": "local-course-rag-v1",
+  "description": "OCR 课程文件入库后，将从 inventory 导出的 cite_id 填到 gold_cite_ids。正式验收至少 20 题，建议 60 题；必须同时包含可答题与超纲拒答题。",
+  "cases": []
+}

@@ -204,6 +204,7 @@ def search(
     *,
     limit: int = 5,
     mode: str = "adaptive",
+    source: "str | None" = None,
     settings: "Settings | None" = None,
 ) -> "dict[str, Any]":
     resolved = load_settings() if settings is None else settings
@@ -216,8 +217,10 @@ def search(
         provider = schema.meta(conn).get("provider", resolved.rag_embedding_provider)
         if provider not in embedding.PROVIDERS:
             provider = resolved.rag_embedding_provider
-        source = repository.primary_source(conn, resolved.rag_source)
-        chunks = _published(conn, source)
+        selected_source = source or repository.primary_source(conn, resolved.rag_source)
+        if selected_source not in repository.PRIMARY_SOURCES:
+            raise ValueError("未知检索来源")
+        chunks = _published(conn, selected_source)
         if not chunks:
             return {"status": "unavailable", "mode": mode, "provider": resolved.rag_embedding_provider, "hits": []}
         bm25 = _bm25(conn, chunks, terms)
@@ -255,4 +258,29 @@ def selected(cite_ids: Sequence[str], *, settings: "Settings | None" = None) -> 
     return [_hit(1.0, chunks[cite_id], ()) for cite_id in cite_ids if cite_id in chunks]
 
 
-__all__ = ["search", "selected"]
+def inventory(*, source: str = "local", settings: "Settings | None" = None) -> "list[dict[str, Any]]":
+    """列出某来源的已发布 chunk，供人工构建 local 金标集。"""
+    if source not in repository.PRIMARY_SOURCES:
+        raise ValueError("未知检索来源")
+    resolved = load_settings() if settings is None else settings
+    conn = repository.initialize(resolved)
+    conn.commit()
+    try:
+        chunks = _published(conn, source)
+    finally:
+        conn.close()
+    return [
+        {
+            "cite_id": chunk["cite_id"],
+            "document_id": chunk["document_id"],
+            "title": chunk.get("title") or Path(chunk["relative_path"]).name,
+            "page_start": chunk.get("page_start"),
+            "page_end": chunk.get("page_end"),
+            "heading_path": chunk.get("heading_path") or [],
+            "snippet": " ".join(chunk["body"].split())[:160],
+        }
+        for chunk in chunks
+    ]
+
+
+__all__ = ["inventory", "search", "selected"]

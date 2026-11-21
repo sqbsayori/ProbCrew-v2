@@ -374,7 +374,7 @@ function ragSourceSelect() {
 }
 
 function ragUploadCard() {
-  const files = el('input', { class: 'admin-input', type: 'file', multiple: true, accept: '.pdf,.docx,.md,.markdown,.txt' })
+  const files = el('input', { class: 'admin-input', type: 'file', multiple: true, accept: '.pdf,.docx,.md,.markdown,.txt,.json' })
   const rights = el('input', { type: 'checkbox' })
   const submit = el('button', { class: 'button button--primary', type: 'submit', text: '上传并排队索引' })
   const form = el('form', { class: 'admin-form' }, [files, el('label', { class: 'admin-muted' }, [rights, el('span', { text: ' 已确认拥有资料使用权' })]), submit])

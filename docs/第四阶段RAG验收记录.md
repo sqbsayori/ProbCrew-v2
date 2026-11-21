@@ -170,7 +170,7 @@ scripts/verify.sh（通过 Windows Python 执行同一内联检查体）
 
 ```text
 python -m pytest -q backend/tests
-# 380 passed
+# 382 passed
 
 scripts/verify.sh 内联检查体（Windows Python）
 # 29 PASS / 0 FAIL / 0 SKIP
@@ -185,3 +185,12 @@ scripts/verify.sh 内联检查体（Windows Python）
 - 整份读取完成：**无可提取文字层**。
 - 系统结果：`pdf_no_text`，不创建空索引、不进入检索。
 - 结论：该文件是扫描版 PDF。首版不做 OCR，需提供可搜索版本或文字源文件后才能用于 RAG。
+
+### 结构化文本接入
+
+用户正在外部完成 OCR，并将在后续提供结构化文本。应用内不重复实现 OCR，直接接受两类输入：
+
+- Markdown：标题用 `#` 层级，分页处使用 `<!-- page: 12 -->` 或 `[[PAGE:12]]`。
+- 结构化 JSON：`pages[].page` 保存页码，`pages[].blocks[]` 使用 `heading`、`paragraph`、`table`、`formula`、`code` 类型。
+
+`python scripts/eval_local_rag.py --inventory-out ... --inventory-only` 可导出已发布 local chunk；填好 gold `cite_id` 后用 `--cases` 跑 Recall@5、MRR@10、nDCG@5、拒答率和 p95。本地评测模板位于 `content/eval/rag/local-template.json`；正式 local 门槛为至少 20 题、Recall@5 ≥ 0.90、MRR@10 ≥ 0.80、nDCG@5 ≥ 0.80、无答案正确率 1.00、误答率 0、p95 ≤ 100 ms。

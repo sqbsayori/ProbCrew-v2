@@ -30,7 +30,7 @@ def safe_filename(name: str) -> str:
     if _UNSAFE.search(candidate):
         raise BlobFailure("invalid_filename", "文件名包含非法字符")
     if Path(candidate).suffix.lower() not in ALLOWED_EXTENSIONS:
-        raise BlobFailure("unsupported_extension", "仅支持 PDF、DOCX、Markdown、TXT")
+        raise BlobFailure("unsupported_extension", "仅支持 PDF、DOCX、Markdown、TXT、结构化 JSON")
     return candidate
 
 

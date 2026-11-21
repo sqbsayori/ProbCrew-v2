@@ -1,15 +1,17 @@
-"""PDF / DOCX / Markdown / TXT 统一解析。"""
+"""PDF / DOCX / Markdown / TXT / 结构化 JSON 统一解析。"""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
 
-ALLOWED_EXTENSIONS = frozenset({".pdf", ".docx", ".md", ".markdown", ".txt"})
+ALLOWED_EXTENSIONS = frozenset({".pdf", ".docx", ".md", ".markdown", ".txt", ".json"})
 MAX_EXTRACTED_TEXT = 20 * 1024 * 1024
 PARSER_VERSION = "parser-v1"
 _BLANK = re.compile(r"\n\s*\n+")
+_PAGE_MARKER = re.compile(r"^\s*(?:<!--\s*page\s*:\s*(\d+)\s*-->|\[\[PAGE\s*:\s*(\d+)\]\])$", re.IGNORECASE)
 
 
 class ParseFailure(ValueError):
@@ -150,6 +152,7 @@ def parse_markdown(path: Path) -> ParseResult:
     blocks: "list[ParsedBlock]" = []
     paragraph: "list[str]" = []
     paragraph_index = 0
+    current_page: "int | None" = None
 
     def flush() -> None:
         nonlocal paragraph, paragraph_index
@@ -158,6 +161,7 @@ def parse_markdown(path: Path) -> ParseResult:
             paragraph_index += 1
             blocks.append(ParsedBlock(
                 joined, heading_path=tuple(v for _, v in stack),
+                page_start=current_page, page_end=current_page,
                 paragraph_start=paragraph_index, paragraph_end=paragraph_index,
             ))
         paragraph = []
@@ -165,6 +169,12 @@ def parse_markdown(path: Path) -> ParseResult:
     index = 0
     while index < len(lines):
         line = lines[index]
+        page_marker = _PAGE_MARKER.match(line)
+        if page_marker:
+            flush()
+            current_page = int(next(value for value in page_marker.groups() if value))
+            index += 1
+            continue
         heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", line)
         if heading:
             flush()
@@ -187,6 +197,7 @@ def parse_markdown(path: Path) -> ParseResult:
             paragraph_index += 1
             blocks.append(ParsedBlock(
                 _clean("\n".join(code)), heading_path=tuple(v for _, v in stack),
+                page_start=current_page, page_end=current_page,
                 paragraph_start=paragraph_index, paragraph_end=paragraph_index, kind="code",
             ))
             index += 1
@@ -201,6 +212,7 @@ def parse_markdown(path: Path) -> ParseResult:
             paragraph_index += 1
             blocks.append(ParsedBlock(
                 _clean("\n".join(table)), heading_path=tuple(v for _, v in stack),
+                page_start=current_page, page_end=current_page,
                 paragraph_start=paragraph_index, paragraph_end=paragraph_index, kind="table",
             ))
             continue
@@ -213,6 +225,56 @@ def parse_markdown(path: Path) -> ParseResult:
     if not blocks:
         raise ParseFailure("markdown_no_text", "Markdown 无可提取正文")
     return ParseResult(tuple(blocks), encoding="utf-8", mime_type="text/markdown")
+
+
+def parse_structured_json(path: Path) -> ParseResult:
+    """解析 OCR 结构化文本：``pages[].blocks[]``，保留页码与标题层级。"""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ParseFailure("unsupported_encoding", "结构化 JSON 不是 UTF-8") from exc
+    except json.JSONDecodeError as exc:
+        raise ParseFailure("structured_json_invalid", "结构化 JSON 无法解析") from exc
+    pages = document.get("pages") if isinstance(document, dict) else None
+    if not isinstance(pages, list):
+        raise ParseFailure("structured_json_invalid", "结构化 JSON 缺少 pages 数组")
+    stack: "list[tuple[int, str]]" = []
+    blocks: "list[ParsedBlock]" = []
+    paragraph_index = 0
+    for page_item in pages:
+        if not isinstance(page_item, dict) or not isinstance(page_item.get("page"), int):
+            raise ParseFailure("structured_json_invalid", "每页必须包含整数 page")
+        page = page_item["page"]
+        if page < 1:
+            raise ParseFailure("structured_json_invalid", "页码范围从 1 开始")
+        page_blocks = page_item.get("blocks")
+        if not isinstance(page_blocks, list):
+            raise ParseFailure("structured_json_invalid", "每页必须包含 blocks 数组")
+        for raw in page_blocks:
+            if not isinstance(raw, dict) or not isinstance(raw.get("text"), str):
+                raise ParseFailure("structured_json_invalid", "block 必须包含 text")
+            text = _clean(raw["text"])
+            if not text:
+                continue
+            kind = str(raw.get("kind") or raw.get("type") or "paragraph")
+            if kind == "heading":
+                level = raw.get("level", 1)
+                if not isinstance(level, int) or not 1 <= level <= 9:
+                    raise ParseFailure("structured_json_invalid", "heading.level 必须为 1–9")
+                while stack and stack[-1][0] >= level:
+                    stack.pop()
+                stack.append((level, text))
+                continue
+            if kind not in {"paragraph", "table", "formula", "code"}:
+                raise ParseFailure("structured_json_invalid", f"未知 block kind：{kind}")
+            paragraph_index += 1
+            blocks.append(ParsedBlock(
+                text, heading_path=tuple(value for _, value in stack), page_start=page,
+                page_end=page, paragraph_start=paragraph_index, paragraph_end=paragraph_index, kind=kind,
+            ))
+    if not blocks:
+        raise ParseFailure("structured_json_no_text", "结构化 JSON 无可索引正文")
+    return ParseResult(tuple(blocks), encoding="utf-8", page_count=max(page["page"] for page in pages), mime_type="application/json")
 
 
 def parse_text(path: Path) -> ParseResult:
@@ -242,11 +304,13 @@ def parse_file(path: Path) -> ParseResult:
         return parse_docx(path)
     if suffix in {".md", ".markdown"}:
         return parse_markdown(path)
+    if suffix == ".json":
+        return parse_structured_json(path)
     return parse_text(path)
 
 
 __all__ = [
     "ALLOWED_EXTENSIONS", "MAX_EXTRACTED_TEXT", "PARSER_VERSION", "ParseFailure",
     "ParseResult", "ParsedBlock", "parse_docx", "parse_file", "parse_markdown",
-    "parse_pdf", "parse_text",
+    "parse_pdf", "parse_structured_json", "parse_text",
 ]

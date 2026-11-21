@@ -1,6 +1,7 @@
 """本地文档 RAG：解析、切块、索引、检索与管理 API。"""
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -75,6 +76,36 @@ def test_schema_and_four_parsers(tmp_path: Path) -> None:
     document.add_paragraph("贝叶斯公式描述后验概率。")
     document.save(docx)
     assert parse_file(docx).blocks[0].heading_path == ("第3章 条件概率",)
+
+
+def test_structured_ocr_text_preserves_pages_and_heading_path(tmp_path: Path) -> None:
+    markdown = tmp_path / "ocr.md"
+    markdown.write_text(
+        "# 第3章 条件概率\n\n<!-- page: 12 -->\n\n贝叶斯公式描述后验概率。\n",
+        encoding="utf-8",
+    )
+    parsed_markdown = parse_file(markdown)
+    assert parsed_markdown.blocks[0].heading_path == ("第3章 条件概率",)
+    assert parsed_markdown.blocks[0].page_start == 12
+
+    structured = tmp_path / "ocr.json"
+    structured.write_text(
+        json.dumps({
+            "title": "概率论与数理统计",
+            "pages": [
+                {"page": 12, "blocks": [{"kind": "heading", "level": 1, "text": "第3章 条件概率"}]},
+                {"page": 13, "blocks": [
+                    {"kind": "paragraph", "text": "贝叶斯公式描述后验概率。"},
+                    {"kind": "formula", "text": "P(A|B)=P(B|A)P(A)/P(B)"},
+                ]},
+            ],
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    parsed_json = parse_file(structured)
+    assert parsed_json.page_count == 13
+    assert [block.page_start for block in parsed_json.blocks] == [13, 13]
+    assert all(block.heading_path == ("第3章 条件概率",) for block in parsed_json.blocks)
 
 
 def test_scanned_pdf_fails_explicitly(tmp_path: Path) -> None:
@@ -271,3 +302,51 @@ def test_failed_new_version_keeps_published_version_searchable(tmp_path: Path) -
     assert indexer.process_next(settings)
     result = search("贝叶斯公式", settings=settings)
     assert result["status"] == "ok" and result["hits"][0]["version_id"] == old["version_id"]
+
+
+def test_local_eval_inventory_and_metrics(tmp_path: Path, monkeypatch) -> None:
+    from app.rag import blobstore
+    from app.rag.search import inventory, search
+
+    settings = _settings(tmp_path)
+    source = tmp_path / "course.md"
+    source.write_text("# 第3章 条件概率\n\n贝叶斯公式描述后验概率。", encoding="utf-8")
+    digest = blobstore.file_sha256(source)
+    relative = blobstore.blob_relative_path(digest, source.name)
+    blobstore.hardlink_or_copy(source, settings.local_docs_dir / relative)
+    conn = repository.initialize(settings)
+    try:
+        item = repository.register_scan(
+            conn, path=source, source_root="test", content_hash=digest,
+            blob_rel_path=relative, mime_type="text/markdown", actor_id="tester",
+            relative_path="course.md",
+        )
+    finally:
+        conn.close()
+    assert indexer.process_next(settings)
+    conn = repository.initialize(settings)
+    try:
+        repository.publish(conn, item["document_id"], item["version_id"])
+    finally:
+        conn.close()
+    items = inventory(source="local", settings=settings)
+    gold = items[0]["cite_id"]
+    assert search("贝叶斯公式", source="local", settings=settings)["hits"][0]["cite_id"] == gold
+    assert search("傅里叶变换", source="local", settings=settings)["status"] == "empty"
+
+    from scripts.eval_local_rag import _gate, evaluate
+
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(settings.rag_index_path))
+    monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(settings.local_docs_dir))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(settings.rag_manifests_dir))
+    monkeypatch.setenv("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")
+    report = evaluate(
+        [
+            {"case_id": "a1", "query": "贝叶斯公式", "answerable": True, "gold_cite_ids": [gold]},
+            {"case_id": "u1", "query": "傅里叶变换", "answerable": False, "gold_cite_ids": []},
+        ],
+        suite="test", source="local", mode="adaptive", limit=10,
+    )
+    assert report["summary"]["recall_at_5"] == 1.0
+    assert report["summary"]["unanswerable_accuracy"] == 1.0
+    assert _gate(report["summary"], min_cases=2)
