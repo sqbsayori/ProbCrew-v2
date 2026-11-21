@@ -229,7 +229,7 @@ def _snippet(body: str, terms: Sequence[str]) -> str:
     fallback = ""
     for line in body.splitlines():
         text = " ".join(line.split())
-        if not text:
+        if not text or text in {"$", "$$"}:
             continue
         if not fallback:
             fallback = text

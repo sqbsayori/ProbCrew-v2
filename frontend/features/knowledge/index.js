@@ -306,7 +306,9 @@ function evidenceCard(hit) {
       el('span', { class: 'knowledge__evidence-kind', text: kind }),
     ]),
     el('p', { class: 'knowledge__note', text: [hit?.cite_id || '—', printedPages, pdfPages, path || '—'].filter(Boolean).join(' · ') }),
-    el('p', { text: hit?.excerpt || hit?.snippet || '证据正文暂不可用' }),
+    el('div', { class: 'knowledge__evidence-body' }, [
+      renderMixedMath(hit?.excerpt || hit?.snippet || '证据正文暂不可用'),
+    ]),
     el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`].filter(Boolean)),
   ])
 }
@@ -382,6 +384,39 @@ function inlineMath(value) {
   }
   if (cursor < text.length) wrapper.append(txt(text.slice(cursor)))
   return wrapper
+}
+
+/** 渲染 OCR chunk 中由离线管线保留的 $$...$$ / $...$ 片段。 */
+function renderMixedMath(value) {
+  const wrapper = el('div', { class: 'knowledge__mixed-math' })
+  const source = String(value || '')
+  const pattern = /(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g
+  let cursor = 0
+  for (const match of source.matchAll(pattern)) {
+    if (match.index > cursor) wrapper.append(txt(source.slice(cursor, match.index)))
+    const token = match[0]
+    const display = token.startsWith('$$')
+    const latex = token.slice(display ? 2 : 1, display ? -2 : -1)
+    wrapper.append(renderMathSafe(latex, display))
+    cursor = match.index + token.length
+  }
+  if (cursor < source.length) wrapper.append(txt(source.slice(cursor)))
+  return wrapper
+}
+
+function renderMathSafe(latex, displayMode) {
+  const normalized = String(latex || '')
+    .replace(/\\_\{/g, '_{')
+    .replace(/\\sum_\{j=1\}\^\{\*\}/g, '\\sum_{j=1}^{n}')
+  const target = el(displayMode ? 'div' : 'span', { class: displayMode ? 'knowledge__math-display' : 'knowledge__inline-math' })
+  try {
+    katex.render(normalized, target, { throwOnError: true, strict: 'ignore', displayMode })
+  } catch {
+    const fallback = el(displayMode ? 'pre' : 'code', { class: 'knowledge__math-fallback', text: normalized })
+    fallback.title = 'OCR 公式无法解析，已显示原始 LaTeX'
+    return fallback
+  }
+  return target
 }
 
 function candidateList(nodes) {

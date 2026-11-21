@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 SCHEMA_VERSION = "rag-v2"
-PIPELINE_VERSION = "rag-parser-v4-chunker-v2"
+PIPELINE_VERSION = "rag-parser-v4-chunker-v3"
 MODEL_ID = "BAAI/bge-small-zh-v1.5"
 MODEL_REVISION = "7999e1d3359715c523056ef9478215996d62a620"
 VECTOR_DIMENSION = 512

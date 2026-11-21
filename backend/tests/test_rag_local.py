@@ -159,6 +159,9 @@ def test_chunker_targets_bounded_context_and_keeps_tables() -> None:
     assert all(len(chunk.body) <= MAX_CHARS for chunk in chunks)
     table = ParsedBlock("| 列 | 值 |\n|---|---|\n| 1 | 2 |", kind="table")
     assert len(chunk_blocks([table], content_hash="b" * 64, pipeline_tag="test")) == 1
+    formula = ParsedBlock(r"P(B_i \mid A)=\frac{P(A\mid B_i)P(B_i)}{P(A)}", kind="formula")
+    formula_chunk = chunk_blocks([formula], content_hash="c" * 64, pipeline_tag="test")[0]
+    assert formula_chunk.body.startswith("$$") and formula_chunk.body.endswith("$$")
 
 
 def test_scan_index_search_tracks_page_and_heading(tmp_path: Path) -> None:

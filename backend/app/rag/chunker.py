@@ -95,11 +95,12 @@ def chunk_blocks(
         atomic = any(block.kind.startswith(kind) for kind in ATOMIC_KINDS)
         bounded = [text] if atomic else _split_long(text)
         for piece in bounded:
+            rendered = f"$$\n{piece}\n$$" if block.kind.startswith("formula") else piece
             same_heading = block.heading_path == current_heading
-            candidate = f"{current_text}\n\n{piece}".strip() if current_text else piece
+            candidate = f"{current_text}\n\n{rendered}".strip() if current_text else rendered
             if current_text and (not same_heading or len(candidate) > TARGET_CHARS):
                 flush()
-                candidate = piece
+                candidate = rendered
             if not current_text:
                 current_heading = block.heading_path
                 page_start = block.page_start
