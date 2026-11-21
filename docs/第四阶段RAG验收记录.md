@@ -194,3 +194,40 @@ scripts/verify.sh 内联检查体（Windows Python）
 - 结构化 JSON：`pages[].page` 保存页码，`pages[].blocks[]` 使用 `heading`、`paragraph`、`table`、`formula`、`code` 类型。
 
 `python scripts/eval_local_rag.py --inventory-out ... --inventory-only` 可导出已发布 local chunk；填好 gold `cite_id` 后用 `--cases` 跑 Recall@5、MRR@10、nDCG@5、拒答率和 p95。本地评测模板位于 `content/eval/rag/local-template.json`；正式 local 门槛为至少 20 题、Recall@5 ≥ 0.90、MRR@10 ≥ 0.80、nDCG@5 ≥ 0.80、无答案正确率 1.00、误答率 0、p95 ≤ 100 ms。
+
+## 12. 前 100 页结构化 OCR 小样验收（2026-11-22）
+
+### 输入与索引
+
+- 实收 `_pages.json` 100 个 PDF 页、1,739 个有效 block，其中段落 1,326、公式 389、表格 24、标题 20。
+- `is_toc=true` 的 4 页目录不进入正文索引；`sample.md` 与 `toc.md` 只用于核对，不重复导入。
+- 结构化解析支持页级 `pdf_page` / `printed_page`、block 的 `text` / `markdown` / `latex` 字段。
+- 输出 192 个 chunk、192 个 BGE 向量；所有 chunk 都有 PDF 物理页，教材印刷页仅在封面等无法映射时回退到物理页。
+- 同文件 81 个页码样本稳定满足 `PDF页 - 教材页 = 15`；章首 `printed_page=null` 由该偏移补齐。
+- 文档显示名：`概率论与数理统计（OCR 前100页）`；主来源已切换为 `local`。
+
+### 检索抽查
+
+| 查询 | 结果 |
+|---|---|
+| 条件概率的定义 | 命中第一章 §5，教材第 15–16 页 |
+| 乘法定理 | 命中第一章 §5，教材第 16–17 页 |
+| 全概率公式 / 贝叶斯公式 | 命中第一章 §5，教材第 18–19 页 |
+| 随机变量的分布函数 | 命中第二章 §3，教材第 39–41 页 |
+| 二维随机变量的边缘分布 | 命中第三章 §2，教材第 65–68 页 |
+| 傅里叶变换的定义 | `empty`，不返回无关公式 |
+| 量子纠缠的贝尔不等式 | `empty`，不返回无关公式 |
+
+12 题冒烟结果：Recall@5 `1.00`、MRR@10 `0.9333`、nDCG@5 `0.95`、无答案正确率 `1.00`、误答率 `0`、p95 `81.514 ms`。该集合只验证闭环，不替代正式 20/60 题金标集。
+
+### 安全与性能修正
+
+- 纯 BGE 在“傅里叶变换”上返回高相似度二维正态公式，确认神经相似度不能独立建立“可答”。`adaptive` 已收紧为 BM25 有词法证据才放行；向量保留在实验模式和 BM25 放行后的融合中。
+- 标题路径加入 BM25 加权与精确短语加成，修正“条件概率”“分布函数”“边缘分布”等标题型查询的排序。
+- 已发布 chunk 按 `index_revision` 做进程内缓存；192 chunk 热查询 p95 从 `153.02 ms` 降至 `20.78 ms`。
+
+### 产品闭环
+
+- API：`GET /api/knowledge/search` 返回 `page_start` 与 `pdf_page_start`；超纲查询返回 `status=empty`；受控原文端点返回原始 `_pages.json`。
+- 浏览器：知识页显示 5 条证据，证据卡展示教材页、PDF 页、标题路径、公式正文和原文入口。
+- 截图：`output/playwright/ocr-100-pages-rag.png`（本地验收产物，不入 Git）。

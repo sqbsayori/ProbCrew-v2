@@ -87,6 +87,15 @@ def test_structured_ocr_text_preserves_pages_and_heading_path(tmp_path: Path) ->
     parsed_markdown = parse_file(markdown)
     assert parsed_markdown.blocks[0].heading_path == ("第3章 条件概率",)
     assert parsed_markdown.blocks[0].page_start == 12
+    assert parsed_markdown.blocks[0].pdf_page_start == 12
+
+    physical_markdown = tmp_path / "ocr-physical.md"
+    physical_markdown.write_text(
+        "# 第3章 条件概率\n\n<!-- pdf_page=43 printed=28 -->\n\n贝叶斯公式描述后验概率。\n",
+        encoding="utf-8",
+    )
+    physical = parse_file(physical_markdown).blocks[0]
+    assert physical.page_start == 28 and physical.pdf_page_start == 43
 
     structured = tmp_path / "ocr.json"
     structured.write_text(
@@ -106,6 +115,26 @@ def test_structured_ocr_text_preserves_pages_and_heading_path(tmp_path: Path) ->
     assert parsed_json.page_count == 13
     assert [block.page_start for block in parsed_json.blocks] == [13, 13]
     assert all(block.heading_path == ("第3章 条件概率",) for block in parsed_json.blocks)
+
+    ocr_json = tmp_path / "pages.json"
+    ocr_json.write_text(
+        json.dumps([
+            {"pdf_page": 10, "printed_page": None, "is_toc": True, "blocks": [{"type": "toc_line", "text": "目录噪声"}]},
+            {"pdf_page": 43, "printed_page": 28, "is_toc": False, "blocks": [
+                {"type": "heading", "level": 1, "text": "第3章 条件概率"},
+                {"type": "paragraph", "text": "贝叶斯公式描述后验概率。"},
+                {"type": "formula", "latex": "P(A|B)=P(B|A)P(A)/P(B)"},
+                {"type": "table", "markdown": "| X | 0 | 1 |\n|---|---|---|\n| P | 1-p | p |"},
+            ]},
+            {"pdf_page": 45, "printed_page": None, "is_toc": False, "blocks": [{"type": "paragraph", "text": "章首页正文。"}]},
+        ], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    ocr = parse_file(ocr_json)
+    assert ocr.page_count == 45
+    assert [block.page_start for block in ocr.blocks] == [28, 28, 28, 30]
+    assert [block.pdf_page_start for block in ocr.blocks] == [43, 43, 43, 45]
+    assert [block.kind for block in ocr.blocks] == ["paragraph", "formula", "table", "paragraph"]
 
 
 def test_scanned_pdf_fails_explicitly(tmp_path: Path) -> None:
@@ -333,6 +362,8 @@ def test_local_eval_inventory_and_metrics(tmp_path: Path, monkeypatch) -> None:
     gold = items[0]["cite_id"]
     assert search("贝叶斯公式", source="local", settings=settings)["hits"][0]["cite_id"] == gold
     assert search("傅里叶变换", source="local", settings=settings)["status"] == "empty"
+    monkeypatch.setattr("app.rag.search._dense", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("adaptive 不应在 BM25 无证据时调用神经检索")))
+    assert search("傅里叶变换", source="local", settings=settings, mode="adaptive")["status"] == "empty"
 
     from scripts.eval_local_rag import _gate, evaluate
 

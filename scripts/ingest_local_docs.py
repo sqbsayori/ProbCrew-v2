@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import mimetypes
 import sys
@@ -19,11 +20,21 @@ from app.rag import blobstore, indexer, repository  # noqa: E402
 from app.rag.parsers import ALLOWED_EXTENSIONS  # noqa: E402
 
 
-def _source_files(source: Path) -> "list[Path]":
-    return sorted(path for path in source.rglob("*") if path.is_file() and path.suffix.lower() in ALLOWED_EXTENSIONS)
+def _source_files(source: Path, includes: "list[str]", excludes: "list[str]") -> "list[Path]":
+    paths = []
+    for path in sorted(source.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in ALLOWED_EXTENSIONS:
+            continue
+        relative = path.relative_to(source).as_posix()
+        if includes and not any(fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(path.name, pattern) for pattern in includes):
+            continue
+        if excludes and any(fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(path.name, pattern) for pattern in excludes):
+            continue
+        paths.append(path)
+    return paths
 
 
-def _register(path: Path, source: Path, settings, actor: str) -> "dict[str, object]":
+def _register(path: Path, source: Path, settings, actor: str, display_name: "str | None") -> "dict[str, object]":
     relative = blobstore.safe_relative_path(path.relative_to(source).as_posix())
     content_hash = blobstore.file_sha256(path)
     blob_relative = blobstore.blob_relative_path(content_hash, path.name)
@@ -35,7 +46,7 @@ def _register(path: Path, source: Path, settings, actor: str) -> "dict[str, obje
             conn, path=path, source_root=f"scan-{root_hash}", content_hash=content_hash,
             blob_rel_path=blob_relative,
             mime_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
-            actor_id=actor, relative_path=relative,
+            actor_id=actor, relative_path=relative, display_name=display_name,
         )
     finally:
         conn.close()
@@ -48,6 +59,9 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--actor", default="cli")
     parser.add_argument("--provider", default="")
     parser.add_argument("--queue-only", action="store_true")
+    parser.add_argument("--include", action="append", default=[], help="只纳入匹配的文件名或相对路径")
+    parser.add_argument("--exclude", action="append", default=[], help="排除匹配的文件名或相对路径")
+    parser.add_argument("--display-name", default="", help="单文件导入时显示名称")
     args = parser.parse_args(argv)
     source = Path(args.source_dir).resolve()
     if not source.is_dir():
@@ -56,11 +70,15 @@ def main(argv: "list[str] | None" = None) -> int:
     settings = load_settings()
     if args.provider:
         settings = replace(settings, rag_embedding_provider=args.provider)
+    selected = _source_files(source, args.include, args.exclude)
+    if args.display_name and len(selected) != 1:
+        print("[失败] --display-name 只可用于单文件导入")
+        return 2
     accepted = []
     rejected = []
-    for path in _source_files(source):
+    for path in selected:
         try:
-            accepted.append(_register(path, source, settings, args.actor))
+            accepted.append(_register(path, source, settings, args.actor, args.display_name or None))
         except (OSError, ValueError) as exc:
             rejected.append({"path": str(path), "reason": str(exc)})
     processed = 0

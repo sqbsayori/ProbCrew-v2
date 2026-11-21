@@ -65,10 +65,12 @@ def register_upload(
     actor_id: str,
     source_root: str = "uploads",
     relative_path: "str | None" = None,
+    display_name: "str | None" = None,
 ) -> "dict[str, Any]":
     """登记一次上传；同路径同内容不重复排队。"""
     timestamp = schema.now()
     stored_path = relative_path or filename
+    shown_name = display_name or Path(filename).name
     document = conn.execute(
         "SELECT * FROM rag_document WHERE source_scope='local' AND source_root=? AND relative_path=?",
         (source_root, stored_path),
@@ -85,14 +87,14 @@ def register_upload(
             "INSERT INTO rag_document(document_id,source_scope,origin,source_root,relative_path,display_name,"
             "file_type,rights_confirmed_by,rights_confirmed_at,current_version_id,published_version_id,status,"
             "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (document_id, "local", "upload", source_root, stored_path, Path(filename).name, Path(filename).suffix.lower().lstrip("."),
+            (document_id, "local", "upload", source_root, stored_path, shown_name, Path(filename).suffix.lower().lstrip("."),
              actor_id, timestamp, version_id, None, document_status, timestamp, timestamp),
         )
     else:
         conn.execute(
-            "UPDATE rag_document SET current_version_id=?,status=?,error_code=NULL,updated_at=?"
+            "UPDATE rag_document SET current_version_id=?,display_name=?,status=?,error_code=NULL,updated_at=?"
             " WHERE document_id=?",
-            (version_id, document_status, timestamp, document_id),
+            (version_id, shown_name, document_status, timestamp, document_id),
         )
     if duplicate:
         conn.commit()
@@ -125,6 +127,7 @@ def register_scan(
     mime_type: str,
     actor_id: str,
     relative_path: str,
+    display_name: "str | None" = None,
 ) -> "dict[str, Any]":
     return register_upload(
         conn,
@@ -136,6 +139,7 @@ def register_scan(
         actor_id=actor_id,
         source_root=source_root,
         relative_path=relative_path,
+        display_name=display_name,
     )
 
 

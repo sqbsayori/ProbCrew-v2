@@ -5,9 +5,9 @@ import json
 import math
 import sqlite3
 import struct
-from collections import Counter
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
 from app.core.config import Settings, load_settings
 from app.rag import repository, schema
@@ -27,7 +27,7 @@ def _scopes(source: str) -> "tuple[str, ...]":
     return (source,)
 
 
-def _published(conn: sqlite3.Connection, source: str) -> "list[dict[str, Any]]":
+def _published_rows(conn: sqlite3.Connection, source: str) -> "list[dict[str, Any]]":
     scopes = _scopes(source)
     marks = ",".join("?" for _ in scopes)
     rows = conn.execute(
@@ -52,9 +52,25 @@ def _published(conn: sqlite3.Connection, source: str) -> "list[dict[str, Any]]":
     return result
 
 
+@lru_cache(maxsize=12)
+def _published_cached(index_path: str, revision: str, source: str) -> "tuple[dict[str, Any], ...]":
+    del revision  # 只作为索引版本缓存键；变更发布或重建时自动换键。
+    conn = schema.initialize(index_path)
+    try:
+        return tuple(_published_rows(conn, source))
+    finally:
+        conn.close()
+
+
+def _published(conn: sqlite3.Connection, settings: Settings, source: str) -> "list[dict[str, Any]]":
+    revision = schema.meta(conn).get("index_revision", "0")
+    return list(_published_cached(str(settings.rag_index_path.resolve()), revision, source))
+
+
 def _bm25(
     conn: sqlite3.Connection,
     chunks: Sequence["dict[str, Any]"],
+    query: str,
     query_terms: Sequence[str],
 ) -> "list[tuple[float, dict[str, Any]]]":
     if not chunks or not query_terms:
@@ -64,6 +80,7 @@ def _bm25(
     matched: "dict[str, set[str]]" = {}
     scores: "dict[str, float]" = {}
     wanted = tuple(dict.fromkeys(query_terms))
+    phrase = "".join(retrieval.clean_query(query).replace("的", "").split()).lower()
     marks = ",".join("?" for _ in wanted)
     rows = conn.execute(
         f"SELECT term,chunk_id,tf FROM rag_posting WHERE term IN ({marks})", wanted
@@ -92,6 +109,13 @@ def _bm25(
         chunk = by_id[chunk_id]
         if chunk.get("source_kind") == "note":
             score *= _NOTE_BOOST
+        heading_text = " ".join(str(value) for value in chunk.get("heading_path", []))
+        heading_flat = "".join(heading_text.split()).lower()
+        heading_terms = set(tokenize(heading_text))
+        heading_coverage = len(set(wanted) & heading_terms) / len(wanted)
+        score *= 1.0 + 1.2 * heading_coverage
+        if phrase and phrase in heading_flat:
+            score += 4.0
         ranked.append((score, chunk))
     ranked.sort(key=lambda item: (-item[0], item[1]["cite_id"]))
     return ranked[:retrieval.CANDIDATE_LIMIT]
@@ -190,6 +214,8 @@ def _hit(score: float, chunk: "dict[str, Any]", terms: Sequence[str]) -> "dict[s
         "content_hash": chunk["content_hash"],
         "page_start": chunk.get("page_start"),
         "page_end": chunk.get("page_end"),
+        "pdf_page_start": chunk.get("pdf_page_start"),
+        "pdf_page_end": chunk.get("pdf_page_end"),
         "heading_path": chunk.get("heading_path") or [],
         "open_url": f"/api/knowledge/documents/{document_id}/versions/{version_id}/file",
         "score": round(score, 6),
@@ -220,16 +246,17 @@ def search(
         selected_source = source or repository.primary_source(conn, resolved.rag_source)
         if selected_source not in repository.PRIMARY_SOURCES:
             raise ValueError("未知检索来源")
-        chunks = _published(conn, selected_source)
+        chunks = _published(conn, resolved, selected_source)
         if not chunks:
             return {"status": "unavailable", "mode": mode, "provider": resolved.rag_embedding_provider, "hits": []}
-        bm25 = _bm25(conn, chunks, terms)
+        bm25 = _bm25(conn, chunks, query, terms)
         if mode == "bm25":
             ranked = bm25
         elif mode == "dense":
             ranked = _dense(conn, chunks, query, terms, provider)
         elif mode == "adaptive":
-            ranked = bm25 or _dense(conn, chunks, query, terms, provider)
+            # 生产默认必须由词法证据先放行；纯神经相似度会把教材外数学问题映射到无关公式。
+            ranked = bm25
         elif mode == "hybrid":
             dense = _dense(conn, chunks, query, terms, provider)
             if not bm25:
@@ -252,7 +279,7 @@ def selected(cite_ids: Sequence[str], *, settings: "Settings | None" = None) -> 
     conn.commit()
     try:
         source = repository.primary_source(conn, resolved.rag_source)
-        chunks = {chunk["cite_id"]: chunk for chunk in _published(conn, source)}
+        chunks = {chunk["cite_id"]: chunk for chunk in _published(conn, resolved, source)}
     finally:
         conn.close()
     return [_hit(1.0, chunks[cite_id], ()) for cite_id in cite_ids if cite_id in chunks]
@@ -266,7 +293,7 @@ def inventory(*, source: str = "local", settings: "Settings | None" = None) -> "
     conn = repository.initialize(resolved)
     conn.commit()
     try:
-        chunks = _published(conn, source)
+        chunks = _published(conn, resolved, source)
     finally:
         conn.close()
     return [
@@ -276,6 +303,8 @@ def inventory(*, source: str = "local", settings: "Settings | None" = None) -> "
             "title": chunk.get("title") or Path(chunk["relative_path"]).name,
             "page_start": chunk.get("page_start"),
             "page_end": chunk.get("page_end"),
+            "pdf_page_start": chunk.get("pdf_page_start"),
+            "pdf_page_end": chunk.get("pdf_page_end"),
             "heading_path": chunk.get("heading_path") or [],
             "snippet": " ".join(chunk["body"].split())[:160],
         }

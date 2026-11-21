@@ -25,6 +25,8 @@ class RagChunkDraft:
     heading_path: "tuple[str, ...]"
     page_start: "int | None"
     page_end: "int | None"
+    pdf_page_start: "int | None"
+    pdf_page_end: "int | None"
     paragraph_start: "int | None"
     paragraph_end: "int | None"
     token_count: int
@@ -58,10 +60,10 @@ def chunk_blocks(
     chunks: "list[RagChunkDraft]" = []
     current_text = ""
     current_heading: "tuple[str, ...]" = ()
-    page_start = page_end = paragraph_start = paragraph_end = None
+    page_start = page_end = pdf_page_start = pdf_page_end = paragraph_start = paragraph_end = None
 
     def flush() -> None:
-        nonlocal current_text, current_heading, page_start, page_end, paragraph_start, paragraph_end
+        nonlocal current_text, current_heading, page_start, page_end, pdf_page_start, pdf_page_end, paragraph_start, paragraph_end
         body = current_text.strip()
         if not body:
             return
@@ -76,13 +78,15 @@ def chunk_blocks(
             heading_path=heading,
             page_start=page_start,
             page_end=page_end,
+            pdf_page_start=pdf_page_start,
+            pdf_page_end=pdf_page_end,
             paragraph_start=paragraph_start,
             paragraph_end=paragraph_end,
             token_count=len(tokenize(embedding)),
         ))
         current_text = ""
         current_heading = ()
-        page_start = page_end = paragraph_start = paragraph_end = None
+        page_start = page_end = pdf_page_start = pdf_page_end = paragraph_start = paragraph_end = None
 
     for block in blocks:
         text = block.text.strip()
@@ -99,9 +103,11 @@ def chunk_blocks(
             if not current_text:
                 current_heading = block.heading_path
                 page_start = block.page_start
+                pdf_page_start = block.pdf_page_start
                 paragraph_start = block.paragraph_start
             current_text = candidate
             page_end = block.page_end if block.page_end is not None else page_end
+            pdf_page_end = block.pdf_page_end if block.pdf_page_end is not None else pdf_page_end
             paragraph_end = block.paragraph_end if block.paragraph_end is not None else paragraph_end
     flush()
     return chunks

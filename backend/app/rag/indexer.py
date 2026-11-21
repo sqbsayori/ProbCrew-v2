@@ -67,10 +67,12 @@ def _replace_chunks(
     for chunk, vector in zip(chunks, vectors):
         conn.execute(
             "INSERT INTO rag_chunk(chunk_id,version_id,cite_id,chunk_index,body,embedding_text,heading_path,"
-            "page_start,page_end,paragraph_start,paragraph_end,token_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "page_start,page_end,pdf_page_start,pdf_page_end,paragraph_start,paragraph_end,token_count) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (f"{version_id}:{chunk.chunk_index:04d}", version_id, chunk.cite_id, chunk.chunk_index,
              chunk.body, chunk.embedding_text, json.dumps(chunk.heading_path, ensure_ascii=False),
-             chunk.page_start, chunk.page_end, chunk.paragraph_start, chunk.paragraph_end, chunk.token_count),
+             chunk.page_start, chunk.page_end, chunk.pdf_page_start, chunk.pdf_page_end,
+             chunk.paragraph_start, chunk.paragraph_end, chunk.token_count),
         )
         counts: "dict[str, int]" = {}
         for term in tokenize(chunk.embedding_text):
@@ -247,7 +249,8 @@ def ensure_legacy_index(settings: Settings) -> int:
             draft = RagChunkDraft(
                 cite_id=fields["cite_id"], chunk_index=1, body=body,
                 embedding_text=f"{fields['title']}\n{body}", heading_path=(fields.get("section", fields["title"]),),
-                page_start=None, page_end=None, paragraph_start=1, paragraph_end=1,
+                page_start=None, page_end=None, pdf_page_start=None, pdf_page_end=None,
+                paragraph_start=1, paragraph_end=1,
                 token_count=len(tokenize(f"{fields['title']}\n{body}")),
             )
             _replace_chunks(conn, version_id=version_id, chunks=(draft,), provider=settings.rag_embedding_provider)

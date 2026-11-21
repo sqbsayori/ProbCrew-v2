@@ -296,13 +296,16 @@ function evidenceCard(hit) {
       },
     }) : null
   const path = Array.isArray(hit?.heading_path) && hit.heading_path.length ? hit.heading_path.join(' / ') : hit?.section
-  const pages = hit?.page_start ? `第 ${hit.page_start}${hit.page_end && hit.page_end !== hit.page_start ? `–${hit.page_end}` : ''} 页` : null
+  const printedPages = hit?.page_start ? `教材第 ${hit.page_start}${hit.page_end && hit.page_end !== hit.page_start ? `–${hit.page_end}` : ''} 页` : null
+  const pdfPages = hit?.pdf_page_start && hit.pdf_page_start !== hit.page_start
+    ? `PDF 第 ${hit.pdf_page_start}${hit.pdf_page_end && hit.pdf_page_end !== hit.pdf_page_start ? `–${hit.pdf_page_end}` : ''} 页`
+    : null
   return el('article', { class: 'knowledge__evidence' }, [
     el('div', { class: 'knowledge__evidence-head' }, [
       el('strong', { text: hit?.title || hit?.cite_id || '课程证据' }),
       el('span', { class: 'knowledge__evidence-kind', text: kind }),
     ]),
-    el('p', { class: 'knowledge__note', text: [hit?.cite_id || '—', pages, path || '—'].filter(Boolean).join(' · ') }),
+    el('p', { class: 'knowledge__note', text: [hit?.cite_id || '—', printedPages, pdfPages, path || '—'].filter(Boolean).join(' · ') }),
     el('p', { text: hit?.excerpt || hit?.snippet || '证据正文暂不可用' }),
     el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`].filter(Boolean)),
   ])

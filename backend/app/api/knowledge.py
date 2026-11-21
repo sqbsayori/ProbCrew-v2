@@ -73,6 +73,8 @@ def search_knowledge(
         "content_hash",
         "page_start",
         "page_end",
+        "pdf_page_start",
+        "pdf_page_end",
         "heading_path",
         "open_url",
         "score",

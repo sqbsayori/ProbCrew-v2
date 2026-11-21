@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 from typing import Any, Mapping
 
-SCHEMA_VERSION = "rag-v1"
-PIPELINE_VERSION = "rag-parser-v1-chunker-v1"
+SCHEMA_VERSION = "rag-v2"
+PIPELINE_VERSION = "rag-parser-v3-chunker-v2"
 MODEL_ID = "BAAI/bge-small-zh-v1.5"
 MODEL_REVISION = "7999e1d3359715c523056ef9478215996d62a620"
 VECTOR_DIMENSION = 512
@@ -75,6 +75,8 @@ SCHEMA_SQL = (
       heading_path    TEXT NOT NULL DEFAULT '[]',
       page_start      INTEGER,
       page_end        INTEGER,
+      pdf_page_start  INTEGER,
+      pdf_page_end    INTEGER,
       paragraph_start INTEGER,
       paragraph_end   INTEGER,
       token_count     INTEGER NOT NULL,
@@ -164,11 +166,23 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
             conn.execute(
                 "ALTER TABLE rag_document_version ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
             )
+        chunk_columns = {row["name"] for row in conn.execute("PRAGMA table_info(rag_chunk)")}
+        if "pdf_page_start" not in chunk_columns:
+            conn.execute("ALTER TABLE rag_chunk ADD COLUMN pdf_page_start INTEGER")
+        if "pdf_page_end" not in chunk_columns:
+            conn.execute("ALTER TABLE rag_chunk ADD COLUMN pdf_page_end INTEGER")
         for key, value in DEFAULT_META.items():
-            conn.execute(
-                "INSERT INTO rag_index_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
-                (key, value),
-            )
+            if key in {"schema_version", "pipeline_version"}:
+                conn.execute(
+                    "INSERT INTO rag_index_meta(key,value) VALUES(?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (key, value),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO rag_index_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
+                    (key, value),
+                )
     conn.commit()
 
 
