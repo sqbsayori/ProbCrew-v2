@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/knowledge.schema.json",
   "title": "知识点与公式（Knowledge · API 视图）",
   "description": "知识页三个端点的响应形状：知识点 DAG、精确公式检索和课程证据 RAG 检索。证据检索不调用模型，命中项包含可核对的 cite_id、来源、许可和正文摘录。",
-  "version": "v1.2",
+  "version": "v1.3",
   "oneOf": [
     {
       "title": "知识点树（GET /api/knowledge/tree）",
@@ -118,7 +118,7 @@
     "knowledgeSearchResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["query", "status", "retrieval_mode", "retrieval_profile", "embedding_provider", "embedding_model", "hits"],
+      "required": ["query", "status", "retrieval_mode", "retrieval_profile", "embedding_provider", "embedding_model", "hits", "concepts"],
       "properties": {
         "query": {"type": "string", "minLength": 1, "maxLength": 2000},
         "status": {"type": "string", "enum": ["ok", "empty", "unavailable"]},
@@ -126,7 +126,19 @@
         "retrieval_profile": {"type": "string", "enum": ["knowledge"]},
         "embedding_provider": {"type": "string", "enum": ["hash", "bge-small-zh-v1.5"]},
         "embedding_model": {"type": "string", "minLength": 1, "maxLength": 256},
-        "hits": {"type": "array", "maxItems": 10, "items": {"$ref": "#/definitions/knowledgeSearchHit"}}
+        "hits": {"type": "array", "maxItems": 10, "items": {"$ref": "#/definitions/knowledgeSearchHit"}},
+        "concepts": {"$ref": "#/definitions/knowledgeConceptRoute"}
+      }
+    },
+    "knowledgeConceptRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["detected", "dependencies", "route_cite_ids", "unmapped"],
+      "properties": {
+        "detected": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^kc_[a-z0-9_]+$"}},
+        "dependencies": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^kc_[a-z0-9_]+$"}},
+        "route_cite_ids": {"type": "array", "maxItems": 40, "items": {"type": "string", "minLength": 1, "maxLength": 64}},
+        "unmapped": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^kc_[a-z0-9_]+$"}}
       }
     }
   },
@@ -238,6 +250,12 @@
       "retrieval_profile": "knowledge",
       "embedding_provider": "hash",
       "embedding_model": "hash-char-v1",
+      "concepts": {
+        "detected": ["kc_covariance", "kc_variance"],
+        "dependencies": ["kc_random_variable"],
+        "route_cite_ids": ["probnote-c05-e010"],
+        "unmapped": []
+      },
       "hits": [
         {
           "cite_id": "probnote-c05-e010",

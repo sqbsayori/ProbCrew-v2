@@ -12,7 +12,7 @@ from app.core import db
 from app.core.config import load_settings
 from app.identity import users
 from app.main import app
-from app.rag import indexer, repository, schema
+from app.rag import concept_map, indexer, repository, schema
 from app.rag.chunker import MAX_CHARS, chunk_blocks
 from app.rag.parsers import ParseFailure, parse_file
 
@@ -222,9 +222,16 @@ def test_scan_index_search_tracks_page_and_heading(tmp_path: Path) -> None:
         conn.close()
     from app.rag.search import search
 
+    manifest = concept_map.build_concept_map(settings)
+    bayes = manifest["concepts"]["kc_bayes_formula"]
+    assert bayes["cite_ids"]
+    assert "kc_bayes_formula" in concept_map.detect_concepts("贝叶斯公式", manifest)[0]
+
     result = search("贝叶斯公式", settings=settings)
     assert result["status"] == "ok"
     assert result["hits"][0]["heading_path"] == ["第3章 条件概率"]
+    assert result["concepts"]["detected"] == ["kc_bayes_formula"]
+    assert result["concepts"]["route_cite_ids"]
 
 
 def test_admin_upload_publish_switch_and_download(tmp_path: Path, monkeypatch) -> None:

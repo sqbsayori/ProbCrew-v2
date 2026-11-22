@@ -534,6 +534,13 @@ def test_query_rewrite_preserves_chinese_and_appends_symbol_aliases() -> None:
     assert "协Var" not in rewritten
 
 
+def test_query_rewrite_expands_full_book_aliases() -> None:
+    assert "边缘分布" in retrieval.rewrite_query("已知联合分布如何求其中一个变量的分布")
+    assert "bootstrap" in retrieval.rewrite_query("不假定总体分布，用重采样估计统计量")
+    assert "自回归滑动平均模型" in retrieval.rewrite_query("教材哪一节讲 ARMA 模型")
+    assert "方差" in retrieval.rewrite_query("随机变量偏离均值的平方的期望")
+
+
 def test_strong_concept_rule_can_bypass_coverage_but_generic_variance_cannot(tmp_path: Path) -> None:
     write_section(
         tmp_path,

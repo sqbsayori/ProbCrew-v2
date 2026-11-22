@@ -13,7 +13,7 @@
 | `notice()` | 提示条（也用于 **F17/F18 的显式降级话术**） | `{ message, tone }`，`tone ∈ info/success/warn/danger` |
 | `chart()` | ★ **占位**：渲染实现属后续工作包 | `{ title }` |
 | `evidenceCard()` | 课程证据卡：来源、页码/标题路径、混合公式与受控原文入口 | `hit`（`GET /api/knowledge/search` 的单条命中）· `{ collapsed }` 控制默认是否折叠 |
-| `renderMixedMath()` | 把普通文本与 `$...$` / `$$...$$` 混合渲染；失败时显示原始 LaTeX | `string` |
+| `renderMixedMath()` | 把普通文本、Markdown 表格与 `$...$` / `$$...$$` 混合渲染；失败时显示原始 LaTeX | `string` |
 | `renderAnswerResult()` | 最终回答、步骤、引用优先；完整 SSE 技术过程默认折叠 | `answer` · `{ renderFrame?, processTitle?, showError? }` |
 | `absorbAnswerFrame()` | 把 SSE 帧累积为最终回答、步骤、引用与验证状态 | `answer` · `frame`；供自行管理帧列表的页面复用 |
 

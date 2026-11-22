@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from app.core.config import Settings, load_settings
-from app.rag import repository, schema
+from app.rag import concept_map, repository, schema
 from app.rag.text import tokenize
 from app.tools import embedding, retrieval
 
@@ -283,6 +283,7 @@ def search(
     conn.commit()
     try:
         provider = schema.meta(conn).get("provider", resolved.rag_embedding_provider)
+        revision = schema.meta(conn).get("index_revision", "0")
         if provider not in embedding.PROVIDERS:
             provider = resolved.rag_embedding_provider
         selected_source = source or repository.primary_source(conn, resolved.rag_source)
@@ -300,7 +301,9 @@ def search(
             ranked = _dense(conn, chunks, query, terms, provider)
         elif mode == "adaptive":
             # 生产默认必须由词法证据先放行；纯神经相似度会把教材外数学问题映射到无关公式。
-            ranked = bm25
+            ranked, concept_info = concept_map.route(
+                bm25, query, chunks, concept_map.load_concept_map(resolved, revision)
+            )
         elif mode == "hybrid":
             dense = _dense(conn, chunks, query, terms, provider)
             if not bm25:
@@ -312,7 +315,13 @@ def search(
         else:
             raise ValueError("未知检索模式")
         hits = [_hit(score, chunk, terms) for score, chunk in ranked[:limit]]
-        return {"status": "ok" if hits else "empty", "mode": mode, "provider": provider, "hits": hits}
+        return {
+            "status": "ok" if hits else "empty",
+            "mode": mode,
+            "provider": provider,
+            "hits": hits,
+            "concepts": concept_info if mode == "adaptive" else {"detected": [], "dependencies": [], "route_cite_ids": [], "unmapped": []},
+        }
     finally:
         conn.close()
 

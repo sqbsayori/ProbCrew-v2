@@ -62,6 +62,36 @@ export function evidenceCard(hit, { collapsed = false } = {}) {
 
 export function renderMixedMath(value) {
   const wrapper = el('div', { class: 'mixed-math' })
+  const lines = String(value || '').replace(/\r\n?/g, '\n').split('\n')
+  let textLines = []
+
+  const flushText = () => {
+    if (!textLines.length) return
+    wrapper.append(renderMathFragment(textLines.join('\n')))
+    textLines = []
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const rows = []
+    let cursor = index
+    while (cursor < lines.length && isTableLine(lines[cursor])) {
+      rows.push(lines[cursor])
+      cursor += 1
+    }
+    if (rows.length >= 2 && isTableRows(rows)) {
+      flushText()
+      wrapper.append(renderMarkdownTable(rows))
+      index = cursor - 1
+    } else {
+      textLines.push(lines[index])
+    }
+  }
+  flushText()
+  return wrapper
+}
+
+function renderMathFragment(value) {
+  const wrapper = el('span', { class: 'mixed-math__text' })
   const source = String(value || '')
   const pattern = /(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g
   let cursor = 0
@@ -77,15 +107,77 @@ export function renderMixedMath(value) {
   return wrapper
 }
 
+function isTableLine(line) {
+  const trimmed = String(line || '').trim()
+  return trimmed.startsWith('|') || trimmed.startsWith('\\|')
+}
+
+function splitTableRow(line) {
+  const normalized = String(line || '').trim()
+    .replaceAll('\\|', '|')
+    .replace(/\\+$/, '')
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+  return normalized.split('|').map((cell) => cell.trim())
+}
+
+function isSeparatorRow(line) {
+  const cells = splitTableRow(line)
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+}
+
+function isTableRows(rows) {
+  if (!isSeparatorRow(rows[1])) return false
+  const width = splitTableRow(rows[0]).length
+  return width > 0 && rows.slice(2).every((row) => splitTableRow(row).length > 0)
+}
+
+function renderMarkdownTable(rows) {
+  const header = splitTableRow(rows[0])
+  const body = rows.slice(2).map(splitTableRow)
+  const width = header.length
+  const normalizeCells = (cells) => Array.from({ length: width }, (_, index) => cells[index] || '')
+  return el('div', { class: 'rich-table-wrap', role: 'region', 'aria-label': '课程表格，可横向滚动', tabindex: '0' }, [
+    el('table', { class: 'rich-table' }, [
+      el('thead', {}, [
+        el('tr', {}, normalizeCells(header).map((cell) => el('th', { scope: 'col' }, [renderTableCell(cell)]))),
+      ]),
+      el('tbody', {}, body.map((row) => el('tr', {}, normalizeCells(row).map((cell) => el('td', {}, [renderTableCell(cell)]))))),
+    ]),
+  ])
+}
+
+function renderTableCell(value) {
+  const source = String(value || '')
+  if (source.includes('$')) return renderMathFragment(source)
+  const compact = source.replace(/\s+/g, ' ').trim()
+  if (compact && !/[\u3400-\u4dbf\u4e00-\u9fff]/.test(compact) && /[=^_\\{}]|\\frac|\\sum|\\int/.test(compact)) {
+    return renderMathSafe(compact, false)
+  }
+  return txt(source)
+}
+
 function renderMathSafe(latex, displayMode) {
-  const normalized = String(latex || '')
+  const original = String(latex || '')
+  let normalized = original
     .replace(/\\_\{/g, '_{')
     .replace(/\\sum_\{j=1\}\^\{\*\}/g, '\\sum_{j=1}^{n}')
+    .replace(/\\begin\{tabular\}/g, '\\begin{array}')
+    .replace(/\\end\{tabular\}/g, '\\end{array}')
+    .replace(/\\makebox\{([^{}]*)\}/g, '\\text{$1}')
+    .replace(/\\(?:B)(?![A-Za-z])/g, 'B')
+    .replace(/(\\lambda\^\{k\})\s*\^\{-k\}/g, '$1 e^{-k}')
+    .replace(/(\\lambda\^\{k\})\s*\^\{-\\lambda\}/g, '$1 e^{-\\lambda}')
+  normalized = normalized.replace(/(\\int_(?:\{[^{}]*\}|[^\s^{}]+)\^(?:\{[^{}]*\}|[^\s^{}]+))\s*\^\{/g, '$1 e^{')
   const target = el(displayMode ? 'div' : 'span', { class: displayMode ? 'math-display' : 'math-inline' })
+  if (normalized !== original) {
+    target.dataset.mathNormalized = 'true'
+    target.title = 'OCR 公式已按已知模式修正显示'
+  }
   try {
     katex.render(normalized, target, { throwOnError: true, strict: 'ignore', displayMode })
   } catch {
-    const fallback = el(displayMode ? 'pre' : 'code', { class: 'math-fallback', text: normalized })
+    const fallback = el(displayMode ? 'pre' : 'code', { class: 'math-fallback', text: original })
     fallback.title = 'OCR 公式无法解析，已显示原始 LaTeX'
     return fallback
   }

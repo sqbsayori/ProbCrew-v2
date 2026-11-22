@@ -89,6 +89,7 @@ def search_knowledge(
         "retrieval_profile": "knowledge",
         "embedding_provider": result["provider"],
         "embedding_model": ("BAAI/bge-small-zh-v1.5" if result["provider"] == "bge-small-zh-v1.5" else "hash-char-v1"),
+        "concepts": result.get("concepts") or {"detected": [], "dependencies": [], "route_cite_ids": [], "unmapped": []},
         "hits": hits,
     }
 

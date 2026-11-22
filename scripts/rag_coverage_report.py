@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import load_settings  # noqa: E402
-from app.rag import repository  # noqa: E402
+from app.rag import concept_map, repository, schema  # noqa: E402
 
 TEXTBOOK_CHAPTERS = {
     1: "概率论的基本概念", 2: "随机变量及其分布", 3: "多维随机变量及其分布",
@@ -95,19 +95,26 @@ def _toc_report(entries: "list[dict[str, Any]]", chunks: "list[dict[str, Any]]")
     }
 
 
-def _dag_report(chunks: "list[dict[str, Any]]") -> "dict[str, Any]":
+def _dag_report() -> "dict[str, Any]":
     dag = json.loads((REPO_ROOT / "content" / "dag.json").read_text(encoding="utf-8"))["items"]
+    settings = load_settings()
+    conn = repository.initialize(settings)
+    try:
+        revision = schema.meta(conn).get("index_revision", "0")
+    finally:
+        conn.close()
+    manifest = concept_map.load_concept_map(settings, revision) or concept_map.build_concept_map(settings)
     by_chapter: "dict[int, list[dict[str, Any]]]" = {}
     for item in dag:
         chapter = int(item["chapter"])
-        chapter_chunks = [chunk for chunk in chunks if _chunk_chapter(chunk) == chapter]
-        aliases = DAG_ALIASES.get(item["name"], (item["name"],))
-        found = any(
-            any(_normalize(alias) in chunk["searchable"] for alias in aliases)
-            for chunk in chapter_chunks
-        )
+        mapped = manifest["concepts"].get(item["kc_id"], {})
+        found = bool(mapped.get("cite_ids"))
         by_chapter.setdefault(chapter, []).append({
-            "kc_id": item["kc_id"], "name": item["name"], "covered": found,
+            "kc_id": item["kc_id"],
+            "name": item["name"],
+            "covered": found,
+            "cite_count": len(mapped.get("cite_ids") or []),
+            "aliases": mapped.get("aliases") or [],
         })
     return {
         str(chapter): {
@@ -143,7 +150,7 @@ def build_report(toc_path: Path) -> "dict[str, Any]":
     return {
         "chunks": len(chunks), "page_range": [min(pages), max(pages)] if pages else [None, None],
         "toc": _toc_report(_parse_toc(toc_path), chunks),
-        "textbook_chapters": _textbook_report(chunks), "dag": _dag_report(chunks),
+        "textbook_chapters": _textbook_report(chunks), "dag": _dag_report(),
     }
 
 

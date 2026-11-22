@@ -150,14 +150,14 @@ async function paint(body, { kc, view }) {
   if (view !== 'graph') {
     blocks.push(notice({ message: `视图 ${view} 尚未实现 —— 本页只实现 graph`, tone: 'warn' }))
   }
-  blocks.push(courseKnowledgeRag())
+  blocks.push(courseKnowledgeRag(tree))
   blocks.push(formulaSearch(kc, tree))
   blocks.push(knowledgeSearch(tree))
   blocks.push(await traceBlock(tree, kc))
   mount(body, ...blocks)
 }
 
-function courseKnowledgeRag() {
+function courseKnowledgeRag(tree) {
   const input = el('input', {
     class: 'knowledge__input', type: 'search', maxlength: 2000,
     placeholder: '输入概念、公式或定理问题，例如：条件期望的重期望公式',
@@ -168,6 +168,7 @@ function courseKnowledgeRag() {
   const submit = el('button', { class: 'button button--primary', type: 'submit', text: '检索课程证据' })
   const form = el('form', { class: 'knowledge__form' }, [input, submit])
   let hits = []
+  let conceptRoute = { detected: [], dependencies: [], route_cite_ids: [], unmapped: [] }
   let answer = createAnswerState()
   let abort = null
 
@@ -222,6 +223,18 @@ function courseKnowledgeRag() {
       el('div', { class: 'knowledge__rag-meta' }, [
         el('span', { text: `检索到 ${hits.length} 条课程证据` }), action, settings,
       ].filter(Boolean)),
+      conceptRoute.detected.length
+        ? notice({
+          message: `涉及知识点：${conceptRoute.detected.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}${conceptRoute.dependencies.length ? `；已补入前置概念：${conceptRoute.dependencies.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}` : ''}`,
+          tone: 'info',
+        })
+        : null,
+      conceptRoute.unmapped.length
+        ? notice({
+          message: `当前知识点尚无课程证据映射：${conceptRoute.unmapped.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}`,
+          tone: 'warn',
+        })
+        : null,
       !availability.available ? notice({ message: availability.message, tone: 'info' }) : null,
       el('div', { class: 'knowledge__evidence-list' }, hits.map((hit) => evidenceCard(hit, { collapsed: false }))),
     ].filter(Boolean))
@@ -240,6 +253,7 @@ function courseKnowledgeRag() {
       const params = new URLSearchParams({ query: queryText, limit: '5' })
       const body = await get(`/api/knowledge/search?${params.toString()}`)
       hits = Array.isArray(body?.hits) ? body.hits : []
+      conceptRoute = body?.concepts || { detected: [], dependencies: [], route_cite_ids: [], unmapped: [] }
       answer = createAnswerState()
       mount(explanation)
       if (!hits.length) {
