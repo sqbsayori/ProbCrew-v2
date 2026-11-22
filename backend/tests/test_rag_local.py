@@ -78,6 +78,38 @@ def test_schema_and_four_parsers(tmp_path: Path) -> None:
     assert parse_file(docx).blocks[0].heading_path == ("第3章 条件概率",)
 
 
+def test_legacy_index_rebuild_reuses_existing_job_without_collision(tmp_path: Path) -> None:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "lesson.md").write_text(
+        "---\n"
+        "cite_id: course-legacy-001\n"
+        "title: 贝叶斯公式\n"
+        "chapter: 1\n"
+        "license: TEST-ONLY\n"
+        "source_url: https://example.com/lesson\n"
+        "---\n\n"
+        "贝叶斯公式描述后验概率。\n",
+        encoding="utf-8",
+    )
+    settings = replace(_settings(tmp_path), corpus_dir=corpus)
+
+    assert indexer.ensure_legacy_index(settings) == 1
+    conn = repository.initialize(settings)
+    version_id = conn.execute("SELECT version_id FROM rag_document_version").fetchone()["version_id"]
+    conn.execute("DELETE FROM rag_document_version WHERE version_id=?", (version_id,))
+    conn.commit()
+    conn.close()
+
+    assert indexer.ensure_legacy_index(settings) == 1
+    conn = repository.initialize(settings)
+    jobs = conn.execute("SELECT status, attempts FROM rag_job WHERE job_id LIKE 'job_legacy_%'").fetchall()
+    conn.close()
+    assert len(jobs) == 1
+    assert jobs[0]["status"] == "succeeded"
+    assert jobs[0]["attempts"] == 2
+
+
 def test_structured_ocr_text_preserves_pages_and_heading_path(tmp_path: Path) -> None:
     markdown = tmp_path / "ocr.md"
     markdown.write_text(

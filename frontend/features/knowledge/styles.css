@@ -73,16 +73,3 @@
   color: var(--color-text-muted);
 }
 .knowledge__evidence-source { font-size: 0.9rem; color: var(--color-text-muted); }
-
-.answer-stream__events { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.answer-stream__event {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-left: 3px solid var(--color-border);
-  background: var(--color-surface-muted);
-}
-.answer-stream__type { font-size: 0.8rem; color: var(--color-text-muted); }
-.answer-stream__delta { margin: var(--space-1) 0 0; }
-.answer-stream__steps { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
-.answer-stream__formula { display: block; overflow-x: auto; font-family: var(--font-family-mono); }

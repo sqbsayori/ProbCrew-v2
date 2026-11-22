@@ -256,7 +256,10 @@ def ensure_legacy_index(settings: Settings) -> int:
             _replace_chunks(conn, version_id=version_id, chunks=(draft,), provider=settings.rag_embedding_provider)
             conn.execute(
                 "INSERT INTO rag_job(job_id,document_id,version_id,job_type,status,stage,progress,attempts,created_at,finished_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET "
+                "document_id=excluded.document_id,version_id=excluded.version_id,job_type=excluded.job_type,"
+                "status=excluded.status,stage=excluded.stage,progress=excluded.progress,"
+                "attempts=rag_job.attempts+1,finished_at=excluded.finished_at",
                 (f"job_legacy_{content_hash[:12]}", document_id, version_id, "legacy", "succeeded", "ready", 100, 1, timestamp, timestamp),
             )
             conn.commit()

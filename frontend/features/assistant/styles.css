@@ -1,0 +1,90 @@
+/* 学习助手页面样式；颜色、间距、圆角与尺寸均来自 tokens.css。 */
+
+.assistant-page { max-width: 1100px; }
+.assistant__composer { display: grid; gap: var(--space-3); }
+.assistant__form { display: grid; gap: var(--space-2); }
+.assistant__input {
+  width: 100%;
+  min-height: calc(var(--target-min) * 2.5);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  line-height: var(--line-height-base);
+  resize: vertical;
+}
+.assistant__input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.assistant__status {
+  width: fit-content;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.assistant__status[data-assistant-state="ok"] { color: var(--color-success); }
+.assistant__status[data-assistant-state="empty"],
+.assistant__status[data-assistant-state="unavailable"],
+.assistant__status[data-assistant-state="evidence_only"] { color: var(--color-warn); }
+.assistant__status[data-assistant-state="error"],
+.assistant__status[data-assistant-state="citation_rejected"] { color: var(--color-danger); }
+.assistant__note { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.assistant__section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.assistant__section-head h2 { margin: 0; font-size: var(--font-size-lg); }
+.assistant__badge {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.assistant__evidence-slot:empty,
+.assistant__history-slot:empty,
+.assistant__answer-slot:empty { display: none; }
+.assistant__history { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.assistant__history ol { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); }
+.assistant__history li { padding-left: var(--space-1); }
+.assistant__history p { margin: var(--space-1) 0; color: var(--color-text-muted); }
+.assistant__evidence {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.assistant__evidence-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+.assistant__evidence-summary::-webkit-details-marker { display: none; }
+.assistant__evidence-summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.assistant__evidence-body { display: grid; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); border-top: 1px solid var(--color-border); }
+.assistant__evidence-list { display: grid; gap: var(--space-3); }
+.assistant__answer { display: grid; gap: var(--space-3); }
+.assistant__answer-body { overflow-wrap: anywhere; line-height: var(--line-height-base); white-space: pre-wrap; }
+.assistant__steps { display: grid; gap: var(--space-3); margin: 0; padding-left: var(--space-5); }
+.assistant__steps p { margin: var(--space-1) 0; }
+.assistant__formula { overflow-x: auto; }
+.assistant__citations { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.assistant__citations h3 { margin: 0; font-size: var(--font-size-base); }
+.assistant__citations ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.assistant__citations li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.assistant__citations blockquote {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}

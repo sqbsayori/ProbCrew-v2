@@ -283,3 +283,42 @@ scripts/verify.sh 内联检查体（Windows Python）
 - 对 OCR 的 `\_{i}` 与 `\sum_{j=1}^{*}` 做保守规范化。
 
 浏览器验收：查询“贝叶斯公式”，证据卡完整渲染定理 2、证明公式和 `n=2` 特例。截图：`output/playwright/rag-formula-card.png`（不入 Git）。
+
+## 15. D3-A 学习助手阶段预览（2026-11-22）
+
+### 页面与链路
+
+- 新路由 `#/assistant`，侧栏与首页均有入口。
+- 在线顺序固定为：问题 → 本地课程检索 → 本轮 Top-3 Evidence Pack → 可选模型回答 → 引用校验 → 证据卡/原文入口。
+- 无证据时不调用模型；无模型端点时进入 `evidence_only`，仍展示课程证据。
+- 最近 6 轮保存在当前页面会话内；上下文式追问会复用上一轮证据并重新检索；最多保留 6 轮，不写 localStorage。
+
+### 浏览器验收
+
+| 场景 | 结果 |
+|---|---|
+| “贝叶斯公式解决什么问题？”且未配置模型 | `evidence_only`；3 条证据；公式由 KaTeX 渲染；无模型答案 |
+| 直接输入“贝叶斯公式解决什么问题？” | 回答优先显示；“课程依据（RAG）”默认折叠 |
+| 展开“课程依据（RAG）” | 显示 3 张证据摘要；单张证据仍需再次展开才显示公式与原文入口 |
+| “傅里叶变换的收敛条件是什么？” | `empty`；不调用模型，明确显示无课程证据 |
+| 本机假模型返回合法 `cite_id` + 逐字 quote | `ok`；答案与引用校验同时显示 |
+| 本机假模型返回伪造 quote | `citation_rejected`；可信回答被隐藏，只显示证据与失败原因 |
+| 首问后追问“它的适用条件是什么？” | 会话显示 2/6 轮；继续使用上一轮证据并重新检索 |
+| 点击“新会话” | 会话、本轮证据和回答均清空 |
+
+### 知识页与练习页回答展示（2026-11-22 补充）
+
+- 知识页 RAG 生成讲解：最终回答直接显示；课程引用单独显示；21 个 SSE 技术事件收进默认折叠的“讲解过程”。
+- 练习页答疑：最终回答直接显示；18 个 SSE 技术事件收进默认折叠的“答疑过程”；人工确认面板仍独立展示。
+- `run.start`、`context.resolved`、`node.start`、`tool.call`、`tool.result`、`plan` 等不再占据主视图。
+- 截图：`output/playwright/answer-collapse-practice.png`（本地验收产物，不入 Git）。
+
+截图：`output/playwright/d3a-assistant-collapsed.png`（本地验收产物，不入 Git）。
+
+### 启动回归修复
+
+真实启动发现 `ensure_legacy_index` 在相同文件内容因管线版本变化需要重新索引时，重复插入固定 `job_id` 会触发唯一键冲突。现改为 `ON CONFLICT(job_id)` 更新并累加 attempts；新增 `test_legacy_index_rebuild_reuses_existing_job_without_collision`。
+
+### 状态
+
+D3-A1～D3-A4 已具备阶段预览实现。D3-A5 正式验收仍被 D2-G1～G4（全量教材、公式质量、60 题金标集、全量消融）阻塞，因此不得标记为正式完成。

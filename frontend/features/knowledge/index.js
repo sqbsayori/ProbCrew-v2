@@ -14,7 +14,7 @@ import { el, mount, txt } from '../../core/dom.js'
 import { navigate, register } from '../../core/router.js'
 import { get, stream } from '../../core/api.js'
 import { endpoint, modelKey } from '../../core/auth.js'
-import { card, createAnswerState, emptyState, notice, recordAnswerFrame, renderAnswerFrame } from '../../components/index.js'
+import { card, createAnswerState, emptyState, evidenceCard, notice, recordAnswerFrame, renderAnswerResult } from '../../components/index.js'
 import katex from '../../vendor/katex/katex.mjs'
 import { knowledgeLabel, resolveKnowledgeQuery, searchKnowledgeNodes } from '../../core/knowledge.js'
 import { qaAvailability } from '../../core/model.js'
@@ -24,13 +24,6 @@ if (!document.querySelector('link[data-knowledge-style]')) {
     rel: 'stylesheet',
     href: '/features/knowledge/styles.css',
     dataset: { knowledgeStyle: 'true' },
-  }))
-}
-if (!document.querySelector('link[data-katex-style]')) {
-  document.head.append(el('link', {
-    rel: 'stylesheet',
-    href: '/vendor/katex/katex.min.css',
-    dataset: { katexStyle: 'true' },
   }))
 }
 
@@ -179,11 +172,7 @@ function courseKnowledgeRag() {
   let abort = null
 
   const drawAnswer = () => {
-    const events = answer.frames.map((frame) => renderAnswerFrame(frame)).filter(Boolean)
-    const nodes = []
-    if (answer.error) nodes.push(notice({ message: answer.error, tone: 'danger' }))
-    if (events.length) nodes.push(el('ol', { class: 'answer-stream__events' }, events))
-    mount(explanation, ...nodes)
+    mount(explanation, renderAnswerResult(answer, { processTitle: '讲解过程' }))
   }
 
   const explain = async () => {
@@ -234,7 +223,7 @@ function courseKnowledgeRag() {
         el('span', { text: `检索到 ${hits.length} 条课程证据` }), action, settings,
       ].filter(Boolean)),
       !availability.available ? notice({ message: availability.message, tone: 'info' }) : null,
-      el('div', { class: 'knowledge__evidence-list' }, hits.map(evidenceCard)),
+      el('div', { class: 'knowledge__evidence-list' }, hits.map((hit) => evidenceCard(hit, { collapsed: false }))),
     ].filter(Boolean))
   }
 
@@ -273,44 +262,6 @@ function courseKnowledgeRag() {
     result,
     explanation,
   ]) })
-}
-
-function evidenceCard(hit) {
-  const kind = { note: '笔记', exercise: '习题', document: '本地资料' }[hit?.source_kind] || '课程资料'
-  const source = typeof hit?.source_url === 'string' && hit.source_url
-    ? el('a', { href: hit.source_url, target: '_blank', rel: 'noopener noreferrer', text: '查看原始来源' })
-    : hit?.open_url ? el('button', {
-      class: 'button', type: 'button', text: '打开课程原文',
-      onclick: async (event) => {
-        const button = event.currentTarget
-        button.disabled = true
-        try {
-          const response = await get(hit.open_url, { raw: true })
-          const url = URL.createObjectURL(await response.blob())
-          const link = el('a', { href: url, download: hit?.title || '课程资料' })
-          link.click()
-          setTimeout(() => URL.revokeObjectURL(url), 30_000)
-        } finally {
-          button.disabled = false
-        }
-      },
-    }) : null
-  const path = Array.isArray(hit?.heading_path) && hit.heading_path.length ? hit.heading_path.join(' / ') : hit?.section
-  const printedPages = hit?.page_start ? `教材第 ${hit.page_start}${hit.page_end && hit.page_end !== hit.page_start ? `–${hit.page_end}` : ''} 页` : null
-  const pdfPages = hit?.pdf_page_start && hit.pdf_page_start !== hit.page_start
-    ? `PDF 第 ${hit.pdf_page_start}${hit.pdf_page_end && hit.pdf_page_end !== hit.pdf_page_start ? `–${hit.pdf_page_end}` : ''} 页`
-    : null
-  return el('article', { class: 'knowledge__evidence' }, [
-    el('div', { class: 'knowledge__evidence-head' }, [
-      el('strong', { text: hit?.title || hit?.cite_id || '课程证据' }),
-      el('span', { class: 'knowledge__evidence-kind', text: kind }),
-    ]),
-    el('p', { class: 'knowledge__note', text: [hit?.cite_id || '—', printedPages, pdfPages, path || '—'].filter(Boolean).join(' · ') }),
-    el('div', { class: 'knowledge__evidence-body' }, [
-      renderMixedMath(hit?.excerpt || hit?.snippet || '证据正文暂不可用'),
-    ]),
-    el('p', { class: 'knowledge__evidence-source' }, [source, source ? ' · ' : null, `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`].filter(Boolean)),
-  ])
 }
 
 function formulaSearch(kc, tree) {
@@ -384,39 +335,6 @@ function inlineMath(value) {
   }
   if (cursor < text.length) wrapper.append(txt(text.slice(cursor)))
   return wrapper
-}
-
-/** 渲染 OCR chunk 中由离线管线保留的 $$...$$ / $...$ 片段。 */
-function renderMixedMath(value) {
-  const wrapper = el('div', { class: 'knowledge__mixed-math' })
-  const source = String(value || '')
-  const pattern = /(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g
-  let cursor = 0
-  for (const match of source.matchAll(pattern)) {
-    if (match.index > cursor) wrapper.append(txt(source.slice(cursor, match.index)))
-    const token = match[0]
-    const display = token.startsWith('$$')
-    const latex = token.slice(display ? 2 : 1, display ? -2 : -1)
-    wrapper.append(renderMathSafe(latex, display))
-    cursor = match.index + token.length
-  }
-  if (cursor < source.length) wrapper.append(txt(source.slice(cursor)))
-  return wrapper
-}
-
-function renderMathSafe(latex, displayMode) {
-  const normalized = String(latex || '')
-    .replace(/\\_\{/g, '_{')
-    .replace(/\\sum_\{j=1\}\^\{\*\}/g, '\\sum_{j=1}^{n}')
-  const target = el(displayMode ? 'div' : 'span', { class: displayMode ? 'knowledge__math-display' : 'knowledge__inline-math' })
-  try {
-    katex.render(normalized, target, { throwOnError: true, strict: 'ignore', displayMode })
-  } catch {
-    const fallback = el(displayMode ? 'pre' : 'code', { class: 'knowledge__math-fallback', text: normalized })
-    fallback.title = 'OCR 公式无法解析，已显示原始 LaTeX'
-    return fallback
-  }
-  return target
 }
 
 function candidateList(nodes) {

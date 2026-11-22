@@ -16,7 +16,7 @@ import {
   normalizeHitlOptions,
   qaAvailability,
 } from './hitl.js'
-import { card, table, notice, emptyState, skeleton } from '../../components/index.js'
+import { absorbAnswerFrame, card, table, notice, emptyState, renderAnswerResult, skeleton } from '../../components/index.js'
 import { knowledgeLabel, loadKnowledgeNodes, resolveKnowledgeQuery } from '../../core/knowledge.js'
 import { renderWrongReview } from './wrong-review.js'
 
@@ -284,6 +284,7 @@ function recordChatFrame(chat, frame) {
   const type = frame?.type
   const payload = frame?.payload || {}
   chat.frames.push(frame)
+  absorbAnswerFrame(chat, frame)
   if (type === 'run.start') {
     chat.runId = typeof payload.run_id === 'string' ? payload.run_id : ''
   } else if (type === 'hitl.request') {
@@ -627,8 +628,8 @@ function buildChat() {
     form,
     el('p', { class: 'practice-chat__status', text: statusText }),
     buildHitlPanel(),
-    chat.frames.length
-      ? el('ol', { class: 'practice-chat__events' }, chat.frames.map(renderChatFrame).filter(Boolean))
+    chat.frames.length || running
+      ? renderAnswerResult(chat, { renderFrame: renderChatFrame, processTitle: '答疑过程', showError: false })
       : emptyState({ title: '暂无答疑事件', hint: '提交问题后，事件会按服务端返回顺序逐步显示。' }),
   ].filter(Boolean))
 }
@@ -780,6 +781,11 @@ export async function renderPractice(route = { query: {} }) {
       error: '',
       errorCode: '',
       runId: '',
+      body: '',
+      steps: [],
+      finalAnswer: '',
+      citations: [],
+      verification: null,
       pendingHitl: null,
       hitlStatus: 'idle',
       hitlAction: '',

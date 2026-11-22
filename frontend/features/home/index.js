@@ -144,7 +144,8 @@ function buildPage(progress, problems, message) {
       card({
         title: '快捷入口',
         body: el('div', { class: 'home-actions' }, [
-          actionLink('#/practice', '按知识点刷题', true),
+          actionLink('#/assistant', '问学习助手', true),
+          actionLink('#/practice', '按知识点刷题'),
           actionLink('#/wrong', '复习错题'),
           actionLink('#/settings', '配置模型'),
         ]),

@@ -48,6 +48,7 @@
     import './features/practice/index.js'
     import './features/wrong/index.js'
     import './features/knowledge/index.js'
+    import './features/assistant/index.js'
     import './features/admin/index.js'
     import './features/settings/index.js'
 
@@ -55,7 +56,7 @@
     const SHELL_VERSION = 'w0a'
 
     /**
-     * 页面清单（route 与 `docs/03 §5.2` 的 7 个 v2 页面一一对应）。
+     * 页面清单（route 与 `docs/03 §5.2` 的 8 个 v2 页面一一对应）。
      * ★ W1–W4 在这里把占位换成各 feature 的 `index.js`（一人一页，`frontend/features/<x>/`）。
      * ★ **某个页面真正上线时，必须把它的那一行从这里删掉**（`docs/03 §7④` 第 3 步）——
      *   `router.register` 是**后注册者生效**，而本清单在 feature 的 `import` **之后**注册，
@@ -178,6 +179,7 @@
       const items = authenticated
         ? [
             ['#/home', '首页'],
+            ['#/assistant', '学习助手'],
             ['#/practice', '练习'],
             ['#/knowledge', '知识点'],
             ['#/settings', '设置'],

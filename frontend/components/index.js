@@ -26,7 +26,14 @@
 
 import { el, text } from '../core/dom.js'
 
-export { createAnswerState, recordAnswerFrame, renderAnswerFrame } from './answer-stream.js'
+export {
+  absorbAnswerFrame,
+  createAnswerState,
+  recordAnswerFrame,
+  renderAnswerFrame,
+  renderAnswerResult,
+} from './answer-stream.js'
+export { evidenceCard, renderMixedMath } from './evidence.js'
 
 /** 组件清单（供文档与"这一版有什么"的检索用）。 */
 export const COMPONENTS = Object.freeze([
@@ -36,6 +43,7 @@ export const COMPONENTS = Object.freeze([
   'skeleton',
   'notice',
   'chart',
+  'evidenceCard',
 ])
 
 /**
