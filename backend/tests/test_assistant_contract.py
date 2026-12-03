@@ -1,0 +1,95 @@
+"""D3-B assistant 契约的 examples、工具白名单与优先模块边界。"""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+from jsonschema import Draft7Validator
+from referencing import Registry, Resource
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CONTRACTS_DIR = REPO_ROOT / "contracts"
+SCHEMA_PATH = CONTRACTS_DIR / "assistant.schema.json"
+
+
+def _load(name: str) -> "dict":
+    return json.loads((CONTRACTS_DIR / name).read_text(encoding="utf-8"))
+
+
+SCHEMA = _load("assistant.schema.json")
+REGISTRY = Registry()
+for path in CONTRACTS_DIR.glob("*.schema.json"):
+    document = json.loads(path.read_text(encoding="utf-8"))
+    REGISTRY = REGISTRY.with_resource(
+        document["$id"], Resource.from_contents(document)
+    )
+
+
+def _validator(definition: str) -> Draft7Validator:
+    return Draft7Validator(
+        {"$ref": f"{SCHEMA['$id']}#/definitions/{definition}"},
+        registry=REGISTRY,
+    )
+
+
+def test_schema_and_all_examples_validate() -> None:
+    Draft7Validator.check_schema(SCHEMA)
+    validator = Draft7Validator(SCHEMA, registry=REGISTRY)
+    errors = [
+        f"examples[{index}]: {error.message}"
+        for index, example in enumerate(SCHEMA["examples"])
+        for error in validator.iter_errors(example)
+    ]
+    assert errors == []
+    assert SCHEMA["version"] == "v1.0"
+
+
+def test_tool_whitelist_and_tool_io_are_identical() -> None:
+    names = SCHEMA["definitions"]["toolName"]["enum"]
+    tools = SCHEMA["x-tool-contracts"]
+    declared = {key for key in tools if key != "description"}
+    assert len(names) == 15
+    assert len(set(names)) == 15
+    assert set(names) == declared
+    assert all(tools[name]["input"] and tools[name]["output"] for name in names)
+
+
+def test_case_spec_requires_course_evidence_and_rejects_journey_fields() -> None:
+    example = copy.deepcopy(SCHEMA["examples"][3])
+    no_evidence = copy.deepcopy(example)
+    no_evidence["evidence_refs"] = []
+    assert list(_validator("caseSpec").iter_errors(no_evidence))
+
+    with_journey = copy.deepcopy(example)
+    with_journey["journey_stage"] = "chapter_guide"
+    assert list(_validator("caseSpec").iter_errors(with_journey))
+
+
+def test_case_analysis_step_requires_its_own_evidence() -> None:
+    example = copy.deepcopy(SCHEMA["examples"][3])
+    example["analysis_steps"][0]["evidence_refs"] = []
+    assert list(_validator("caseSpec").iter_errors(example))
+
+
+def test_visualization_kind_and_parameters_are_whitelisted() -> None:
+    example = copy.deepcopy(SCHEMA["examples"][4])
+    invalid_kind = copy.deepcopy(example)
+    invalid_kind["kind"] = "arbitrary_script"
+    assert list(_validator("visualizationSpec").iter_errors(invalid_kind))
+
+    invalid_bayes = copy.deepcopy(example)
+    invalid_bayes["parameters"] = {"hypotheses": [{"label": "single"}]}
+    assert list(_validator("visualizationSpec").iter_errors(invalid_bayes))
+
+
+def test_profile_rejects_full_chat_history() -> None:
+    profile = copy.deepcopy(SCHEMA["examples"][5])
+    profile["chat_history"] = [{"role": "user", "content": "完整聊天"}]
+    assert list(_validator("learningProfile").iter_errors(profile))
+
+
+def test_tool_call_rejects_unknown_tool() -> None:
+    call = copy.deepcopy(SCHEMA["examples"][8])
+    call["name"] = "execute_shell"
+    assert list(_validator("toolCall").iter_errors(call))

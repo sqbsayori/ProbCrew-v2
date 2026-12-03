@@ -43,7 +43,7 @@ ERROR_CONTRACT = json.loads((CONTRACTS_DIR / "error.schema.json").read_text(enco
 
 
 def _contract_registry() -> Registry:
-    """把 ``contracts/`` 下的 14 份 schema 都挂进 registry —— 跨文件 ``$ref`` 要靠它解析。
+    """把 ``contracts/`` 下的全部 16 份 schema 挂进 registry —— 跨文件 ``$ref`` 要靠它解析。
 
     只按 ``$id`` 建表，不碰文件内容 —— 契约怎么改，这里就跟着怎么变（**不抄形状**）。
     """
