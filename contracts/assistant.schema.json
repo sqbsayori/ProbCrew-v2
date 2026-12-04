@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.0",
+  "version": "v1.1",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/tutorState"},
@@ -45,7 +45,7 @@
       "properties": {
         "route": {
           "type": "string",
-          "enum": ["#/assistant", "#/knowledge", "#/practice", "#/home"]
+          "enum": ["#/assistant", "#/knowledge", "#/practice", "#/home", "#/visualizations"]
         },
         "kc_id": {"$ref": "#/definitions/kcId"},
         "problem_id": {
@@ -56,7 +56,10 @@
         "view": {
           "type": "string",
           "maxLength": 64
-        }
+        },
+        "asset_id": {"$ref": "#/definitions/identifier"},
+        "visualization_id": {"$ref": "#/definitions/identifier"},
+        "selected_asset_id": {"$ref": "#/definitions/identifier"}
       }
     },
     "assistantTurnRequest": {
@@ -125,6 +128,7 @@
         "propose_memory_update",
         "create_case_spec",
         "create_visualization_spec",
+        "query_visualization_catalog",
         "create_checkpoint_questions"
       ]
     },
@@ -367,117 +371,8 @@
         }
       }
     },
-    "pmfPdfCdfParameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["distribution", "points"],
-      "properties": {
-        "distribution": {"type": "string", "enum": ["bernoulli", "binomial", "poisson", "uniform", "normal", "exponential"]},
-        "p": {"type": "number", "minimum": 0, "maximum": 1},
-        "n": {"type": "integer", "minimum": 0, "maximum": 10000},
-        "lambda": {"type": "number", "minimum": 0, "maximum": 10000},
-        "mean": {"type": "number", "minimum": -1000000, "maximum": 1000000},
-        "stddev": {"type": "number", "minimum": 0.000001, "maximum": 1000000},
-        "min": {"type": "number", "minimum": -1000000, "maximum": 1000000},
-        "max": {"type": "number", "minimum": -1000000, "maximum": 1000000},
-        "points": {"type": "integer", "minimum": 10, "maximum": 2000}
-      }
-    },
-    "bayesUpdateParameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["hypotheses"],
-      "properties": {
-        "hypotheses": {
-          "type": "array",
-          "minItems": 2,
-          "maxItems": 20,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["label", "prior", "likelihood"],
-            "properties": {
-              "label": {"type": "string", "minLength": 1, "maxLength": 64},
-              "prior": {"type": "number", "minimum": 0, "maximum": 1},
-              "likelihood": {"type": "number", "minimum": 0, "maximum": 1}
-            }
-          }
-        }
-      }
-    },
-    "cltSamplingParameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["base_distribution", "sample_size", "repetitions", "seed"],
-      "properties": {
-        "base_distribution": {"type": "string", "enum": ["uniform", "exponential", "bernoulli", "binomial"]},
-        "sample_size": {"type": "integer", "minimum": 1, "maximum": 10000},
-        "repetitions": {"type": "integer", "minimum": 10, "maximum": 100000},
-        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647}
-      }
-    },
-    "distributionExperimentParameters": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["distribution", "sample_size", "repetitions", "seed"],
-      "properties": {
-        "distribution": {"type": "string", "enum": ["bernoulli", "binomial", "poisson", "uniform", "normal", "exponential"]},
-        "sample_size": {"type": "integer", "minimum": 1, "maximum": 100000},
-        "repetitions": {"type": "integer", "minimum": 10, "maximum": 100000},
-        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647}
-      }
-    },
     "visualizationSpec": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["contract_type", "visualization_id", "kind", "title", "concept_ids", "parameters", "evidence_refs", "explanation_points", "renderer_version"],
-      "properties": {
-        "contract_type": {"const": "visualization_spec"},
-        "visualization_id": {"$ref": "#/definitions/identifier"},
-        "kind": {
-          "type": "string",
-          "enum": ["pmf_pdf_cdf", "bayes_update", "clt_sampling", "distribution_experiment"]
-        },
-        "title": {"type": "string", "minLength": 1, "maxLength": 120},
-        "concept_ids": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 20,
-          "items": {"$ref": "#/definitions/kcId"}
-        },
-        "parameters": {"type": "object"},
-        "evidence_refs": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 30,
-          "items": {"$ref": "#/definitions/citeId"}
-        },
-        "explanation_points": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 20,
-          "items": {"type": "string", "minLength": 1, "maxLength": 500}
-        },
-        "renderer_version": {"type": "string", "minLength": 1, "maxLength": 64}
-      },
-      "allOf": [
-        {
-          "if": {"properties": {"kind": {"const": "pmf_pdf_cdf"}}, "required": ["kind"]},
-          "then": {"properties": {"parameters": {"$ref": "#/definitions/pmfPdfCdfParameters"}}}
-        },
-        {
-          "if": {"properties": {"kind": {"const": "bayes_update"}}, "required": ["kind"]},
-          "then": {"properties": {"parameters": {"$ref": "#/definitions/bayesUpdateParameters"}}}
-        },
-        {
-          "if": {"properties": {"kind": {"const": "clt_sampling"}}, "required": ["kind"]},
-          "then": {"properties": {"parameters": {"$ref": "#/definitions/cltSamplingParameters"}}}
-        },
-        {
-          "if": {"properties": {"kind": {"const": "distribution_experiment"}}, "required": ["kind"]},
-          "then": {"properties": {"parameters": {"$ref": "#/definitions/distributionExperimentParameters"}}}
-        }
-      ]
+      "$ref": "https://probcrew.local/contracts/visualization.schema.json#/definitions/visualizationSpec"
     },
     "memoryItem": {
       "type": "object",
@@ -616,7 +511,8 @@
     "propose_journey_update": {"input": ["journey_id", "patch", "reason", "evidence_refs"], "output": "JourneyProposal"},
     "propose_memory_update": {"input": ["memory_kind", "structured_value", "reason", "confidence"], "output": "MemoryCandidate"},
     "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
-    "create_visualization_spec": {"input": ["kc_ids", "goal", "kind", "parameters", "evidence_refs"], "output": "VisualizationSpec"},
+    "query_visualization_catalog": {"input": ["scope", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
+    "create_visualization_spec": {"input": ["kc_ids", "goal", "template_id", "series", "display", "evidence_refs", "base_asset_id?", "overrides?"], "output": "VisualizationSpec"},
     "create_checkpoint_questions": {"input": ["kc_ids", "difficulty", "question_types", "evidence_refs"], "output": "CheckpointQuestions"}
   },
   "x-invariants": {
@@ -624,11 +520,12 @@
     "rules": [
       "tool_call.name 必须属于 toolName 枚举且存在于 x-tool-contracts",
       "case_spec.evidence_refs 与每个 analysis_steps[].evidence_refs 必须来自本轮 Evidence Pack",
-      "visualization_spec.kind 只允许四种白名单；parameters 必须匹配 x-tool-contracts 的输入约束",
+      "visualization_spec.kind 只允许四种白名单；分布、参数、序列和采样预算必须匹配 visualization.schema.json 的约束",
       "case_spec 不包含 Journey 更新字段，案例打开/关闭/追问不得改变 Course Journey",
       "learning_profile 不得包含完整聊天历史、密钥、令牌或任意原始页面 DOM",
       "memory_candidate 的模型推断必须 requires_confirmation=true，用户删除后不得从摘要恢复",
       "TutorState.tool_calls 最多 5 条，budget.replans_used 最多 2，budget.turns_used 最多 6"
+      ,"个人资产检索必须遵守 allow_personal_visualization_recall；关闭时只有用户主动带入的 selected_asset_id 可被使用"
     ]
   },
   "examples": [

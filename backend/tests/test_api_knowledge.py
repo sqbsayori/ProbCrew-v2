@@ -69,7 +69,7 @@ def test_tree_is_authenticated_contract_shaped_and_acyclic(client):
     assert response.status_code == 200, response.text
     body = response.json()
     VALIDATOR.validate(body)
-    assert body["counts"]["nodes"] == len(body["nodes"]) == 81
+    assert body["counts"]["nodes"] == len(body["nodes"]) == 83
     assert body["counts"]["chapters"] == 7
     ids = {node["kc_id"] for node in body["nodes"]}
     assert all(set(node["depends_on"]) <= ids for node in body["nodes"])

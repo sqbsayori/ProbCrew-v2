@@ -37,6 +37,12 @@
 
   --color-focus: #0b57d0;           /* 键盘焦点环（N8② 键盘可达）*/
 
+  /* 图表系列色：只用于图形，不作为文字前景 */
+  --chart-series-1: #1b4fd8;
+  --chart-series-2: #b44b17;
+  --chart-series-3: #0d7455;
+  --chart-series-4: #7a3d9a;
+
   /* ★ **声明的色对**（R-F③ 的**唯一输入**；`scripts/verify.sh` 逐对重算 WCAG 对比度，
    *   阈值缺省 4.5:1。新增一组"前景 on 背景"的用法时**必须在这里补一行**）：
    *   @contrast-pair: --color-text on --color-bg
@@ -89,4 +95,5 @@
   /* ---- 版面 -------------------------------------------------------------- */
   --layout-sidebar-width: 200px;
   --layout-topbar-height: 52px;
+  --layout-content-wide: 1500px;
 }

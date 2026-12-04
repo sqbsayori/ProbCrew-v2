@@ -124,7 +124,7 @@ def test_restore_replays_tombstones_so_a_deleted_account_cannot_resurrect(data_d
     assert backup.run_restore(data_dir) == 0
 
     # 备份里这个人的数据"回来了"，但墓碑必须再把它清掉 —— 这就是 B2.3 的判据本身。
-    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
+    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0}
     assert _status(user_id) == "deleted"
 
 
@@ -162,7 +162,7 @@ def test_cross_machine_restore_uses_the_tombstone_snapshot(
     assert not (restored / "tombstones.jsonl").exists()
 
     assert backup.run_restore(restored) == 0
-    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
+    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0}
     assert _status(user_id) == "deleted"
 
 
@@ -181,7 +181,7 @@ def test_restore_without_tombstones_brings_the_backup_back_intact(data_dir: Path
     assert _rows(user_id)["attempt"] == 0
 
     assert backup.run_restore(data_dir) == 0
-    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 1, "mastery": 1}
+    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 1, "mastery": 1, "preference": 0, "visualization_asset": 0}
     assert _status(user_id) == "active"
 
 
@@ -195,7 +195,7 @@ def test_restore_is_idempotent_and_keeps_the_snapshot_counts(data_dir: Path) -> 
 
     for _ in range(2):
         assert backup.run_restore(data_dir) == 0
-        assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
+        assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0}
         assert _status(user_id) == "deleted"
 
 

@@ -23,7 +23,7 @@
 
 ## 现在能不能跑起来？
 
-**能跑骨架。** `cd backend && python -m app.main` 起服务，浏览器打开服务地址**就是 `frontend/index.html`**（同源：不另开静态服务器、不配 CORS —— [`docs/03 §8.4`](docs/03-架构总览.md)）；本地门禁 `bash scripts/verify.sh`（v1：R-P1/P2/P3 + 契约校验①–⑦ + R-A…R-Q 的静态面 + 依赖方向 · **三态输出**，`[SKIP]` = 对象未产出）· 用例 `python -m pytest -q backend/tests`。★ **业务端点（`/api/*`）与 8 个页面属阶段门 B 的 W1–W4**，尚未产出 —— 所以现在打开看到的是外壳与路由，不是能用完的产品。★ **两档运行形态（2026-09-27 补）**：**缺省是远程托管** —— loopback 端点与明文 http **一律拒绝**；**单机形态**（答辩 / 教师自用）要由部署者**显式声明** `PROBCREW_DEPLOYMENT=single`（启动时会打印当前形态与"例外开不开"；**坏值**、以及"`single` 却对外监听"都**拒绝启动**）。★ **把它放到服务器上的步骤**（反代 · 证书 · 进程守护 · 备份调度 · 观测，含硬前置）见 [`docs/03 §8.5`](docs/03-架构总览.md)。
+**能跑骨架。** `cd backend && python -m app.main` 起服务，浏览器打开服务地址**就是 `frontend/index.html`**（同源：不另开静态服务器、不配 CORS —— [`docs/03 §8.4`](docs/03-架构总览.md)）；本地门禁 `bash scripts/verify.sh`（v1：R-P1/P2/P3 + 契约校验①–⑦ + R-A…R-Q 的静态面 + 依赖方向 · **三态输出**，`[SKIP]` = 对象未产出）· 用例 `python -m pytest -q backend/tests`。★ **业务端点与 9 个产品页面属阶段门 B 的 W1–W4**；当前已包含 B1 概率可视化、个人资产与设置开关。★ **两档运行形态（2026-09-27 补）**：**缺省是远程托管** —— loopback 端点与明文 http **一律拒绝**；**单机形态**（答辩 / 教师自用）要由部署者**显式声明** `PROBCREW_DEPLOYMENT=single`（启动时会打印当前形态与"例外开不开"；**坏值**、以及"`single` 却对外监听"都**拒绝启动**）。★ **把它放到服务器上的步骤**（反代 · 证书 · 进程守护 · 备份调度 · 观测，含硬前置）见 [`docs/03 §8.5`](docs/03-架构总览.md)。
 
 ★ **为什么先把文档做完**：上一个仓库的实测结论是"**最热的问答接口、统一错误体、分页、作答、掌握度全无契约，每端各写各的形状**"，以及"**引擎有、通路无**"（判定引擎 521 行 / 16 项测试通过，而全仓 21 个路由里**没有一个批改端点**）。所以 v2 的顺序是：**契约先冻结，两边照着写**。
 
@@ -55,7 +55,7 @@ docs/adr/      0001 免构建 ESM · 0002 账号体系 · 0003 重开仓库 · 0
 contracts/     14 份 JSON Schema（draft-07）—— 前后端共同引用，不属于任何一端
 content/       ★ L0 自制内容资产（题库 / 错因库 / DAG / 公式库 / 题型）—— 阶段门 B 产出，尚未创建
 backend/       FastAPI + LangGraph（W0a 骨架就绪 · W0b/W0c：core/ domain/ graph/ tools/ + main.py）
-frontend/      免构建 ESM 外壳已就绪（core/ 六模块 · styles/ 四层 · components/）；8 个页面属 W1–W4
+frontend/      免构建 ESM 外壳（core/ · styles/ · components/）；9 个产品页面，含 B1 概率可视化
 scripts/       门禁与运维脚本（scripts/verify.sh v0 已产出；其余见 docs/07 §2.2）
 ```
 

@@ -25,6 +25,7 @@ from app.api import practice as practice_routes
 from app.api import rag as rag_routes
 from app.api import runs as run_routes
 from app.api import system as system_routes
+from app.api import visualizations as visualization_routes
 
 __all__ = ["router"]
 
@@ -39,3 +40,4 @@ router.include_router(chat_routes.router)
 router.include_router(knowledge_routes.router)
 router.include_router(run_routes.router)
 router.include_router(system_routes.router)
+router.include_router(visualization_routes.router)

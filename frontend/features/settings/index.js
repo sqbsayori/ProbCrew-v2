@@ -10,7 +10,7 @@
  */
 import { el, mount, qs } from '../../core/dom.js';
 import { register, parse, navigate } from '../../core/router.js';
-import { get, post } from '../../core/api.js';
+import { get, patch, post } from '../../core/api.js';
 import { emit, EVENTS } from '../../core/bus.js';
 import {
   clearCredentials,
@@ -80,7 +80,41 @@ function buildGate(main, message) {
   ]));
 }
 
-function buildPage(main, providers, current, noticeStatus, box) {
+function visualizationPreferenceCard(preferences, box) {
+  const status = statusBox()
+  const allowed = el('input', {
+    id: 'settings-personal-visualizations', type: 'checkbox',
+    checked: Boolean(preferences?.allow_personal_visualization_recall),
+  })
+  allowed.addEventListener('change', async () => {
+    allowed.disabled = true
+    try {
+      const next = await patch('/api/me/preferences', {
+        allow_personal_visualization_recall: allowed.checked,
+      })
+      allowed.checked = Boolean(next.allow_personal_visualization_recall)
+      showStatus(status, allowed.checked
+        ? '已允许学习助手自动检索你的可视化资产。'
+        : '已关闭学习助手对个人可视化资产的自动检索。', 'success')
+    } catch (error) {
+      allowed.checked = !allowed.checked
+      showStatus(status, `保存个人可视化设置失败：${error?.message || '未知错误'}`, 'danger')
+    } finally {
+      allowed.disabled = false
+    }
+  })
+  return card({
+    title: '个人可视化与助手',
+    body: el('div', { class: 'settings-body' }, [
+      el('label', { class: 'settings-check', for: 'settings-personal-visualizations' }, [allowed,
+        el('span', { text: '允许学习助手检索我的可视化资产' })]),
+      el('p', { class: 'settings-field__hint', text: '默认关闭。关闭后仍可在“概率可视化”页面查看、调参和删除个人资产；不会自动开放给模型。用户主动从资产页带入时，可作为当前会话的单次授权。' }),
+      status,
+    ]),
+  })
+}
+
+function buildPage(main, providers, current, noticeStatus, preferences, box) {
   const providerSelect = el('select', { class: 'settings-field__input', id: 'settings-provider' },
     providers.map((item) => el('option', {
       value: item.provider,
@@ -298,6 +332,7 @@ function buildPage(main, providers, current, noticeStatus, box) {
           securityBox,
         ]),
       }),
+      visualizationPreferenceCard(preferences, box),
     ]),
   ]));
 }
@@ -312,14 +347,15 @@ export async function renderSettings(route = parse()) {
   }
   const box = statusBox();
   try {
-    const [providerBody, noticeStatus] = await Promise.all([
+    const [providerBody, noticeStatus, preferences] = await Promise.all([
       get('/api/model/providers'),
       get('/api/me/notice', { silent: true }).catch(() => null),
+      get('/api/me/preferences', { silent: true }).catch(() => null),
     ]);
     const providers = Array.isArray(providerBody?.providers) ? providerBody.providers : [];
     if (!providers.length) throw new Error('供应商清单为空');
     if (seq !== settingsSeq) return;
-    buildPage(main, providers, endpoint(), noticeStatus, box);
+    buildPage(main, providers, endpoint(), noticeStatus, preferences, box);
     if (route.query?.tab === 'notice') {
       const target = qs('[data-settings-card="notice"]', main);
       if (target) target.scrollIntoView({ block: 'start' });

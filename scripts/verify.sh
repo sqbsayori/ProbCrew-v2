@@ -467,7 +467,7 @@ def check_03_error_codes() -> str:
 
 
 def check_04_paths() -> str:
-    """④ 31 条唯一 path 覆盖完整：三处集合两两相等且各为 31。"""
+    """④ 35 条唯一 path 覆盖完整：三处集合两两相等且各为 35。"""
     def paths_of(block: str) -> set[str]:
         found: set[str] = set()
         for row in table_rows(block):
@@ -482,12 +482,12 @@ def check_04_paths() -> str:
         "docs/04 §3": paths_of(section(read("docs/04-契约层说明.md"), "## 3.")),
     }
     for name, found in sources.items():
-        assert len(found) == 31, f"{name} 抽出 {len(found)} 条唯一 path ≠ 31"
+        assert len(found) == 35, f"{name} 抽出 {len(found)} 条唯一 path ≠ 35"
     names = list(sources)
     for index in range(1, len(names)):
         left, right = sources[names[0]], sources[names[index]]
         assert left == right, f"{names[0]} 与 {names[index]} 差集：{sorted(left ^ right)}"
-    return "三处各 31 条唯一 path（34 个 method+path）双向 diff 为空"
+    return "三处各 35 条唯一 path（42 个 method+path）双向 diff 为空"
 
 
 def check_05_events() -> str:
@@ -1278,7 +1278,7 @@ def main() -> int:
             ("① schema 自洽（$ref 全部解析）", lambda: check_01_refs(load_schemas())),
             ("② examples 自校验", lambda: check_02_examples(load_schemas())),
             ("③ code 枚举一致（契约 ↔ §6.3 表体）", check_03_error_codes),
-            ("④ 31 条唯一 path 覆盖完整", check_04_paths),
+            ("④ 35 条唯一 path 覆盖完整", check_04_paths),
             ("⑤ 事件枚举与 x-type-count 一致", check_05_events),
         ]),
         ("契约校验⑥⑦（docs/04 §7）· N4 / N8 的可自动面", [

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProbCrew · 组件与状态预览</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/preview.css">
+</head>
+<body data-preview-page="components">
+  <header class="pv-preview-bar">
+    <a class="pv-brand" href="components.html" aria-label="ProbCrew 组件预览首页">
+      <span class="pv-logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <path d="M7 23.5 15.8 7l3.1 7.2 6.1 2.1L7 23.5Z" fill="currentColor" opacity=".2"/>
+          <circle cx="8" cy="24" r="3" fill="currentColor"/><circle cx="16" cy="7" r="3" fill="currentColor"/>
+          <circle cx="19" cy="15" r="2.4" fill="currentColor"/><circle cx="25" cy="17" r="2.4" fill="currentColor"/>
+          <path d="m9.7 21.6 4.8-12 2.7 5.5 5.2 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span><span class="pv-brand-name">ProbCrew</span><span class="pv-brand-subtitle">轻教学概率学习空间</span></span>
+    </a>
+    <span class="pv-preview-bar__spacer"></span>
+    <span class="pv-preview-label">组件与状态预览</span>
+    <a class="pv-btn pv-btn--ghost" href="shell.html">查看整体页面</a>
+  </header>
+
+  <main class="pv-page">
+    <section class="pv-page-hero" aria-labelledby="component-title">
+      <div>
+        <span class="pv-badge pv-badge--info">B3 · Design Preview</span>
+        <h1 id="component-title">把教学工具的按钮、内容和状态放在同一张桌面上</h1>
+        <p>本页不连接账号和接口，只展示样式与交互。字号、字重和所有弹层都可以直接操作，用来确认统一设计基线。</p>
+      </div>
+      <div class="pv-page-actions">
+        <button class="pv-btn pv-btn--primary" type="button" data-action="toast" data-tone="success" data-message="主操作反馈会显示在顶部">触发成功提示</button>
+        <a class="pv-btn" href="shell.html">进入页面预览</a>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="tokens-title">
+      <div class="pv-section__head"><div><h2 id="tokens-title">01 · 排版、颜色与密度</h2><p>默认白色主体，蓝色负责主要操作，其他颜色只承担状态语义。</p></div></div>
+      <div class="pv-control-panel">
+        <div class="pv-control">
+          <label for="preview-font-scale">页面字号</label>
+          <input class="pv-range" id="preview-font-scale" type="range" min="90" max="120" step="1" value="100" data-font-scale>
+          <output data-font-scale-output>100%</output>
+        </div>
+        <div class="pv-control">
+          <span class="pv-caption">内容字重</span>
+          <div class="pv-segment" role="group" aria-label="内容字重">
+            <button type="button" data-action="font-weight" data-font-weight="400" aria-pressed="true">标准</button>
+            <button type="button" data-action="font-weight" data-font-weight="500" aria-pressed="false">稍粗</button>
+          </div>
+        </div>
+        <div class="pv-control">
+          <span class="pv-caption">恢复基线</span>
+          <button class="pv-btn" type="button" data-action="reset-design">重置字号和字重</button>
+        </div>
+      </div>
+      <div class="pv-grid-4 pv-section__grid">
+        <div class="pv-card pv-card--soft"><span class="pv-caption">主色 / Primary</span><strong>蓝色操作</strong><p class="pv-muted">按钮、链接、当前导航。</p></div>
+        <div class="pv-card pv-card--soft"><span class="pv-caption">成功 / Success</span><strong class="pv-text-success">已完成</strong><p class="pv-muted">保存、通过、完成。</p></div>
+        <div class="pv-card pv-card--soft"><span class="pv-caption">警告 / Warning</span><strong class="pv-text-warning">需要留意</strong><p class="pv-muted">可继续但需注意。</p></div>
+        <div class="pv-card pv-card--soft"><span class="pv-caption">危险 / Danger</span><strong class="pv-error">不可继续</strong><p class="pv-muted">删除、失败、拒答。</p></div>
+      </div>
+      <div class="pv-cluster">
+        <span class="pv-badge pv-badge--info">信息</span><span class="pv-badge pv-badge--success">成功</span>
+        <span class="pv-badge pv-badge--warning">警告</span><span class="pv-badge pv-badge--danger">危险</span>
+        <span class="pv-badge pv-badge--degraded">降级</span><span class="pv-badge pv-badge--expired">已过期</span>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="buttons-title">
+      <div class="pv-section__head"><div><h2 id="buttons-title">02 · 操作按钮</h2><p>主操作保持唯一；危险操作和普通操作有清晰的视觉层级。</p></div></div>
+      <div class="pv-cluster">
+        <button class="pv-btn pv-btn--primary" type="button">主要操作</button>
+        <button class="pv-btn" type="button">次要操作</button>
+        <button class="pv-btn pv-btn--soft" type="button">柔和操作</button>
+        <button class="pv-btn pv-btn--ghost" type="button">文字操作</button>
+        <button class="pv-btn pv-btn--danger" type="button" data-action="toast" data-tone="danger" data-message="危险操作需要确认后再执行">危险操作</button>
+        <button class="pv-btn pv-btn--icon" type="button" aria-label="收藏">☆</button>
+        <button class="pv-btn pv-btn--primary" type="button" data-action="simulate-loading">加载演示</button>
+        <button class="pv-btn" type="button" disabled>禁用按钮</button>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="form-title">
+      <div class="pv-section__head"><div><h2 id="form-title">03 · 表单与参数</h2><p>输入控件、选择控件和参数控件使用同一套标签、说明和错误语义。</p></div></div>
+      <div class="pv-grid-2 pv-section__grid">
+        <label class="pv-field"><span>搜索课程内容</span><input class="pv-input" type="search" placeholder="例如：条件期望"></label>
+        <label class="pv-field"><span>知识点</span><select class="pv-select"><option>概率论基础</option><option>随机变量与分布</option><option>参数估计</option></select></label>
+        <label class="pv-field"><span>数字参数</span><input class="pv-input" type="number" value="30" min="1" max="1000"><span class="pv-hint">输入有效范围内的整数。</span></label>
+        <label class="pv-field"><span>无效示例</span><input class="pv-input" type="text" value="参数超出范围" aria-invalid="true"><span class="pv-error">参数需要小于 100。</span></label>
+      </div>
+      <div class="pv-grid-2 pv-section__grid">
+        <div class="pv-stack">
+          <label class="pv-field"><span>参数滑块</span><input class="pv-range" type="range" min="1" max="100" value="38"></label>
+          <label class="pv-check"><input type="checkbox" checked> 显示网格线</label>
+          <label class="pv-check"><input type="radio" name="preview-radio" checked> 使用离散视图</label>
+          <label class="pv-check"><input type="radio" name="preview-radio"> 使用连续视图</label>
+        </div>
+        <div class="pv-stack">
+          <label class="pv-switch"><input type="checkbox" checked><span class="pv-switch__track"></span><span>启用自动保存</span></label>
+          <label class="pv-field"><span>学习备注</span><textarea class="pv-textarea" placeholder="写下你的理解……"></textarea></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="feedback-title">
+      <div class="pv-section__head"><div><h2 id="feedback-title">04 · 状态与反馈</h2><p>简短提醒用顶部胶囊；需要保留解释和下一步操作的内容放在页面提示区。</p></div></div>
+      <div class="pv-cluster">
+        <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-tone="info" data-message="正在加载新的学习资源">信息胶囊</button>
+        <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-tone="success" data-message="已保存到个人资产">成功胶囊</button>
+        <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-tone="warning" data-message="部分证据暂不可用">警告胶囊</button>
+        <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-tone="danger" data-message="模型调用失败，请检查端点">危险胶囊</button>
+      </div>
+      <div class="pv-grid-3 pv-section__grid">
+        <div class="pv-card pv-status-card pv-status-card--info"><span class="pv-status-card__icon">i</span><strong>加载中</strong><p class="pv-muted">正在检索课程证据……</p></div>
+        <div class="pv-card pv-status-card pv-status-card--success"><span class="pv-status-card__icon">✓</span><strong>操作完成</strong><p class="pv-muted">引用已校验。</p></div>
+        <div class="pv-card pv-status-card pv-status-card--warning"><span class="pv-status-card__icon">!</span><strong>部分可用</strong><p class="pv-muted">已展示证据，模型回答不可用。</p></div>
+        <div class="pv-card pv-status-card pv-status-card--degraded"><span class="pv-status-card__icon">↘</span><strong>已降级</strong><p class="pv-muted">使用关键词检索替代向量检索。</p></div>
+        <div class="pv-card pv-status-card pv-status-card--expired"><span class="pv-status-card__icon">⌛</span><strong>引用已过期</strong><p class="pv-muted">教材版本已更新，请重新核对。</p></div>
+        <div class="pv-card pv-status-card pv-status-card--danger"><span class="pv-status-card__icon">×</span><strong>无法继续</strong><p class="pv-muted">课程证据为空，不生成可信回答。</p></div>
+      </div>
+      <div class="pv-notice pv-notice--warning"><div class="pv-notice__body"><strong>教材证据暂不可用</strong><p>曲线和确定性计算仍可继续使用。恢复索引后建议重新核对引用。</p></div><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-tone="info" data-message="已安排重新检查索引">检查索引</button></div>
+      <div class="pv-notice pv-notice--degraded"><div class="pv-notice__body"><strong>当前使用降级模式</strong><p>向量服务不可达，BM25 检索仍然有效，结果可能缺少同义概念召回。</p></div></div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="overlay-title">
+      <div class="pv-section__head"><div><h2 id="overlay-title">05 · 模态框、抽屉与浮层</h2><p>改变上下文较多时使用模态框或抽屉；轻量操作使用 Popover。</p></div></div>
+      <div class="pv-cluster">
+        <button class="pv-btn pv-btn--primary" type="button" data-action="open-modal" data-target="modal-demo">打开模态框</button>
+        <button class="pv-btn" type="button" data-action="open-drawer" data-target="drawer-demo">打开右侧抽屉</button>
+        <div class="pv-popover-wrap"><button class="pv-btn" type="button" data-action="toggle-popover" data-target="popover-demo" aria-haspopup="dialog">显示 Popover</button><div class="pv-popover" id="popover-demo" role="dialog" aria-label="快速操作" hidden><strong>快速操作</strong><p class="pv-muted">这里展示轻量、不打断上下文的操作。</p><button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已复制引用">复制引用</button></div></div>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="navigation-title">
+      <div class="pv-section__head"><div><h2 id="navigation-title">06 · 导航与内容组织</h2><p>一级页面之间用导航；页面内部用 Tab、分段控件和面包屑表达局部状态。</p></div></div>
+      <nav aria-label="预览页路径"><ol class="pv-breadcrumb"><li>首页</li><li>课程</li><li>随机变量及其分布</li></ol></nav>
+      <div class="pv-tabs" data-tabs><button class="pv-tab" type="button" role="tab" aria-selected="true" data-action="tab" data-tab-target="tab-overview">课程概览</button><button class="pv-tab" type="button" role="tab" aria-selected="false" data-action="tab" data-tab-target="tab-detail">学习详情</button><button class="pv-tab" type="button" role="tab" aria-selected="false" data-action="tab" data-tab-target="tab-evidence">课程证据</button></div>
+      <div id="tab-overview" role="tabpanel"><strong>课程概览</strong><p class="pv-muted">Tab 只改变局部内容，不修改页面 URL 之外的隐藏状态。</p></div>
+      <div id="tab-detail" role="tabpanel" hidden><strong>学习详情</strong><p class="pv-muted">掌握度、练习和推荐内容可以放在同一内容区。</p></div>
+      <div id="tab-evidence" role="tabpanel" hidden><strong>课程证据</strong><p class="pv-muted">引用与教材位置在这里统一呈现。</p></div>
+      <div class="pv-segment" data-segment role="group" aria-label="视图模式"><button type="button" aria-pressed="true" data-action="segment">按课程</button><button type="button" aria-pressed="false" data-action="segment">按时间</button><button type="button" aria-pressed="false" data-action="segment">按薄弱点</button></div>
+      <nav class="pv-pagination" aria-label="分页"><button type="button">‹</button><button type="button" aria-current="page">1</button><button type="button">2</button><button type="button">3</button><button type="button">›</button></nav>
+    </section>
+
+    <section class="pv-section" aria-labelledby="cards-title">
+      <div class="pv-section__head"><div><h2 id="cards-title">07 · 卡片体系</h2><p>先用一张通用卡片；课程、进度、案例和证据通过内容层级区分，不再无限增加卡片外观。</p></div></div>
+      <div class="pv-grid-3 pv-section__grid">
+        <article class="pv-card pv-card--interactive pv-learning-card pv-learning-card--progress"><div class="pv-card__top"><h3>随机变量与分布</h3><span class="pv-badge pv-badge--info">继续学习</span></div><p class="pv-muted">上次学习到二项分布，建议从泊松分布继续。</p><div class="pv-card__foot"><div class="pv-progress" aria-label="课程进度 68%"><span></span></div></div></article>
+        <article class="pv-card pv-learning-card"><div class="pv-card__top"><h3>条件概率</h3><span class="pv-badge pv-badge--warning">薄弱点</span></div><p class="pv-muted">近三次练习中，条件概率公式应用有 2 次错误。</p><div class="pv-card__foot"><button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已进入针对练习">针对性练习</button></div></article>
+        <article class="pv-card pv-card--soft pv-learning-card"><div class="pv-card__top"><h3>检测结果为什么会“吓人”</h3><span class="pv-badge pv-badge--success">新案例</span></div><p class="pv-muted">从低先验和假阳性率理解贝叶斯后验。</p><div class="pv-card__foot"><a class="pv-btn" href="shell.html">查看案例样式</a></div></article>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="table-title">
+      <div class="pv-section__head"><div><h2 id="table-title">08 · 表格、搜索与筛选</h2><p>数据密集内容只在局部横向滚动，不撑破页面。</p></div></div>
+      <div class="pv-table-toolbar"><input class="pv-input pv-search" type="search" placeholder="搜索个人可视化资产" data-table-filter="asset-table"><span class="pv-caption" data-table-count>共 3 项</span></div>
+      <div class="pv-table-wrap"><table class="pv-table" id="asset-table"><thead><tr><th>资产</th><th>类型</th><th>知识点</th><th>更新时间</th></tr></thead><tbody><tr><td>二项分布参数比较</td><td>分布曲线</td><td>二项分布</td><td>今天 10:20</td></tr><tr><td>中心极限定理实验</td><td>抽样实验</td><td>中心极限定理</td><td>昨天 18:05</td></tr><tr><td>疾病检测贝叶斯图</td><td>贝叶斯更新</td><td>贝叶斯公式</td><td>11 月 30 日</td></tr></tbody></table></div>
+      <div class="pv-filter-empty" data-table-empty-for="asset-table" hidden>没有匹配的资产</div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="teaching-title">
+      <div class="pv-section__head"><div><h2 id="teaching-title">09 · 教材证据、公式与图表</h2><p>正式组件需要保证证据可读、公式只渲染一层、图表轴标签不重叠。</p></div></div>
+      <div class="pv-grid-2 pv-section__grid">
+        <article class="pv-evidence"><div class="pv-evidence__head"><p class="pv-evidence__meta">《概率论与数理统计》 · 第二章 · 教材第 37–38 页</p><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开教材原文入口">打开原文</button></div><p class="pv-evidence__quote">二项分布描述 n 重独立重复试验中成功次数 X 的概率分布。每次试验成功概率为 p。</p></article>
+        <div class="pv-stack"><div class="pv-formula-box" data-katex="\frac{\sum_{i=1}^{n}X_i-np}{\sqrt{np(1-p)}}\sim N(0,1)"></div><p class="pv-caption">公式只应出现一层；MathML 与可视层不能重复显示。</p><div class="pv-formula-box" data-katex="\displaystyle F_X(x)=\int_{-\infty}^{x}f_X(t)\,dt,\qquad \mathbb{E}[g(X)]=\int_{-\infty}^{+\infty}g(t)f_X(t)\,dt"></div></div>
+      </div>
+      <div class="pv-card"><svg class="pv-chart" viewBox="0 0 760 300" role="img" aria-label="0-1 分布柱状图示例，轴标题与刻度保持安全间距"><path class="grid" d="M72 36H730M72 92H730M72 148H730M72 204H730M72 260H730"/><path class="axis" d="M72 28v232H730"/><rect x="160" y="126" width="150" height="134" rx="8" fill="var(--pv-chart-1)"/><rect x="505" y="204" width="150" height="56" rx="8" fill="var(--pv-chart-2)"/><text x="235" y="112" text-anchor="middle">P(X=0)=0.5</text><text x="580" y="190" text-anchor="middle">P(X=1)=0.5</text><text x="235" y="282" text-anchor="middle">0</text><text x="580" y="282" text-anchor="middle">1</text><text x="14" y="32">P(X=x)</text><text x="728" y="294" text-anchor="end">x</text></svg></div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="agent-title">
+      <div class="pv-section__head"><div><h2 id="agent-title">10 · 学习助手基础件</h2><p>这些只是样式件，不代表 Agent 运行时已经接通。</p></div><div class="pv-page-actions"><button class="pv-btn pv-btn--primary" type="button" data-action="toast" data-message="新对话已创建">＋ 新对话</button></div></div>
+      <div class="pv-chat">
+        <div class="pv-message pv-message--user"><span class="pv-message__avatar">你</span><div class="pv-message__body">为什么低先验会让阳性结果仍然很不可靠？</div></div>
+        <div class="pv-message"><span class="pv-message__avatar">P</span><div class="pv-message__body"><p>因为后验不仅取决于检测灵敏度，还受到患病率和假阳性率共同影响。可以把它理解为：检测结果只是证据，最终判断还要和先验知识合并。</p><details class="pv-tool-trace"><summary>已完成 3 个工具调用</summary><ul class="pv-tool-list"><li class="pv-tool-item"><span class="pv-tool-dot"></span>检索课程证据 · 3 条</li><li class="pv-tool-item"><span class="pv-tool-dot"></span>查询公式 · 贝叶斯公式</li><li class="pv-tool-item"><span class="pv-tool-dot"></span>生成可视化 · 贝叶斯更新</li></ul></details><div class="pv-assistant-artifacts"><article class="pv-embed-card pv-embed-card--rag"><div class="pv-embed-head"><strong>RAG · 课程证据</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开课程原文">打开原文</button></div><p class="pv-embed-meta">《概率论与数理统计》 · 第一章 · 教材第 18–19 页</p><p class="pv-evidence__quote">先验概率与检测似然共同决定后验概率，低先验可能使阳性后的患病概率仍然较低。</p></article><article class="pv-embed-card pv-embed-card--visualization"><div class="pv-embed-head"><strong>可视化 · 贝叶斯后验更新</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="open-drawer" data-target="drawer-demo">调整参数</button></div><p class="pv-embed-meta">先验 1% · 灵敏度 95%</p><div class="pv-mini-chart" aria-label="贝叶斯后验柱状图"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="pv-embed-foot"><button class="pv-icon-action" type="button" data-action="save-icon" data-saved="false" aria-label="保存图表">☆</button></div></article><article class="pv-embed-card pv-embed-card--case"><div class="pv-embed-head"><strong>案例 · 医院检测</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开完整案例">查看案例</button></div><p class="pv-muted">一名患者检测结果为阳性。已知疾病患病率只有 1%，需要判断他真正患病的概率。</p></article><article class="pv-embed-card pv-embed-card--table"><div class="pv-embed-head"><strong>对比表 · 先验与后验</strong><span class="pv-caption">示意数据</span></div><table class="pv-mini-table"><thead><tr><th>指标</th><th>概率</th></tr></thead><tbody><tr><td>患病先验</td><td>1.0%</td></tr><tr><td>阳性后患病</td><td>16.1%</td></tr></tbody></table></article></div></div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="pv-overlay" id="modal-demo" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
+    <div class="pv-modal"><div class="pv-modal__head"><h2 id="modal-title">确认覆盖当前配置？</h2><button class="pv-btn pv-btn--icon" type="button" aria-label="关闭" data-action="close-modal" data-autofocus>×</button></div><p class="pv-muted">保存后会生成新的 revision，但不会删除旧版本记录。</p><div class="pv-cluster"><button class="pv-btn pv-btn--primary" type="button" data-action="close-modal" data-message="已确认">确认保存</button><button class="pv-btn" type="button" data-action="close-modal">取消</button></div></div>
+  </div>
+  <div class="pv-drawer-backdrop" data-drawer-backdrop="drawer-demo"></div>
+  <aside class="pv-drawer" id="drawer-demo" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"><div class="pv-section__head"><div><h2 id="drawer-title">Arc Content</h2><p>右侧抽屉适合承载参数、引用和辅助操作。</p></div><button class="pv-btn pv-btn--icon" type="button" aria-label="关闭抽屉" data-action="close-drawer" data-autofocus>×</button></div><div class="pv-stack"><div class="pv-notice pv-notice--info"><div class="pv-notice__body"><strong>当前选中</strong><p>贝叶斯后验更新 · 患病概率 16.1%</p></div></div><label class="pv-field"><span>先验概率</span><input class="pv-input" type="number" value="1" step="0.1"></label><label class="pv-field"><span>检测灵敏度</span><input class="pv-range" type="range" value="95"></label><button class="pv-btn pv-btn--primary" type="button" data-action="close-drawer">应用参数</button></div></aside>
+
+  <script type="module" src="preview.js"></script>
+</body>
+</html>

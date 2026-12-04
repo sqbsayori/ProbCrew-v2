@@ -1,6 +1,6 @@
 {
   "asset": "dag",
-  "rev": "dag-2026.10.31.1",
+  "rev": "dag-2026.12.04.1",
   "title": "概率论与数理统计知识点依赖图",
   "items": [
     {
@@ -85,6 +85,22 @@
     {
       "kc_id": "kc_binomial_distribution",
       "name": "二项分布",
+      "chapter": 2,
+      "depends_on": [
+        "kc_discrete_pmf"
+      ]
+    },
+    {
+      "kc_id": "kc_negative_binomial_distribution",
+      "name": "负二项分布",
+      "chapter": 2,
+      "depends_on": [
+        "kc_discrete_pmf"
+      ]
+    },
+    {
+      "kc_id": "kc_hypergeometric_distribution",
+      "name": "超几何分布",
       "chapter": 2,
       "depends_on": [
         "kc_discrete_pmf"

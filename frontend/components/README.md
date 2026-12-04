@@ -16,6 +16,8 @@
 | `renderMixedMath()` | 把普通文本、Markdown 表格与 `$...$` / `$$...$$` 混合渲染；失败时显示原始 LaTeX | `string` |
 | `renderAnswerResult()` | 最终回答、步骤、引用优先；完整 SSE 技术过程默认折叠 | `answer` · `{ renderFrame?, processTitle?, showError? }` |
 | `absorbAnswerFrame()` | 把 SSE 帧累积为最终回答、步骤、引用与验证状态 | `answer` · `frame`；供自行管理帧列表的页面复用 |
+| `visualizationChart()` | 确定性概率 SVG 渲染器；四类白名单、点击取值、多序列与键盘选择 | `spec` · `{ selectedView?, onSelect? }` |
+| `visualizationReadoutSummary()` | 可视化的简短读数摘要 | `spec` |
 
 `COMPONENTS` 导出这份清单本身（便于检索"这一版有什么"）。
 

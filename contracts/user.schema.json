@@ -205,8 +205,8 @@
         "deleted_rows": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["qa_log", "hint_log", "attempt", "mastery"],
-          "description": "四张 per-user 数据表**删除后逐表读回的行数**。★ **必须全为 0** —— 这就是 F16 的验收断言本身。",
+          "required": ["qa_log", "hint_log", "attempt", "mastery", "preference", "visualization_asset"],
+          "description": "六张 per-user 数据表**删除后逐表读回的行数**。★ **必须全为 0** —— 这就是 F16 的验收断言本身。",
           "properties": {
             "qa_log": {
               "type": "integer",
@@ -221,6 +221,14 @@
               "minimum": 0
             },
             "mastery": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "preference": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "visualization_asset": {
               "type": "integer",
               "minimum": 0
             }
@@ -417,7 +425,7 @@
             "active",
             "disabled"
           ],
-          "description": "启用 / 停用。★ **不含 `deleted`**：删除有它自己的四类处置（`DELETE /api/admin/users/{id}` 或 `DELETE /api/me/data`），把删除降级成一次状态修改会造出「看起来删了、数据还在」的账号（F16 要堵的正是这个形态）。"
+      "description": "启用 / 停用。★ **不含 `deleted`**：删除有它自己的四类处置与六张个人数据表清理（`DELETE /api/admin/users/{id}` 或 `DELETE /api/me/data`），把删除降级成一次状态修改会造出「看起来删了、数据还在」的账号（F16 要堵的正是这个形态）。"
         },
         "role": {
           "type": "string",
@@ -599,7 +607,11 @@
             "publish_rag_document",
             "reindex_rag_document",
             "delete_rag_document",
-            "switch_rag_source"
+            "switch_rag_source",
+            "save_visualization_asset",
+            "update_visualization_asset",
+            "delete_visualization_asset",
+            "update_visualization_preference"
           ],
           "description": "逐项对应一条已发布动作；RAG 管理新增上传、查看、发布、重建、软删除和主来源切换。审计 detail 只记 ID、数量、版本和来源枚举，不记录教材正文。"
         },
@@ -665,7 +677,7 @@
       "notice_ack_at（新字段，默认 null）",
       "definitions.session / loginRequest / passwordChangeRequest（会话与账号动作）",
       "definitions.noticeStatus / noticeAckRequest（N15 告知的读写形状）",
-      "definitions.deleteResult（F16 的四类处置 + 两条边界）",
+      "definitions.deleteResult（F16 的四类处置 + 两条边界 + 六张个人数据表读回）",
       "definitions.adminUserRow / adminPasswordResetResult / adminImportRequest / adminImportResult（账号管理）",
       "username 的复用规则写进 description（口径澄清，非语义变更）",
       "★ v1.2：noticeStatus.message（N15 告知文案的**显示字段**，标 must_render —— R-I 的落点）",

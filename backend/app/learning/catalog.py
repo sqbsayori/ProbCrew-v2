@@ -23,7 +23,16 @@ from app.core.config import load_settings
 from app.core.errors import AppError
 from app.learning import paging
 
-__all__ = ["content_rev", "find_formula", "find_problem", "hint_content", "knowledge_tree", "problems_page", "stem_of"]
+__all__ = [
+    "content_rev",
+    "find_formula",
+    "find_formula_by_id",
+    "find_problem",
+    "hint_content",
+    "knowledge_tree",
+    "problems_page",
+    "stem_of",
+]
 
 #: `contracts/problem.schema.json` 的**全部**字段（`additionalProperties: false`）。
 _VIEW_FIELDS: tuple[str, ...] = ("prob_id", "stem", "kc_ids", "pt_id", "answer_kind", "difficulty")
@@ -88,6 +97,14 @@ def find_formula(name: str, kc: "str | None" = None) -> "dict[str, Any] | None":
         if kc is not None and kc not in item.get("kc_ids", []):
             continue
         return item
+    return None
+
+
+def find_formula_by_id(fm_id: str) -> "dict[str, Any] | None":
+    """按稳定 ``fm_id`` 取公式；可视化目录通过它复用课程公式单一来源。"""
+    for item in _items("formula"):
+        if item.get("fm_id") == fm_id:
+            return item
     return None
 
 

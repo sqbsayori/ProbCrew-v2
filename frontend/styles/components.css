@@ -130,6 +130,51 @@
   font-size: var(--font-size-sm);
 }
 
+/* ---- 概率可视化 ---------------------------------------------------------- */
+.viz-stage { display: grid; gap: var(--space-3); min-width: 0; }
+.viz-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 260px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  touch-action: manipulation;
+}
+.viz-svg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.viz-axis__grid { stroke: var(--color-border); stroke-width: 1; }
+.viz-axis__line { stroke: var(--color-text-muted); stroke-width: 1.2; }
+.viz-axis__label, .viz-axis__title { fill: var(--color-text-muted); font-size: 12px; font-family: var(--font-family-base); }
+.viz-axis__title { font-weight: 600; }
+.viz-line { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.viz-bar { opacity: 0.82; }
+.viz-selection { stroke: var(--color-danger); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.viz-series--1 { color: var(--chart-series-1); }
+.viz-series--2 { color: var(--chart-series-2); }
+.viz-series--3 { color: var(--chart-series-3); }
+.viz-series--4 { color: var(--chart-series-4); }
+.viz-line.viz-series--1 { stroke: var(--chart-series-1); }
+.viz-line.viz-series--2 { stroke: var(--chart-series-2); }
+.viz-line.viz-series--3 { stroke: var(--chart-series-3); }
+.viz-line.viz-series--4 { stroke: var(--chart-series-4); }
+.viz-bar.viz-series--1 { fill: var(--chart-series-1); }
+.viz-bar.viz-series--2 { fill: var(--chart-series-2); }
+.viz-bar.viz-series--3 { fill: var(--chart-series-3); }
+.viz-bar.viz-series--4 { fill: var(--chart-series-4); }
+.viz-legend, .viz-metrics { display: flex; flex-wrap: wrap; gap: var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.viz-legend__item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.viz-legend__swatch { width: 12px; height: 12px; border-radius: var(--radius-sm); background: currentColor; }
+.viz-readout, .viz-metrics { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.viz-readout span { font-variant-numeric: tabular-nums; }
+.viz-note { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.viz-invalid { padding: var(--space-3); border: 1px solid var(--color-danger); border-radius: var(--radius-md); color: var(--color-danger); background: var(--color-danger-soft); }
+
+@media (max-width: 640px) {
+  .viz-svg { min-height: 220px; }
+  .viz-readout, .viz-metrics { gap: var(--space-2); }
+}
+
 /* ---- 课程证据卡与混合公式 ------------------------------------------------ */
 
 .evidence-card {

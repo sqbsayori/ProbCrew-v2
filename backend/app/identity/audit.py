@@ -43,6 +43,10 @@ AUDIT_ACTIONS = frozenset(
         "reindex_rag_document",
         "delete_rag_document",
         "switch_rag_source",
+        "save_visualization_asset",
+        "update_visualization_asset",
+        "delete_visualization_asset",
+        "update_visualization_preference",
     }
 )
 

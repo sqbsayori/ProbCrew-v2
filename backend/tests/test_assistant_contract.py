@@ -42,15 +42,15 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.0"
+    assert SCHEMA["version"] == "v1.1"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
     names = SCHEMA["definitions"]["toolName"]["enum"]
     tools = SCHEMA["x-tool-contracts"]
     declared = {key for key in tools if key != "description"}
-    assert len(names) == 15
-    assert len(set(names)) == 15
+    assert len(names) == 16
+    assert len(set(names)) == 16
     assert set(names) == declared
     assert all(tools[name]["input"] and tools[name]["output"] for name in names)
 

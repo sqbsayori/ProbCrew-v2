@@ -42,6 +42,9 @@ __all__ = [
     "PasswordChangeRequest",
     "PrimarySourceRequest",
     "RagDocumentPatch",
+    "VisualizationPreferencePatch",
+    "VisualizationSaveRequest",
+    "VisualizationUpdateRequest",
 ]
 
 
@@ -220,3 +223,37 @@ class PrimarySourceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source: Literal["legacy", "local", "hybrid"]
+
+
+class VisualizationSaveRequest(BaseModel):
+    """保存个人可视化资产；spec 的语义校验由 learning 层完成。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    spec: dict
+    title: "str | None" = Field(default=None, max_length=120)
+    summary: str = Field(default="", max_length=500)
+    tags: "list[str]" = Field(default_factory=list, max_length=10)
+    source_kind: Literal["agent_generated", "page_saved"] = "page_saved"
+    source_session_id: "str | None" = Field(default=None, max_length=64)
+    source_turn_id: "str | None" = Field(default=None, max_length=64)
+    source_prompt_summary: "str | None" = Field(default=None, max_length=200)
+    parent_asset_id: "str | None" = Field(default=None, max_length=128)
+
+
+class VisualizationUpdateRequest(BaseModel):
+    """覆盖更新本人资产；revision 冲突必须显式报 409。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    spec: "dict | None" = None
+    title: "str | None" = Field(default=None, max_length=120)
+    summary: "str | None" = Field(default=None, max_length=500)
+    tags: "list[str] | None" = Field(default=None, max_length=10)
+
+
+class VisualizationPreferencePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_personal_visualization_recall: bool

@@ -24,4 +24,5 @@
 #     在一个只装 `-dev` 的环境里，httpx2 单独就够 —— 这正是上面第 ③ 组实测。
 httpx2==2.13.1
 jsonschema==4.26.0
+referencing==0.37.0
 pytest==9.1.1

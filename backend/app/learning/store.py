@@ -53,13 +53,22 @@ __all__ = [
 ]
 
 #: 契约 `deleteResult.deleted_rows` 的键（顺序即输出顺序，便于逐条对账）。
-COUNTER_TABLES: tuple[str, ...] = ("qa_log", "hint_log", "attempt", "mastery")
+COUNTER_TABLES: tuple[str, ...] = (
+    "qa_log",
+    "hint_log",
+    "attempt",
+    "mastery",
+    "preference",
+    "visualization_asset",
+)
 
 _TABLE_BY_KEY: dict[str, str] = {
     "qa_log": "student_qa_log",
     "hint_log": "student_hint_log",
     "attempt": "student_attempt",
     "mastery": "student_mastery",
+    "preference": "student_preference",
+    "visualization_asset": "student_visualization_asset",
 }
 
 
