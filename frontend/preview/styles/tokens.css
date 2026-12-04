@@ -71,6 +71,16 @@
   --pv-spinner-border: rgb(255 255 255 / 45%);
   --pv-overlay-bg: rgb(23 32 51 / 38%);
   --pv-backdrop-bg: rgb(23 32 51 / 32%);
+  --pv-scrollbar-thumb: rgb(128 145 170 / 42%);
+  --pv-scrollbar-thumb-hover: rgb(36 99 235 / 32%);
+  --pv-toast-info-bg: rgb(36 99 235 / 16%);
+  --pv-toast-info-border: rgb(36 99 235 / 36%);
+  --pv-toast-success-bg: rgb(20 122 75 / 16%);
+  --pv-toast-success-border: rgb(20 122 75 / 36%);
+  --pv-toast-warning-bg: rgb(169 93 5 / 18%);
+  --pv-toast-warning-border: rgb(169 93 5 / 38%);
+  --pv-toast-danger-bg: rgb(189 51 47 / 16%);
+  --pv-toast-danger-border: rgb(189 51 47 / 38%);
 
   --pv-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   --pv-font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
@@ -87,6 +97,8 @@
   --pv-toast-width: 520px;
   --pv-toast-offset: 12px;
   --pv-target: 36px;
+  --pv-secondary-indent: 4px;
+  --pv-assistant-panel-width: 400px;
 
   --pv-transition-fast: 140ms ease;
   --pv-transition-base: 220ms ease;

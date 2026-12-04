@@ -1,17 +1,70 @@
 import katex from '../vendor/katex/katex.mjs'
 
+const STORAGE_KEY = 'probc v2.preview.preferences.v1'
+const PANEL_BREAKPOINT = 1280
 const root = document.documentElement
-const defaults = Object.freeze({ fontScale: 1, weight: 400, sidebarWidth: 232, collapsed: false })
-const state = { ...defaults, lastExpandedWidth: defaults.sidebarWidth }
+const TOAST_DURATION = Object.freeze({ info: 1500, success: 2000, warning: 3000, danger: 4000 })
+const DEFAULT_PREFERENCES = Object.freeze({
+  fontScale: 1,
+  fontWeight: 400,
+  sidebarWidth: 232,
+  sidebarCollapsed: false,
+  assistantPanelWidth: 400,
+})
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value))
+}
+
+function numberInRange(value, fallback, minimum, maximum) {
+  const number = Number(value)
+  return Number.isFinite(number) ? clamp(number, minimum, maximum) : fallback
+}
+
+function loadPreferences() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+    return {
+      fontScale: numberInRange(parsed.fontScale, DEFAULT_PREFERENCES.fontScale, 0.9, 1.2),
+      fontWeight: Number(parsed.fontWeight) === 500 ? 500 : 400,
+      sidebarWidth: Math.round(numberInRange(parsed.sidebarWidth, DEFAULT_PREFERENCES.sidebarWidth, 200, 320)),
+      sidebarCollapsed: parsed.sidebarCollapsed === true,
+      assistantPanelWidth: Math.round(numberInRange(parsed.assistantPanelWidth, DEFAULT_PREFERENCES.assistantPanelWidth, 320, 520)),
+    }
+  } catch {
+    return { ...DEFAULT_PREFERENCES }
+  }
+}
+
+const storedPreferences = loadPreferences()
+const state = {
+  fontScale: storedPreferences.fontScale,
+  weight: storedPreferences.fontWeight,
+  sidebarWidth: storedPreferences.sidebarWidth,
+  collapsed: storedPreferences.sidebarCollapsed,
+  assistantPanelWidth: storedPreferences.assistantPanelWidth,
+}
+
+function persistPreferences() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      fontScale: state.fontScale,
+      fontWeight: state.weight,
+      sidebarWidth: state.sidebarWidth,
+      sidebarCollapsed: state.collapsed,
+      assistantPanelWidth: state.assistantPanelWidth,
+    }))
+  } catch {
+    // 预览仍可使用，只是刷新后回到默认值。
+  }
 }
 
 function applyDesignState() {
   root.style.setProperty('--pv-font-scale', String(state.fontScale))
   root.style.setProperty('--pv-body-weight', String(state.weight))
   root.style.setProperty('--pv-sidebar-width', `${state.sidebarWidth}px`)
+  root.style.setProperty('--pv-assistant-panel-width', `${state.assistantPanelWidth}px`)
+
   const shell = document.querySelector('[data-shell-layout]')
   if (shell) shell.dataset.sidebarCollapsed = String(state.collapsed)
 
@@ -20,18 +73,34 @@ function applyDesignState() {
   for (const button of document.querySelectorAll('[data-font-weight]')) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.fontWeight) === state.weight))
   }
-  for (const output of document.querySelectorAll('[data-sidebar-width-output]')) output.textContent = state.collapsed ? '图标栏' : `${Math.round(state.sidebarWidth)} px`
+  for (const input of document.querySelectorAll('[data-sidebar-width-input]')) input.value = String(state.sidebarWidth)
+  for (const output of document.querySelectorAll('[data-sidebar-width-output]')) output.textContent = state.collapsed ? '图标栏' : `${state.sidebarWidth} px`
   for (const button of document.querySelectorAll('[data-sidebar-toggle-label]')) {
     button.textContent = state.collapsed ? '展开侧栏' : '折叠侧栏'
   }
+  for (const input of document.querySelectorAll('[data-assistant-panel-width]')) input.value = String(state.assistantPanelWidth)
+  for (const output of document.querySelectorAll('[data-assistant-panel-width-output]')) output.textContent = `${state.assistantPanelWidth} px`
+  syncSidebarToggle()
   positionToastRegion()
 }
 
-function resetDesignState() {
-  Object.assign(state, defaults)
-  state.lastExpandedWidth = defaults.sidebarWidth
+function commitPreferences() {
   applyDesignState()
-  showToast('已恢复默认字号、字重和侧栏宽度', 'success')
+  persistPreferences()
+}
+
+function resetDesignState() {
+  Object.assign(state, {
+    fontScale: DEFAULT_PREFERENCES.fontScale,
+    weight: DEFAULT_PREFERENCES.fontWeight,
+    sidebarWidth: DEFAULT_PREFERENCES.sidebarWidth,
+    collapsed: DEFAULT_PREFERENCES.sidebarCollapsed,
+    assistantPanelWidth: DEFAULT_PREFERENCES.assistantPanelWidth,
+  })
+  try { localStorage.removeItem(STORAGE_KEY) } catch { /* noop */ }
+  closeWorkspacePanel({ restoreFocus: false })
+  applyDesignState()
+  showToast('已恢复默认字号、字重、栏宽与侧栏状态', 'success')
 }
 
 function ensureToastRegion() {
@@ -68,22 +137,17 @@ function dismissToast(node) {
   node.remove()
 }
 
-function showToast(message, tone = 'info', { persistent = tone === 'danger' } = {}) {
+function showToast(message, tone = 'info') {
+  const safeTone = Object.hasOwn(TOAST_DURATION, tone) ? tone : 'info'
   const region = ensureToastRegion()
   const toast = document.createElement('div')
-  toast.className = `pv-toast pv-toast--${tone}`
-  toast.setAttribute('role', tone === 'danger' ? 'alert' : 'status')
+  toast.className = `pv-toast pv-toast--${safeTone}`
+  toast.setAttribute('role', safeTone === 'danger' ? 'alert' : 'status')
   const text = document.createElement('span')
   text.textContent = message
-  const close = document.createElement('button')
-  close.type = 'button'
-  close.className = 'pv-toast__close'
-  close.setAttribute('aria-label', '关闭提示')
-  close.textContent = '×'
-  close.addEventListener('click', () => dismissToast(toast))
-  toast.append(text, close)
+  toast.append(text)
   region.append(toast)
-  if (!persistent) window.setTimeout(() => dismissToast(toast), 4000)
+  window.setTimeout(() => dismissToast(toast), TOAST_DURATION[safeTone])
 }
 
 function openOverlay(node) {
@@ -107,36 +171,42 @@ function closeOverlay(node) {
   node.setAttribute('aria-hidden', 'true')
 }
 
+function closeAccountMenu() {
+  const menu = document.querySelector('[data-account-menu]')
+  if (menu) menu.hidden = true
+  document.querySelector('[data-action="toggle-account-menu"]')?.setAttribute('aria-expanded', 'false')
+}
+
 function closeAllOverlays() {
   for (const node of document.querySelectorAll('.pv-overlay.is-open, .pv-drawer.is-open, .pv-drawer-backdrop.is-open')) {
     closeOverlay(node)
   }
   for (const popover of document.querySelectorAll('.pv-popover')) popover.hidden = true
-  for (const menu of document.querySelectorAll('[data-account-menu]')) menu.hidden = true
+  closeAccountMenu()
+  closeWorkspacePanel({ restoreFocus: false })
   setMobileSidebar(false)
 }
 
 function setFontScale(value) {
   state.fontScale = clamp(Number(value) / 100, 0.9, 1.2)
-  applyDesignState()
+  commitPreferences()
 }
 
 function setFontWeight(weight) {
   state.weight = Number(weight) === 500 ? 500 : 400
-  applyDesignState()
+  commitPreferences()
 }
 
 function setSidebarWidth(value) {
-  const next = clamp(Number(value), 0, 360)
+  const next = Number(value)
+  if (!Number.isFinite(next)) return
   if (next < 180) {
     state.collapsed = true
-    state.sidebarWidth = 66
   } else {
     state.collapsed = false
     state.sidebarWidth = clamp(next, 200, 320)
-    state.lastExpandedWidth = state.sidebarWidth
   }
-  applyDesignState()
+  commitPreferences()
 }
 
 function toggleSidebar() {
@@ -144,14 +214,14 @@ function toggleSidebar() {
     setMobileSidebar(document.querySelector('[data-shell-layout]')?.dataset.sidebarDrawerOpen !== 'true')
     return
   }
-  if (state.collapsed) {
-    state.collapsed = false
-    state.sidebarWidth = state.lastExpandedWidth
-  } else {
-    state.collapsed = true
-    state.sidebarWidth = 66
-  }
-  applyDesignState()
+  state.collapsed = !state.collapsed
+  commitPreferences()
+}
+
+function setAssistantPanelWidth(value) {
+  const next = Math.round(numberInRange(value, state.assistantPanelWidth, 320, 520))
+  state.assistantPanelWidth = next
+  commitPreferences()
 }
 
 function setMobileSidebar(open) {
@@ -160,8 +230,20 @@ function setMobileSidebar(open) {
   if (!shell) return
   shell.dataset.sidebarDrawerOpen = String(open)
   if (backdrop) backdrop.classList.toggle('is-open', open)
-  const trigger = document.querySelector('[data-action="toggle-mobile-sidebar"]')
-  if (trigger) trigger.setAttribute('aria-expanded', String(open))
+  syncSidebarToggle()
+}
+
+function syncSidebarToggle() {
+  const trigger = document.querySelector('[data-shell-sidebar-toggle]')
+  if (!trigger) return
+  const mobile = window.innerWidth <= 900
+  const drawerOpen = document.querySelector('[data-shell-layout]')?.dataset.sidebarDrawerOpen === 'true'
+  const label = mobile
+    ? (drawerOpen ? '关闭主导航' : '打开主导航')
+    : (state.collapsed ? '展开侧栏' : '折叠侧栏')
+  trigger.setAttribute('aria-label', label)
+  trigger.setAttribute('title', label)
+  trigger.setAttribute('aria-expanded', String(mobile ? drawerOpen : !state.collapsed))
 }
 
 function showView(name) {
@@ -172,20 +254,55 @@ function showView(name) {
   for (const link of document.querySelectorAll('.pv-nav-link')) {
     link.classList.toggle('is-active', link.dataset.navLabel === navByView[name])
   }
+  if (name !== 'assistant') closeWorkspacePanel({ restoreFocus: false })
+  document.body.dataset.previewView = name
   setMobileSidebar(false)
-  document.querySelector('.pv-shell-main')?.scrollIntoView({ block: 'start' })
+  window.scrollTo({ top: 0, behavior: 'auto' })
 }
 
-function setDesignerOpen(open) {
-  const designer = document.querySelector('[data-designer]')
-  if (!designer) return
-  designer.dataset.open = String(open)
-  designer.querySelector('[data-action="toggle-designer"]')?.setAttribute('aria-expanded', String(open))
+const panelMeta = {
+  rag: ['课程证据', '教材原文、页码与命中片段。'],
+  visualization: ['贝叶斯后验更新', '大图、参数与选中上下文。'],
+  case: ['医院检测案例', '背景、假设、步骤与证据。'],
+}
+let workspaceTrigger = null
+
+function updateWorkspaceBackdrop() {
+  const workspace = document.querySelector('[data-demo-view="assistant"]')
+  const backdrop = document.querySelector('[data-workspace-backdrop]')
+  if (!backdrop) return
+  const open = workspace?.dataset.panelOpen === 'true'
+  backdrop.hidden = !open || window.innerWidth >= PANEL_BREAKPOINT
 }
 
-function collapseDesignerOnNarrowViewport() {
-  if (window.innerWidth > 1024) return
-  setDesignerOpen(false)
+function openWorkspacePanel(kind, trigger) {
+  if (!panelMeta[kind]) return
+  const workspace = document.querySelector('[data-demo-view="assistant"]')
+  const panel = document.querySelector('[data-workspace-panel]')
+  if (!workspace || !panel) return
+  if (workspaceTrigger && workspaceTrigger !== trigger) workspaceTrigger.setAttribute('aria-expanded', 'false')
+  workspaceTrigger = trigger
+  workspace.dataset.panelOpen = 'true'
+  panel.dataset.panelKind = kind
+  panel.setAttribute('aria-hidden', 'false')
+  trigger.setAttribute('aria-expanded', 'true')
+  panel.querySelector('#workspace-panel-title').textContent = panelMeta[kind][0]
+  panel.querySelector('[data-panel-subtitle]').textContent = panelMeta[kind][1]
+  for (const content of panel.querySelectorAll('[data-panel-content]')) content.hidden = content.dataset.panelContent !== kind
+  updateWorkspaceBackdrop()
+}
+
+function closeWorkspacePanel({ restoreFocus = true } = {}) {
+  const workspace = document.querySelector('[data-demo-view="assistant"]')
+  const panel = document.querySelector('[data-workspace-panel]')
+  if (!workspace || !panel || workspace.dataset.panelOpen !== 'true') return
+  workspace.dataset.panelOpen = 'false'
+  panel.setAttribute('aria-hidden', 'true')
+  workspaceTrigger?.setAttribute('aria-expanded', 'false')
+  const previous = workspaceTrigger
+  workspaceTrigger = null
+  updateWorkspaceBackdrop()
+  if (restoreFocus) previous?.focus()
 }
 
 function createMessage(text, user = false) {
@@ -227,10 +344,6 @@ function handleAction(event) {
     if (target.dataset.message) showToast(target.dataset.message, 'success')
   } else if (action === 'open-drawer') {
     openDrawer(target.dataset.target)
-  } else if (action === 'open-settings-drawer') {
-    document.querySelector('[data-account-menu]').hidden = true
-    document.querySelector('[data-action="toggle-account-menu"]')?.setAttribute('aria-expanded', 'false')
-    openDrawer('settings-drawer')
   } else if (action === 'toggle-popover') {
     const popover = document.getElementById(target.dataset.target)
     if (popover) popover.hidden = !popover.hidden
@@ -241,14 +354,10 @@ function handleAction(event) {
       target.setAttribute('aria-expanded', String(!menu.hidden))
     }
   } else if (action === 'account-option') {
-    const menu = document.querySelector('[data-account-menu]')
-    if (menu) menu.hidden = true
-    document.querySelector('[data-action="toggle-account-menu"]')?.setAttribute('aria-expanded', 'false')
+    closeAccountMenu()
     showToast(target.dataset.message || '预览页未接入正式账号功能', 'info')
   } else if (action === 'toggle-sidebar') {
     toggleSidebar()
-  } else if (action === 'toggle-mobile-sidebar') {
-    setMobileSidebar(document.querySelector('[data-shell-layout]')?.dataset.sidebarDrawerOpen !== 'true')
   } else if (action === 'show-home-view') {
     event.preventDefault()
     showView('home')
@@ -256,12 +365,16 @@ function handleAction(event) {
     event.preventDefault()
     showView('assistant')
   } else if (action === 'show-profile-view') {
-    document.querySelector('[data-account-menu]').hidden = true
-    document.querySelector('[data-action="toggle-account-menu"]')?.setAttribute('aria-expanded', 'false')
+    closeAccountMenu()
     showView('profile')
+  } else if (action === 'show-settings-view') {
+    event.preventDefault()
+    closeAccountMenu()
+    showView('settings')
   } else if (action === 'new-agent-chat') {
     const thread = document.querySelector('[data-agent-thread]')
     if (thread) thread.replaceChildren(createMessage('新对话已开始。你可以从课程总览、某个知识点或具体问题开始。'))
+    closeWorkspacePanel({ restoreFocus: false })
     showToast('已创建新对话；当前草稿已清空', 'success')
   } else if (action === 'send-agent-message') {
     const composer = target.closest('.pv-agent-composer')
@@ -273,13 +386,16 @@ function handleAction(event) {
     } else if (thread) {
       thread.append(createMessage(message, true))
       input.value = ''
+      thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' })
       showToast('预览页仅展示发送后的界面，不调用真实 Agent', 'info')
     }
+  } else if (action === 'open-workspace-panel') {
+    openWorkspacePanel(target.dataset.panelKind, target)
+  } else if (action === 'close-workspace-panel') {
+    closeWorkspacePanel()
   } else if (action === 'continue-history') {
     const item = target.closest('[data-history-item]')
     const title = item?.querySelector('strong')?.textContent || '历史主题'
-    closeOverlay(document.getElementById('settings-drawer'))
-    closeOverlay(document.querySelector('[data-drawer-backdrop="settings-drawer"]'))
     showView('assistant')
     const thread = document.querySelector('[data-agent-thread]')
     if (thread) thread.replaceChildren(createMessage(`已根据历史摘要“${title}”创建新会话。你可以继续追问，旧会话不会被恢复为完整聊天。`))
@@ -295,12 +411,8 @@ function handleAction(event) {
     resetDesignState()
   } else if (action === 'reset-sidebar') {
     state.collapsed = false
-    state.sidebarWidth = 232
-    state.lastExpandedWidth = 232
-    applyDesignState()
-  } else if (action === 'toggle-designer') {
-    const designer = target.closest('[data-designer]')
-    if (designer) setDesignerOpen(designer.dataset.open !== 'true')
+    state.sidebarWidth = DEFAULT_PREFERENCES.sidebarWidth
+    commitPreferences()
   } else if (action === 'font-weight') {
     setFontWeight(target.dataset.fontWeight)
   } else if (action === 'tab') {
@@ -354,8 +466,7 @@ function initializeSidebarResize() {
   let dragging = false
   const move = (event) => {
     if (!dragging) return
-    const shellLeft = shell.getBoundingClientRect().left
-    setSidebarWidth(event.clientX - shellLeft)
+    setSidebarWidth(event.clientX - shell.getBoundingClientRect().left)
   }
   const stop = () => {
     dragging = false
@@ -363,7 +474,7 @@ function initializeSidebarResize() {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', stop)
   }
-  handle.addEventListener('pointerdown', (event) => {
+  handle.addEventListener('pointerdown', () => {
     dragging = true
     document.body.style.cursor = 'col-resize'
     window.addEventListener('pointermove', move)
@@ -371,21 +482,56 @@ function initializeSidebarResize() {
   })
   handle.addEventListener('dblclick', () => {
     state.collapsed = false
-    state.sidebarWidth = 232
-    state.lastExpandedWidth = 232
-    applyDesignState()
+    state.sidebarWidth = DEFAULT_PREFERENCES.sidebarWidth
+    commitPreferences()
   })
   handle.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowLeft') { event.preventDefault(); setSidebarWidth((state.collapsed ? 232 : state.sidebarWidth) - 8) }
-    if (event.key === 'ArrowRight') { event.preventDefault(); setSidebarWidth((state.collapsed ? 232 : state.sidebarWidth) + 8) }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); setSidebarWidth(state.sidebarWidth - 8) }
+    if (event.key === 'ArrowRight') { event.preventDefault(); setSidebarWidth(state.sidebarWidth + 8) }
     if (event.key === 'Home') { event.preventDefault(); toggleSidebar() }
-    if (event.key === 'End') { event.preventDefault(); state.collapsed = false; state.sidebarWidth = 232; applyDesignState() }
+    if (event.key === 'End') { event.preventDefault(); state.collapsed = false; state.sidebarWidth = DEFAULT_PREFERENCES.sidebarWidth; commitPreferences() }
   })
 }
 
-function initializeFontControls() {
+function initializeWorkspacePanelResize() {
+  const handle = document.querySelector('[data-panel-resizer]')
+  const panel = document.querySelector('[data-workspace-panel]')
+  if (!handle || !panel) return
+  let dragging = false
+  const move = (event) => {
+    if (!dragging) return
+    setAssistantPanelWidth(panel.getBoundingClientRect().right - event.clientX)
+  }
+  const stop = () => {
+    dragging = false
+    document.body.style.cursor = ''
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', stop)
+  }
+  handle.addEventListener('pointerdown', () => {
+    dragging = true
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop, { once: true })
+  })
+  handle.addEventListener('dblclick', () => setAssistantPanelWidth(DEFAULT_PREFERENCES.assistantPanelWidth))
+  handle.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') { event.preventDefault(); setAssistantPanelWidth(state.assistantPanelWidth + 16) }
+    if (event.key === 'ArrowRight') { event.preventDefault(); setAssistantPanelWidth(state.assistantPanelWidth - 16) }
+    if (event.key === 'Home') { event.preventDefault(); setAssistantPanelWidth(320) }
+    if (event.key === 'End') { event.preventDefault(); setAssistantPanelWidth(520) }
+  })
+}
+
+function initializePreferenceControls() {
   for (const input of document.querySelectorAll('[data-font-scale]')) {
     input.addEventListener('input', () => setFontScale(input.value))
+  }
+  for (const input of document.querySelectorAll('[data-sidebar-width-input]')) {
+    input.addEventListener('input', () => setSidebarWidth(input.value))
+  }
+  for (const input of document.querySelectorAll('[data-assistant-panel-width]')) {
+    input.addEventListener('input', () => setAssistantPanelWidth(input.value))
   }
 }
 
@@ -416,14 +562,12 @@ function initializeOverlayDismissal() {
     }
     const sidebarBackdrop = event.target.closest('[data-sidebar-backdrop]')
     if (sidebarBackdrop) setMobileSidebar(false)
+    const workspaceBackdrop = event.target.closest('[data-workspace-backdrop]')
+    if (workspaceBackdrop) closeWorkspacePanel()
     if (!event.target.closest('.pv-popover-wrap')) {
       for (const popover of document.querySelectorAll('.pv-popover')) popover.hidden = true
     }
-    if (!event.target.closest('[data-account-menu-wrap]')) {
-      const menu = document.querySelector('[data-account-menu]')
-      if (menu) menu.hidden = true
-      document.querySelector('[data-action="toggle-account-menu"]')?.setAttribute('aria-expanded', 'false')
-    }
+    if (!event.target.closest('[data-account-menu-wrap]')) closeAccountMenu()
   })
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeAllOverlays()
@@ -431,24 +575,30 @@ function initializeOverlayDismissal() {
 }
 
 document.addEventListener('click', handleAction)
-initializeFontControls()
+initializePreferenceControls()
 initializeSearchFilter()
 initializeSidebarResize()
+initializeWorkspacePanelResize()
 initializeOverlayDismissal()
 renderFormulas()
+showView('home')
 applyDesignState()
-collapseDesignerOnNarrowViewport()
+updateWorkspaceBackdrop()
 
 const previewMain = document.querySelector('.pv-shell-main, .pv-page')
 if (previewMain && typeof ResizeObserver === 'function') {
-  new ResizeObserver(() => positionToastRegion()).observe(previewMain)
+  new ResizeObserver(() => {
+    positionToastRegion()
+    updateWorkspaceBackdrop()
+  }).observe(previewMain)
 }
 window.addEventListener('resize', () => {
   positionToastRegion()
-  collapseDesignerOnNarrowViewport()
+  updateWorkspaceBackdrop()
+  syncSidebarToggle()
 })
 window.addEventListener('scroll', () => positionToastRegion(), { passive: true })
 
 if (document.body.dataset.previewPage === 'components') {
-  window.setTimeout(() => showToast('组件预览已就绪，所有控件均可交互', 'success', { persistent: false }), 350)
+  window.setTimeout(() => showToast('组件预览已就绪，所有控件均可交互', 'success'), 350)
 }

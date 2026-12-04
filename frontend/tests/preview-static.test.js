@@ -28,6 +28,7 @@ test('component preview includes interactive states and teaching content', async
     'data-font-scale', 'data-font-weight', 'data-action="open-modal"',
     'data-action="open-drawer"', 'data-action="toast"', 'data-tabs',
     'data-table-filter', 'data-katex', 'data-action="save-icon"',
+    'pv-modal__body', 'pv-modal__footer', 'pv-popover__body', 'pv-popover__footer',
   ]) assert.ok(html.includes(marker), marker)
   for (const marker of ['pv-embed-card--rag', 'pv-embed-card--visualization', 'pv-embed-card--case', 'pv-embed-card--table']) {
     assert.ok(html.includes(marker), marker)
@@ -38,20 +39,33 @@ test('component preview includes interactive states and teaching content', async
   assert.match(html, /RAG · 课程证据/)
 })
 
-test('shell preview includes resizable sidebar and one account-owned settings entry', async () => {
+test('shell preview includes main-view settings and assistant workspace panel', async () => {
   const html = await read('shell.html')
   for (const marker of [
     'data-shell-layout', 'data-sidebar-resizer', 'data-action="toggle-sidebar"',
-    'data-account-menu', 'data-action="toggle-account-menu"', 'data-designer',
-    'data-action="toggle-mobile-sidebar"', 'data-sidebar-backdrop',
+    'data-account-menu', 'data-action="toggle-account-menu"', 'pv-account-chevron',
+    'data-shell-sidebar-toggle', 'data-sidebar-backdrop',
     'data-demo-view="profile"', 'data-demo-view="assistant"', 'data-agent-thread',
     'pv-context-ring', 'data-history-list', 'data-action="continue-history"',
-    'pv-tool-dot--failed', 'aria-controls="preview-designer"',
+    'pv-tool-dot--failed', 'data-demo-view="settings"', 'data-action="show-settings-view"',
+    'data-workspace-panel', 'data-panel-resizer', 'data-panel-kind',
+    'data-action="open-workspace-panel"', 'data-workspace-backdrop',
+    'data-assistant-panel-width', 'pv-icon-control', 'pv-hero-copy',
+    'pv-card__badges', 'pv-card-list', 'pv-learning-card--action',
+    'pv-profile-hero__badge',
   ]) assert.ok(html.includes(marker), marker)
   const sidebar = html.match(/<nav class="pv-nav">([\s\S]*?)<\/nav>/)?.[1] ?? ''
   assert.match(sidebar, /data-nav-label="首页"/)
   assert.doesNotMatch(sidebar, /data-nav-label="设置"/)
-  assert.match(html, /data-action="open-settings-drawer"/)
+  assert.match(html, /data-action="show-settings-view"/)
+  assert.doesNotMatch(html, /settings-drawer|pv-designer|open-settings-drawer/)
+  assert.doesNotMatch(html, /pv-sidebar-head|pv-mobile-menu|toggle-mobile-sidebar/)
+  assert.match(html, /<h1 id="home-title">下午好，林同学。今天从弄清楚“随机变量”开始<\/h1>/)
+  assert.doesNotMatch(html, /pv-badge pv-badge--info">下午好，林同学/)
+  assert.match(html, /<div class="pv-card__badges"><span class="pv-chip">预计 18 分钟<\/span><span class="pv-badge pv-badge--info">第二章<\/span><\/div>/)
+  const profileHero = html.match(/<div class="pv-profile-hero">([\s\S]*?)<\/div><\/div>/)?.[0] ?? ''
+  assert.ok(profileHero.includes('pv-profile-hero__badge'))
+  assert.doesNotMatch(profileHero, /打开设置/)
 })
 
 test('non-token preview CSS contains no hardcoded color literals', async () => {
@@ -60,15 +74,40 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.doesNotMatch(css, /\b(?:rgb|rgba|hsl|hsla|oklch|color-mix)\(/i)
   assert.match(css, /\.pv-learning-card--progress \.pv-progress/)
   assert.match(css, /\.pv-message--user \{ flex-direction: row-reverse; \}/)
+  assert.match(css, /\.pv-modal \{ display: grid;/)
+  assert.match(css, /\.pv-modal__footer \{ display: flex; flex-wrap: wrap; justify-content: flex-start;/)
+  assert.match(css, /\.pv-popover__description \{ margin: 0; color: var\(--pv-text-muted\); font-size: var\(--pv-font-sm\);/)
+  assert.match(css, /\.pv-icon-control \{ display: inline-grid;/)
+  assert.match(css, /padding-inline-start: var\(--pv-secondary-indent\)/)
+  assert.match(css, /min-height: 32px; padding: 4px 10px;/)
+  assert.match(css, /\.pv-agent-workspace\[data-panel-open="true"\] \{ grid-template-columns: minmax\(520px, 1fr\)/)
+  assert.match(css, /\.pv-message--user \.pv-message__body \{ width: fit-content; max-width: min\(72%, 760px\);/)
+  assert.match(css, /scrollbar-color: var\(--pv-scrollbar-thumb\) transparent/)
+  assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding-inline: var\(--pv-space-5\); overflow-y: auto;/)
+  assert.match(css, /\.pv-learning-card--compact \{ min-height: 0; \}/)
+  assert.match(css, /\.pv-card__badges \{ display: flex;/)
+  assert.match(css, /\.pv-agent-main \{ display: flex; flex-direction: column;/)
+  assert.match(css, /scrollbar-gutter: stable both-edges/)
+  assert.match(css, /\.pv-workspace-panel__head \{ position: sticky; z-index: 3; top: 0;/)
+  assert.doesNotMatch(css, /\.pv-toast__close/)
+  assert.match(css, /align-self: stretch;/)
 })
 
-test('toast positioning is anchored to the main workspace and keeps long text responsive', async () => {
+test('preview state persists and the assistant workspace panel remains keyboard operable', async () => {
   const js = await read('preview.js')
   const css = await read('styles/preview.css')
   assert.match(js, /function positionToastRegion/)
   assert.match(js, /ResizeObserver/)
-  assert.match(js, /function collapseDesignerOnNarrowViewport/)
+  assert.match(js, /const STORAGE_KEY = 'probc v2\.preview\.preferences\.v1'/)
+  assert.match(js, /const TOAST_DURATION = Object\.freeze\(\{ info: 1500, success: 2000, warning: 3000, danger: 4000 \}\)/)
+  assert.doesNotMatch(js, /persistent|pv-toast__close/)
+  assert.match(js, /function syncSidebarToggle/)
+  assert.match(js, /function openWorkspacePanel/)
+  assert.match(js, /function closeWorkspacePanel/)
+  assert.match(js, /function setAssistantPanelWidth/)
+  assert.match(js, /event\.key === 'ArrowLeft'/)
   assert.match(css, /width: fit-content/)
   assert.match(css, /overflow-wrap: anywhere/)
-  assert.match(css, /\.pv-designer\[data-open="false"\] \{ width: auto;/)
+  assert.match(css, /\.pv-panel-resizer/)
+  assert.match(css, /@media \(max-width: 1279px\)/)
 })

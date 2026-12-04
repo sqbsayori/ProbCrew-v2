@@ -57,7 +57,7 @@
         </div>
         <div class="pv-control">
           <span class="pv-caption">恢复基线</span>
-          <button class="pv-btn" type="button" data-action="reset-design">重置字号和字重</button>
+          <button class="pv-btn" type="button" data-action="reset-design">恢复全部默认</button>
         </div>
       </div>
       <div class="pv-grid-4 pv-section__grid">
@@ -134,7 +134,7 @@
       <div class="pv-cluster">
         <button class="pv-btn pv-btn--primary" type="button" data-action="open-modal" data-target="modal-demo">打开模态框</button>
         <button class="pv-btn" type="button" data-action="open-drawer" data-target="drawer-demo">打开右侧抽屉</button>
-        <div class="pv-popover-wrap"><button class="pv-btn" type="button" data-action="toggle-popover" data-target="popover-demo" aria-haspopup="dialog">显示 Popover</button><div class="pv-popover" id="popover-demo" role="dialog" aria-label="快速操作" hidden><strong>快速操作</strong><p class="pv-muted">这里展示轻量、不打断上下文的操作。</p><button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已复制引用">复制引用</button></div></div>
+        <div class="pv-popover-wrap"><button class="pv-btn" type="button" data-action="toggle-popover" data-target="popover-demo" aria-haspopup="dialog">显示 Popover</button><div class="pv-popover" id="popover-demo" role="dialog" aria-label="快速操作" hidden><div class="pv-popover__head"><strong>快速操作</strong></div><div class="pv-popover__body"><p class="pv-popover__description">这里展示轻量、不打断上下文的操作。</p></div><div class="pv-popover__footer"><button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已复制引用">复制引用</button></div></div></div>
       </div>
     </section>
 
@@ -184,10 +184,10 @@
   </main>
 
   <div class="pv-overlay" id="modal-demo" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
-    <div class="pv-modal"><div class="pv-modal__head"><h2 id="modal-title">确认覆盖当前配置？</h2><button class="pv-btn pv-btn--icon" type="button" aria-label="关闭" data-action="close-modal" data-autofocus>×</button></div><p class="pv-muted">保存后会生成新的 revision，但不会删除旧版本记录。</p><div class="pv-cluster"><button class="pv-btn pv-btn--primary" type="button" data-action="close-modal" data-message="已确认">确认保存</button><button class="pv-btn" type="button" data-action="close-modal">取消</button></div></div>
+    <div class="pv-modal"><div class="pv-modal__head"><h2 id="modal-title">确认覆盖当前配置？</h2><button class="pv-icon-control" type="button" aria-label="关闭" data-action="close-modal" data-autofocus>×</button></div><div class="pv-modal__body"><p class="pv-modal__description">保存后会生成新的 revision，但不会删除旧版本记录。</p></div><div class="pv-modal__footer"><button class="pv-btn pv-btn--primary" type="button" data-action="close-modal" data-message="已确认">确认保存</button><button class="pv-btn" type="button" data-action="close-modal">取消</button></div></div>
   </div>
   <div class="pv-drawer-backdrop" data-drawer-backdrop="drawer-demo"></div>
-  <aside class="pv-drawer" id="drawer-demo" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"><div class="pv-section__head"><div><h2 id="drawer-title">Arc Content</h2><p>右侧抽屉适合承载参数、引用和辅助操作。</p></div><button class="pv-btn pv-btn--icon" type="button" aria-label="关闭抽屉" data-action="close-drawer" data-autofocus>×</button></div><div class="pv-stack"><div class="pv-notice pv-notice--info"><div class="pv-notice__body"><strong>当前选中</strong><p>贝叶斯后验更新 · 患病概率 16.1%</p></div></div><label class="pv-field"><span>先验概率</span><input class="pv-input" type="number" value="1" step="0.1"></label><label class="pv-field"><span>检测灵敏度</span><input class="pv-range" type="range" value="95"></label><button class="pv-btn pv-btn--primary" type="button" data-action="close-drawer">应用参数</button></div></aside>
+  <aside class="pv-drawer" id="drawer-demo" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"><div class="pv-section__head"><div><h2 id="drawer-title">Arc Content</h2><p>右侧抽屉适合承载参数、引用和辅助操作。</p></div><button class="pv-icon-control" type="button" aria-label="关闭抽屉" data-action="close-drawer" data-autofocus>×</button></div><div class="pv-stack"><div class="pv-notice pv-notice--info"><div class="pv-notice__body"><strong>当前选中</strong><p>贝叶斯后验更新 · 患病概率 16.1%</p></div></div><label class="pv-field"><span>先验概率</span><input class="pv-input" type="number" value="1" step="0.1"></label><label class="pv-field"><span>检测灵敏度</span><input class="pv-range" type="range" value="95"></label><button class="pv-btn pv-btn--primary" type="button" data-action="close-drawer">应用参数</button></div></aside>
 
   <script type="module" src="preview.js"></script>
 </body>
