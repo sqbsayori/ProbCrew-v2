@@ -338,6 +338,32 @@ export function valueAt(computed, x) {
   return { x: left.x, pdf: left.y, pmf: 0, cdf: left.cumulative }
 }
 
+/**
+ * 生成不重复的坐标轴刻度。离散支撑集优先使用实际取值，避免 0-1 分布出现小数刻度。
+ */
+export function axisTicks(low, high, { discreteValues = [], maxTicks = 7 } = {}) {
+  const minimum = Number(low)
+  const maximum = Number(high)
+  const count = Math.max(2, Math.floor(Number(maxTicks) || 7))
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || maximum < minimum) return []
+  const values = [...new Set(discreteValues
+    .map(Number)
+    .filter((value) => Number.isFinite(value) && value >= minimum && value <= maximum))]
+    .sort((left, right) => left - right)
+  if (values.length) {
+    if (values.length <= count) return values
+    const selected = []
+    for (let index = 0; index < count; index += 1) {
+      const position = Math.round(index * (values.length - 1) / (count - 1))
+      selected.push(values[position])
+    }
+    selected.push(values[values.length - 1])
+    return [...new Set(selected)].sort((left, right) => left - right)
+  }
+  if (minimum === maximum) return [minimum]
+  return Array.from({ length: count }, (_, index) => minimum + (maximum - minimum) * index / (count - 1))
+}
+
 export function bayesPosterior(parameters) {
   const rows = parameters.hypotheses.map((item) => ({ ...item, weighted: item.prior * item.likelihood }))
   const evidence = rows.reduce((sum, item) => sum + item.weighted, 0)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  axisTicks,
   bayesPosterior,
   cdf,
   computeClt,
@@ -85,4 +86,17 @@ test('large histogram input and degenerate geometric support stay safe', () => {
   assert.equal(bins.length, 50)
   const geometric = computeDistributionSeries({ distribution: 'geometric', parameters: { p: 1 } })
   assert.deepEqual(geometric.points.map((point) => point.x), [1])
+})
+
+test('axis ticks respect discrete support and avoid duplicate labels', () => {
+  assert.deepEqual(axisTicks(-0.5, 1.5, { discreteValues: [0, 1] }), [0, 1])
+  const largeSupport = Array.from({ length: 20 }, (_, index) => index)
+  const selected = axisTicks(0, 19, { discreteValues: largeSupport, maxTicks: 7 })
+  assert.equal(selected.length, 7)
+  assert.equal(selected[0], 0)
+  assert.equal(selected.at(-1), 19)
+  assert.equal(new Set(selected).size, selected.length)
+  const continuous = axisTicks(0, 1, { maxTicks: 7 })
+  assert.equal(continuous.length, 7)
+  assert.equal(new Set(continuous).size, continuous.length)
 })

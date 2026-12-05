@@ -3,6 +3,7 @@ import { el, mount, setText } from '../core/dom.js'
 import {
   DISTRIBUTION_BY_ID,
   bayesPosterior,
+  axisTicks,
   cdf,
   computeClt,
   computeDistributionSeries,
@@ -17,7 +18,7 @@ import {
 const SVG_NS = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/')
 const WIDTH = 760
 const HEIGHT = 360
-const PAD = { left: 62, right: 20, top: 20, bottom: 48 }
+const PAD = { left: 72, right: 24, top: 34, bottom: 58 }
 
 function svg(tag, attrs = {}, children = []) {
   const node = document.createElementNS(SVG_NS, tag)
@@ -29,11 +30,6 @@ function svg(tag, attrs = {}, children = []) {
   return node
 }
 
-function ticks(low, high, count = 5) {
-  if (low === high) return [low]
-  return Array.from({ length: count + 1 }, (_, index) => low + (high - low) * index / count)
-}
-
 function nice(value) {
   if (!Number.isFinite(value)) return '—'
   const abs = Math.abs(value)
@@ -41,25 +37,26 @@ function nice(value) {
   return Number(value.toFixed(5)).toString()
 }
 
-function axes({ xDomain, yMax, xLabel = 'x', yLabel = '概率' }) {
+function axes({ xDomain, yMax, xTicks, xLabel = 'x', yLabel = '概率' }) {
   const plotWidth = WIDTH - PAD.left - PAD.right
   const plotHeight = HEIGHT - PAD.top - PAD.bottom
   const nodes = []
-  for (const value of ticks(xDomain[0], xDomain[1], 6)) {
+  const horizontalTicks = xTicks ?? axisTicks(xDomain[0], xDomain[1], { maxTicks: 7 })
+  for (const value of horizontalTicks) {
     const x = PAD.left + (value - xDomain[0]) / (xDomain[1] - xDomain[0]) * plotWidth
     nodes.push(svg('line', { x1: x, y1: PAD.top, x2: x, y2: PAD.top + plotHeight, class: 'viz-axis__grid' }))
-    nodes.push(svg('text', { x, y: HEIGHT - 20, class: 'viz-axis__label', 'text-anchor': 'middle' }, [document.createTextNode(nice(value))]))
+    nodes.push(svg('text', { x, y: HEIGHT - 28, class: 'viz-axis__label', 'text-anchor': 'middle' }, [document.createTextNode(nice(value))]))
   }
   const safeMax = yMax > 0 ? yMax : 1
-  for (const value of ticks(0, safeMax, 5)) {
+  for (const value of axisTicks(0, safeMax, { maxTicks: 6 })) {
     const y = PAD.top + plotHeight - value / safeMax * plotHeight
     nodes.push(svg('line', { x1: PAD.left, y1: y, x2: PAD.left + plotWidth, y2: y, class: 'viz-axis__grid' }))
     nodes.push(svg('text', { x: PAD.left - 10, y: y + 4, class: 'viz-axis__label', 'text-anchor': 'end' }, [document.createTextNode(nice(value))]))
   }
   nodes.push(svg('line', { x1: PAD.left, y1: PAD.top + plotHeight, x2: PAD.left + plotWidth, y2: PAD.top + plotHeight, class: 'viz-axis__line' }))
   nodes.push(svg('line', { x1: PAD.left, y1: PAD.top, x2: PAD.left, y2: PAD.top + plotHeight, class: 'viz-axis__line' }))
-  nodes.push(svg('text', { x: WIDTH - PAD.right, y: HEIGHT - 4, class: 'viz-axis__title', 'text-anchor': 'end' }, [document.createTextNode(xLabel)]))
-  nodes.push(svg('text', { x: 12, y: 16, class: 'viz-axis__title' }, [document.createTextNode(yLabel)]))
+  nodes.push(svg('text', { x: PAD.left + plotWidth / 2, y: HEIGHT - 5, class: 'viz-axis__title', 'text-anchor': 'middle' }, [document.createTextNode(xLabel)]))
+  nodes.push(svg('text', { x: 12, y: 18, class: 'viz-axis__title' }, [document.createTextNode(yLabel)]))
   return nodes
 }
 
@@ -94,7 +91,16 @@ function drawPmf(spec, selectedView, onSelect) {
     class: 'viz-svg', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img',
     'aria-label': `${spec.title}概率图，可按左右方向键选择取值`,
   })
-  node.append(...axes({ xDomain, yMax, xLabel: 'x', yLabel: cdfMode ? 'F(x)' : (computed[0].data.category === 'discrete' ? 'P(X=x)' : 'f(x)') }))
+  const discreteValues = computed[0].data.category === 'discrete'
+    ? computed.flatMap((item) => item.data.points.map((point) => point.x))
+    : []
+  node.append(...axes({
+    xDomain,
+    yMax,
+    xTicks: axisTicks(xDomain[0], xDomain[1], { discreteValues, maxTicks: 7 }),
+    xLabel: 'x',
+    yLabel: cdfMode ? 'F(x)' : (computed[0].data.category === 'discrete' ? 'P(X=x)' : 'f(x)'),
+  }))
   const readout = stateReadout()
   const selection = svg('line', { x1: PAD.left, y1: PAD.top, x2: PAD.left, y2: PAD.top + plotHeight, class: 'viz-selection' })
   node.append(selection)
@@ -169,12 +175,12 @@ function drawBayes(spec, onSelect) {
   const width = WIDTH - PAD.left - PAD.right
   const bar = width / Math.max(1, rows.length)
   const node = svg('svg', { class: 'viz-svg', viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: 'img', 'aria-label': `${spec.title}贝叶斯更新柱状图` })
-  node.append(...axes({ xDomain: [0, rows.length], yMax: 1, xLabel: '假设', yLabel: '概率' }))
+  node.append(...axes({ xDomain: [0, rows.length], yMax: 1, xTicks: [], xLabel: '假设', yLabel: '概率' }))
   rows.forEach((row, index) => {
     const x = PAD.left + index * bar + bar * 0.18
     const h = `${Math.min(1, row.posterior)}` * (HEIGHT - PAD.top - PAD.bottom)
     node.append(svg('rect', { x, y: HEIGHT - PAD.bottom - h, width: bar * 0.64, height: h, class: `viz-bar viz-series--${(index % 4) + 1}` }))
-    node.append(svg('text', { x: x + bar * 0.32, y: HEIGHT - 22, class: 'viz-axis__label', 'text-anchor': 'middle' }, [document.createTextNode(row.label)]))
+    node.append(svg('text', { x: x + bar * 0.32, y: HEIGHT - 28, class: 'viz-axis__label', 'text-anchor': 'middle' }, [document.createTextNode(row.label)]))
   })
   const readout = stateReadout()
   readout.update({ label: rows[0].label, x: rows[0].posterior, y: rows[0].posterior, cdf: evidence, mode: 'continuous' })
