@@ -11,24 +11,64 @@
   <link rel="stylesheet" href="styles/app.css">
   <link rel="stylesheet" href="styles/components.css">
   <link rel="stylesheet" href="styles/pages.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css" data-katex-style="true">
 </head>
 <body>
   <!-- ★ v2 不设 bootstrap.js —— 入口就是这个文件本身（docs/03 §5.1） -->
-  <div class="app-shell">
+  <div class="app-shell" data-sidebar-collapsed="false">
     <header class="app-topbar">
-      <a class="app-topbar__brand" href="#/home">ProbCrew</a>
+      <a class="app-topbar__brand" href="#/home" aria-label="ProbCrew 首页">
+        <span class="app-brand__logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M7 23.5 15.8 7l3.1 7.2 6.1 2.1L7 23.5Z" fill="currentColor" opacity=".2"/>
+            <circle cx="8" cy="24" r="3" fill="currentColor"/>
+            <circle cx="16" cy="7" r="3" fill="currentColor"/>
+            <circle cx="19" cy="15" r="2.4" fill="currentColor"/>
+            <circle cx="25" cy="17" r="2.4" fill="currentColor"/>
+            <path d="m9.7 21.6 4.8-12 2.7 5.5 5.2 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="app-brand__copy">
+          <span class="app-brand__name">ProbCrew</span>
+          <span class="app-brand__tagline">概率论伴学空间</span>
+        </span>
+      </a>
+      <button class="app-icon-button" id="app-sidebar-toggle" type="button" aria-label="折叠侧栏" aria-controls="app-sidebar" aria-expanded="true" title="折叠侧栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
       <span class="app-topbar__spacer"></span>
-      <!-- 登录态由 core/auth.js + core/bus.js 驱动，不用 innerHTML 拼内容（R-E） -->
-      <span id="app-session" class="page__subtitle">未登录</span>
+      <div class="app-account-wrap" id="app-account-wrap">
+        <button class="app-account-button" id="app-account-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-account-menu">
+          <span class="app-avatar" id="app-avatar">访</span>
+          <span class="app-account-copy">
+            <span class="app-account-name" id="app-account-name">未登录</span>
+            <span class="app-account-role" id="app-session">访问者</span>
+          </span>
+          <svg class="app-account-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="app-account-menu" id="app-account-menu" role="menu" hidden>
+          <div class="app-account-menu__meta" id="app-account-meta">当前账号</div>
+          <a class="app-account-menu__item" role="menuitem" href="#/profile">个人主页</a>
+          <a class="app-account-menu__item" role="menuitem" href="#/settings">设置</a>
+          <button class="app-account-menu__logout" id="app-logout" type="button" role="menuitem">退出登录</button>
+        </div>
+      </div>
     </header>
 
-    <nav class="app-sidebar" aria-label="主导航">
-      <ul class="app-nav" id="app-nav"></ul>
-    </nav>
+    <aside class="app-sidebar" id="app-sidebar" aria-label="主导航">
+      <nav>
+        <ul class="app-nav" id="app-nav"></ul>
+      </nav>
+      <div class="app-sidebar__foot">概率论与数理统计 · 课程学习空间</div>
+      <div class="app-sidebar__resizer" id="app-sidebar-resizer" role="separator" tabindex="0" aria-label="调整侧栏宽度" aria-orientation="vertical" title="拖动或使用方向键调整"></div>
+    </aside>
+    <div class="app-sidebar-backdrop" id="app-sidebar-backdrop" aria-hidden="true"></div>
 
     <!-- ★ DOM 挂载点：外壳唯一渲染目标（docs/03 §5.1） -->
     <main class="app-main" id="app-main"></main>
   </div>
+
+  <div class="toast-region" id="app-toast-region" role="region" aria-label="操作反馈" aria-live="polite"></div>
 
   <noscript>
     本应用是免构建的原生 ESM 前端（ADR-0001），需要启用 JavaScript。
@@ -41,7 +81,13 @@
     import { store } from './core/store.js'
     import { register, setFallback, start, navigate, parse } from './core/router.js'
     import { ApiError, get, post } from './core/api.js'
-    import { clearCredentials, clearSession, role, setUser, token } from './core/auth.js'
+    import { clearCredentials, clearSession, isAdmin, role, setUser, token, user } from './core/auth.js'
+    import {
+      applyUiPreferences,
+      patchUiPreferences,
+      readUiPreferences,
+      UI_PREFERENCE_DEFAULTS,
+    } from './core/ui-preferences.js'
     import { emptyState, notice } from './components/index.js'
     import './features/home/index.js'
     import './features/login/index.js'
@@ -52,9 +98,10 @@
     import './features/visualizations/index.js'
     import './features/admin/index.js'
     import './features/settings/index.js'
+    import './features/profile/index.js'
 
     /** 骨架版本号（广播进 `app:ready`，便于确认"跑的是哪一版外壳"）。 */
-    const SHELL_VERSION = 'w0a'
+    const SHELL_VERSION = 'b3'
 
     /**
      * 页面清单（route 与 `docs/03 §5.2` 的 8 个 v2 页面一一对应）。
@@ -70,6 +117,168 @@
     const sessionBadge = qs('#app-session')
     const shell = qs('.app-shell')
     const navList = qs('#app-nav')
+    const sidebar = qs('#app-sidebar')
+    const sidebarToggle = qs('#app-sidebar-toggle')
+    const sidebarResizer = qs('#app-sidebar-resizer')
+    const sidebarBackdrop = qs('#app-sidebar-backdrop')
+    const accountWrap = qs('#app-account-wrap')
+    const accountButton = qs('#app-account-button')
+    const accountMenu = qs('#app-account-menu')
+    const accountName = qs('#app-account-name')
+    const accountMeta = qs('#app-account-meta')
+    const avatar = qs('#app-avatar')
+    const logout = qs('#app-logout')
+    const toastRegion = qs('#app-toast-region')
+
+    const TOAST_DURATION = Object.freeze({ info: 1500, success: 2000, warn: 3000, danger: 4000 })
+    const mobileShell = window.matchMedia('(max-width: 900px)')
+    let uiPreferences = applyUiPreferences(readUiPreferences())
+    shell.dataset.sidebarCollapsed = String(uiPreferences.sidebarCollapsed)
+
+    function svgIcon(paths) {
+      const namespace = ['http:', '', 'www.w3.org', '2000', 'svg'].join('/')
+      const node = document.createElementNS(namespace, 'svg')
+      node.setAttribute('class', 'app-nav__icon')
+      node.setAttribute('viewBox', '0 0 24 24')
+      node.setAttribute('fill', 'none')
+      node.setAttribute('stroke', 'currentColor')
+      node.setAttribute('stroke-width', '1.8')
+      node.setAttribute('stroke-linecap', 'round')
+      node.setAttribute('stroke-linejoin', 'round')
+      node.setAttribute('aria-hidden', 'true')
+      for (const path of paths) {
+        const part = document.createElementNS(namespace, 'path')
+        part.setAttribute('d', path)
+        node.append(part)
+      }
+      return node
+    }
+
+    const NAV_ICONS = Object.freeze({
+      home: ['m3 11 9-8 9 8', 'M5 10v10h14V10M9 20v-6h6v6'],
+      assistant: ['M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z', 'M8 10h8M8 13h5'],
+      visualizations: ['M4 19V5M4 19h16', 'm7 16 4-5 3 2 5-7'],
+      practice: ['M6 3h12v18H6z', 'M9 8h6M9 12h6M9 16h4'],
+      knowledge: ['M6 6h12M6 12h12M6 18h7', 'M3 6h.01M3 12h.01M3 18h.01'],
+      wrong: ['M5 4h14v16H5z', 'm8 8 3 3-3 3M13 14h3'],
+      admin: ['M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z', 'M9 12h6M12 9v6'],
+    })
+
+    function syncSidebarToggle() {
+      const drawerOpen = shell.dataset.sidebarDrawerOpen === 'true'
+      const collapsed = shell.dataset.sidebarCollapsed === 'true'
+      const expanded = mobileShell.matches ? drawerOpen : !collapsed
+      sidebarToggle.setAttribute('aria-expanded', String(expanded))
+      sidebarToggle.setAttribute('aria-label', expanded ? '收起侧栏' : '展开侧栏')
+      sidebarToggle.title = expanded ? '收起侧栏' : '展开侧栏'
+    }
+
+    function setSidebarCollapsed(next, { persist = true } = {}) {
+      const collapsed = Boolean(next)
+      shell.dataset.sidebarCollapsed = String(collapsed)
+      if (persist) uiPreferences = patchUiPreferences(uiPreferences, { sidebarCollapsed: collapsed })
+      syncSidebarToggle()
+    }
+
+    function setSidebarDrawer(open) {
+      shell.dataset.sidebarDrawerOpen = String(Boolean(open))
+      sidebarBackdrop.classList.toggle('is-open', Boolean(open))
+      sidebarBackdrop.setAttribute('aria-hidden', String(!open))
+      syncSidebarToggle()
+    }
+
+    function closeAccountMenu({ restoreFocus = false } = {}) {
+      if (accountMenu.hidden) return
+      accountMenu.hidden = true
+      accountButton.setAttribute('aria-expanded', 'false')
+      if (restoreFocus) accountButton.focus()
+    }
+
+    function setAccountMenu(open, { focusFirst = false } = {}) {
+      accountMenu.hidden = !open
+      accountButton.setAttribute('aria-expanded', String(Boolean(open)))
+      if (open && focusFirst) accountMenu.querySelector('[role="menuitem"]')?.focus()
+    }
+
+    function showToast(message, tone = 'info') {
+      const normalizedTone = ['success', 'warn', 'danger'].includes(tone) ? tone : 'info'
+      const node = el('div', {
+        class: `toast toast--${normalizedTone}`,
+        role: normalizedTone === 'danger' ? 'alert' : 'status',
+        text: String(message || ''),
+      })
+      toastRegion.append(node)
+      while (toastRegion.childElementCount > 4) toastRegion.firstElementChild?.remove()
+      window.setTimeout(() => node.remove(), TOAST_DURATION[normalizedTone])
+    }
+
+    function setSidebarWidth(value) {
+      const width = Math.min(320, Math.max(200, Number(value) || UI_PREFERENCE_DEFAULTS.sidebarWidth))
+      uiPreferences = patchUiPreferences(uiPreferences, { sidebarWidth: Math.round(width) })
+    }
+
+    function initializeSidebarResize() {
+      let resizing = false
+      const move = (event) => {
+        if (!resizing) return
+        setSidebarWidth(event.clientX)
+      }
+      const stop = () => {
+        if (!resizing) return
+        resizing = false
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+      }
+      sidebarResizer.addEventListener('pointerdown', (event) => {
+        if (mobileShell.matches) return
+        resizing = true
+        document.body.style.cursor = 'col-resize'
+        document.body.style.userSelect = 'none'
+        sidebarResizer.setPointerCapture?.(event.pointerId)
+      })
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', stop, { once: false })
+      sidebarResizer.addEventListener('dblclick', () => setSidebarWidth(UI_PREFERENCE_DEFAULTS.sidebarWidth))
+      sidebarResizer.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+        event.preventDefault()
+        const step = event.shiftKey ? 24 : 8
+        setSidebarWidth(uiPreferences.sidebarWidth + (event.key === 'ArrowRight' ? step : -step))
+      })
+    }
+
+    sidebarToggle.addEventListener('click', () => {
+      closeAccountMenu()
+      if (mobileShell.matches) setSidebarDrawer(shell.dataset.sidebarDrawerOpen !== 'true')
+      else setSidebarCollapsed(shell.dataset.sidebarCollapsed !== 'true')
+    })
+    sidebarBackdrop.addEventListener('click', () => setSidebarDrawer(false))
+    accountButton.addEventListener('click', () => setAccountMenu(accountMenu.hidden))
+    accountMenu.addEventListener('click', (event) => {
+      if (event.target.closest('a,button')) closeAccountMenu()
+    })
+    logout.addEventListener('click', () => {
+      clearCredentials()
+      clearSession()
+      closeAccountMenu()
+      navigate('#/login')
+    })
+    document.addEventListener('click', (event) => {
+      if (!accountWrap.contains(event.target)) closeAccountMenu()
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      if (!accountMenu.hidden) closeAccountMenu({ restoreFocus: true })
+      else if (shell.dataset.sidebarDrawerOpen === 'true') {
+        setSidebarDrawer(false)
+        sidebarToggle.focus()
+      }
+    })
+    mobileShell.addEventListener('change', () => {
+      if (!mobileShell.matches) setSidebarDrawer(false)
+      syncSidebarToggle()
+    })
+    initializeSidebarResize()
 
     /** 占位页：W0a 的外壳**故意不实现任何页面逻辑**（docs/06 §12.6 规则 1）。 */
     function placeholder(page) {
@@ -156,7 +365,15 @@
 
     /** 顶栏登录态：读 core/auth.js，变化由 auth:changed 驱动（不轮询、不各存一份）。 */
     function paintSession() {
-      setText(sessionBadge, token() ? `已登录 · ${role() ?? '角色待取回'}` : '未登录')
+      const current = user()
+      const currentRole = role()
+      const roleLabel = currentRole === 'admin' ? '管理员' : currentRole === 'student' ? '学生' : token() ? '角色待取回' : '访问者'
+      const displayName = current?.display_name || current?.username || (token() ? '课程用户' : '未登录')
+      setText(accountName, displayName)
+      setText(sessionBadge, roleLabel)
+      setText(accountMeta, token() ? `${displayName} · ${roleLabel}` : '当前未登录')
+      avatar.textContent = displayName.trim().slice(0, 1) || '访'
+      accountButton.title = token() ? `${displayName}（${roleLabel}）` : '未登录'
     }
 
     /**
@@ -179,29 +396,21 @@
       const authenticated = Boolean(token())
       const items = authenticated
         ? [
-            ['#/home', '首页'],
-            ['#/assistant', '学习助手'],
-            ['#/visualizations', '概率可视化'],
-            ['#/practice', '练习'],
-            ['#/knowledge', '知识点'],
-            ['#/settings', '设置'],
-            ...(role() === 'admin' ? [['#/admin', '管理']] : []),
+            { href: '#/home', label: '首页', icon: 'home' },
+            { href: '#/assistant', label: '学习助手', icon: 'assistant' },
+            { href: '#/visualizations', label: '概率可视化', icon: 'visualizations' },
+            { href: '#/practice', label: '练习', icon: 'practice' },
+            { href: '#/knowledge', label: '知识点', icon: 'knowledge' },
+            { href: '#/wrong', label: '错题本', icon: 'wrong' },
+            ...(isAdmin() ? [{ href: '#/admin', label: '管理', icon: 'admin' }] : []),
           ]
-        : [['#/login', '登录']]
-      mount(navList, ...items.map(([href, label]) => el('li', {}, [
-        el('a', { class: 'app-nav__link', href, text: label }),
+        : [{ href: '#/login', label: '登录', icon: 'home' }]
+      mount(navList, ...items.map(({ href, label, icon }) => el('li', {}, [
+        el('a', {
+          class: 'app-nav__link', href, title: label, 'aria-label': label,
+          onclick: () => { if (mobileShell.matches) setSidebarDrawer(false) },
+        }, [svgIcon(NAV_ICONS[icon] || NAV_ICONS.home), el('span', { class: 'app-nav__label', text: label })]),
       ])))
-      if (authenticated) {
-        navList.append(el('li', {}, [el('button', {
-          class: 'app-nav__button',
-          type: 'button',
-          text: '退出登录',
-          onclick: () => {
-            clearCredentials()
-            clearSession()
-          },
-        })]))
-      }
     }
 
     /** 登录页脱离业务外壳；业务页保持侧栏 + 顶栏布局。 */
@@ -224,6 +433,8 @@
     on(EVENTS.AUTH_CHANGED, () => {
       paintSession()
       renderNavigation()
+      closeAccountMenu()
+      if (mobileShell.matches) setSidebarDrawer(false)
       if (!token()) {
         egressBanner?.remove()
         egressBanner = null
@@ -237,6 +448,8 @@
     on(EVENTS.ROUTE_CHANGED, (route) => {
       if (!guardRoute(route)) return
       paintShell(route)
+      closeAccountMenu()
+      if (mobileShell.matches) setSidebarDrawer(false)
       store.set('route', route)
       for (const link of document.querySelectorAll('a.app-nav__link')) {
         if (link.getAttribute('href') === `#${route.path}`) link.setAttribute('aria-current', 'page')
@@ -249,7 +462,7 @@
 
     /** 用户可见提示：外壳统一在这里落地（含 F17/F18 的**显式降级话术**）。 */
     on(EVENTS.NOTICE, ({ message, tone = 'info' }) => {
-      main.prepend(notice({ message, tone }))
+      showToast(message, tone)
     })
 
     /**
@@ -269,6 +482,7 @@
       })
     })
 
+    syncSidebarToggle()
     paintSession()
     renderNavigation()
     // ★ 先恢复角色，再启动路由：管理员页与顶栏不再各自猜一次身份。

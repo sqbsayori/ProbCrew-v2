@@ -3,7 +3,7 @@ import { el, mount, qs } from '../../core/dom.js'
 import { register } from '../../core/router.js'
 import { get, stream } from '../../core/api.js'
 import { endpoint, modelKey } from '../../core/auth.js'
-import { card, emptyState, evidenceCard, notice, renderMixedMath, skeleton } from '../../components/index.js'
+import { emptyState, evidenceCard, notice, renderMixedMath, skeleton } from '../../components/index.js'
 import { qaAvailability } from '../../core/model.js'
 
 if (!document.querySelector('link[data-assistant-style]')) {
@@ -117,21 +117,23 @@ function mergeEvidence(primary, secondary) {
 
 function historyView(history) {
   if (!history.length) return null
-  return el('div', { class: 'assistant__history' }, [
-    el('div', { class: 'assistant__section-head' }, [
-      el('h2', { text: `本次会话（最近 ${history.length}/${HISTORY_LIMIT} 轮）` }),
+  return el('div', { class: 'assistant-thread__history' }, history.flatMap((turn) => [
+    el('article', { class: 'assistant-message assistant-message--user' }, [
+      el('div', { class: 'assistant-message__body' }, [el('p', { text: turn.query })]),
     ]),
-    el('ol', {}, history.map((turn) => el('li', {}, [
-      el('strong', { text: turn.query }),
-      turn.answer ? el('p', { text: turn.answer }) : null,
-      el('span', {
-        class: 'assistant__note',
-        text: turn.status === 'ok'
-          ? `已校验 ${turn.citations.length} 条引用`
-          : turn.status === 'evidence_only' ? '仅保留了本轮证据' : '本轮回答未通过引用校验',
-      }),
-    ].filter(Boolean)))),
-  ])
+    el('article', { class: 'assistant-message assistant-message--assistant' }, [
+      el('div', { class: 'assistant-message__meta', text: '学习助手' }),
+      el('div', { class: 'assistant-message__body' }, [
+        turn.answer ? renderMixedMath(turn.answer) : el('p', { text: '本轮仅保留课程证据。' }),
+        el('p', {
+          class: 'assistant__note',
+          text: turn.status === 'ok'
+            ? `已校验 ${turn.citations.length} 条引用`
+            : turn.status === 'evidence_only' ? '仅保留了本轮证据' : '本轮回答未通过引用校验',
+        }),
+      ]),
+    ]),
+  ]))
 }
 
 function answerBody(state) {
@@ -199,22 +201,22 @@ function renderAnswer(state) {
   ].filter(Boolean))
 }
 
-function renderEvidence(state) {
+function renderEvidence(state, openPanel) {
   if (!state.hits.length) return null
-  const open = state.phase === 'evidence_only' || state.phase === 'citation_rejected'
-  return el('details', { class: 'assistant__evidence', open }, [
-    el('summary', { class: 'assistant__evidence-summary' }, [
-      el('span', { class: 'assistant__section-head' }, [
-        el('strong', { text: '课程依据（RAG）' }),
-        el('span', { class: 'assistant__badge', text: `${state.hits.length} 条` }),
-      ]),
-      el('span', { class: 'assistant__note', text: '查看或收起课程依据' }),
+  return el('button', {
+    class: 'assistant-evidence-summary', type: 'button', onclick: () => openPanel(),
+  }, [
+    el('span', {}, [
+      el('strong', { text: '课程依据（RAG）' }),
+      el('span', { class: 'assistant__note', text: '查看页码、标题路径与原文入口' }),
     ]),
-    el('div', { class: 'assistant__evidence-body' }, [
-      el('p', { class: 'assistant__note', text: '以下为模型回答使用的课程证据；知识点页仍以证据浏览和原文核对为主。' }),
-      el('div', { class: 'assistant__evidence-list' }, state.hits.map((hit) => evidenceCard(hit, { collapsed: true }))),
-    ]),
+    el('span', { class: 'assistant-badge', text: `${state.hits.length} 条` }),
   ])
+}
+
+function renderEvidencePanel(state) {
+  if (!state.hits.length) return emptyState({ title: '本轮暂无证据', hint: '完成一次课程检索后会在这里展示。' })
+  return el('div', { class: 'assistant__evidence-list' }, state.hits.map((hit) => evidenceCard(hit, { collapsed: false })))
 }
 
 export function renderAssistant() {
@@ -236,8 +238,41 @@ export function renderAssistant() {
   const submit = el('button', { class: 'button button--primary', type: 'submit', text: '检索并回答' })
   const status = el('div', { class: 'assistant__status', role: 'status', 'aria-live': 'polite' })
   const historySlot = el('div', { class: 'assistant__history-slot' })
-  const evidence = el('div', { class: 'assistant__evidence-slot' })
+  const userSlot = el('div', { class: 'assistant__user-slot' })
+  const evidenceSummarySlot = el('div', { class: 'assistant__evidence-summary-slot' })
+  const panelContent = el('div', { class: 'assistant-workspace__panel-body' })
   const answer = el('div', { class: 'assistant__answer-slot' })
+  const contextRing = el('span', { class: 'assistant-context-ring', tabindex: '0', 'aria-label': '本次会话上下文 0/6 轮' })
+  const workspace = el('div', { class: 'assistant-workspace', 'data-panel-open': 'false' })
+  const panelClose = el('button', {
+    class: 'app-icon-button', type: 'button', text: '×', 'aria-label': '关闭课程依据',
+  })
+  const panel = el('aside', { class: 'assistant-workspace__panel', 'aria-label': '课程依据', 'aria-hidden': 'true' }, [
+    el('header', { class: 'assistant-workspace__panel-head' }, [
+      el('div', {}, [el('span', { class: 'assistant__note', text: '本轮证据' }), el('h2', { text: '课程依据（RAG）' })]),
+      panelClose,
+    ]),
+    panelContent,
+  ])
+  const panelBackdrop = el('div', { class: 'assistant-workspace__backdrop' })
+  const openPanel = () => {
+    if (!state.hits.length) return
+    workspace.dataset.panelOpen = 'true'
+    panel.setAttribute('aria-hidden', 'false')
+    panelBackdrop.classList.add('is-open')
+    panelClose.focus()
+  }
+  const closePanel = ({ restoreFocus = false } = {}) => {
+    workspace.dataset.panelOpen = 'false'
+    panel.setAttribute('aria-hidden', 'true')
+    panelBackdrop.classList.remove('is-open')
+    if (restoreFocus) input.focus()
+  }
+  panelClose.addEventListener('click', () => closePanel({ restoreFocus: true }))
+  panelBackdrop.addEventListener('click', () => closePanel({ restoreFocus: true }))
+  workspace.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && workspace.dataset.panelOpen === 'true') closePanel({ restoreFocus: true })
+  })
 
   const draw = () => {
     submit.disabled = state.phase === 'searching' || state.phase === 'generating'
@@ -254,11 +289,35 @@ export function renderAssistant() {
       error: '本轮回答失败',
     }
     status.textContent = labels[state.phase] || '状态未知'
-    const currentHistory = historyView(history)
-    const currentEvidence = renderEvidence(state)
+    const active = state.phase !== 'idle'
+    const completedHistory = active && history.at(-1)?.query === state.query ? history.slice(0, -1) : history
+    const currentHistory = historyView(completedHistory)
+    const currentEvidence = renderEvidence(state, openPanel)
     mount(historySlot, ...(currentHistory ? [currentHistory] : []))
-    mount(evidence, ...(currentEvidence ? [currentEvidence] : []))
-    mount(answer, renderAnswer(state))
+    mount(userSlot, ...(active && state.query
+      ? [el('article', { class: 'assistant-message assistant-message--user' }, [el('div', { class: 'assistant-message__body' }, [el('p', { text: state.query })])])]
+      : []))
+    mount(answer, active
+      ? el('article', { class: 'assistant-message assistant-message--assistant' }, [
+        el('div', { class: 'assistant-message__meta', text: '学习助手 · 课程证据优先' }),
+        el('div', { class: 'assistant-message__body' }, [
+          renderAnswer(state),
+          el('details', { class: 'assistant-process' }, [
+            el('summary', { text: '检索与引用校验过程' }),
+            el('p', { class: 'assistant__note', text: status.textContent }),
+          ]),
+        ]),
+      ])
+      : emptyState({
+        title: '从课程证据开始提问',
+        hint: '例如：贝叶斯公式解决什么问题？全概率公式和贝叶斯公式有什么区别？',
+      }))
+    mount(evidenceSummarySlot, ...(currentEvidence ? [currentEvidence] : []))
+    mount(panelContent, renderEvidencePanel(state))
+    contextRing.style.setProperty('--context-progress', String(history.length / HISTORY_LIMIT))
+    contextRing.setAttribute('aria-label', `本次会话上下文 ${history.length}/${HISTORY_LIMIT} 轮`)
+    contextRing.title = `最近 ${history.length}/${HISTORY_LIMIT} 轮；不展示内部提示词`
+    if (!state.hits.length && workspace.dataset.panelOpen === 'true') closePanel()
   }
 
   const remember = (turn) => {
@@ -300,6 +359,7 @@ export function renderAssistant() {
     }
 
     const token = ++runSeq
+    input.value = ''
     controller?.abort()
     controller = new AbortController()
     const previous = history[history.length - 1] || null
@@ -367,7 +427,9 @@ export function renderAssistant() {
     }
   }
 
-  const form = el('form', { class: 'assistant__form' }, [input, submit])
+  const form = el('form', { class: 'assistant__form' }, [
+    el('div', { class: 'assistant-composer__row' }, [input, submit]),
+  ])
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     void run(input.value)
@@ -381,10 +443,34 @@ export function renderAssistant() {
       history = []
       state = createState()
       input.value = ''
+      if (workspace.dataset.panelOpen === 'true') closePanel()
       draw()
       input.focus()
     },
   })
+
+  workspace.append(
+    el('div', { class: 'assistant-workspace__main' }, [
+      el('div', { class: 'assistant-thread', 'aria-live': 'polite' }, [
+        historySlot,
+        userSlot,
+        answer,
+        evidenceSummarySlot,
+      ]),
+      el('div', { class: 'assistant-composer' }, [
+        form,
+        el('div', { class: 'assistant-composer__meta' }, [
+          status,
+          el('span', { class: 'assistant-context-wrap' }, [
+            contextRing,
+            el('span', { class: 'assistant-context-tip', text: `本次会话保留最近 ${HISTORY_LIMIT} 轮问题与证据摘要；不保存或展示内部提示词。` }),
+          ]),
+        ]),
+        el('p', { class: 'assistant__note', text: '这里只处理课程知识问答；没有课程证据时不会生成可信回答。' }),
+      ]),
+    ]),
+    panel,
+  )
 
   const page = el('section', { class: 'page assistant-page' }, [
     el('header', { class: 'page__header' }, [
@@ -398,17 +484,8 @@ export function renderAssistant() {
         el('a', { class: 'button', href: '#/settings?tab=model', text: '模型设置' }),
       ]),
     ]),
-    card({
-      title: '知识问答',
-      body: el('div', { class: 'assistant__composer' }, [
-        form,
-        el('p', { class: 'assistant__note', text: '这里只处理课程知识问答；教材检索、证据浏览和原文核对请进入“知识点”。没有课程证据时不会生成可信回答。' }),
-        status,
-      ]),
-    }),
-    card({ title: '回答', body: answer }),
-    evidence,
-    historySlot,
+    workspace,
+    panelBackdrop,
   ])
 
   draw()

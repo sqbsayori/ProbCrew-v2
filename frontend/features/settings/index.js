@@ -13,6 +13,12 @@ import { register, parse, navigate } from '../../core/router.js';
 import { get, patch, post } from '../../core/api.js';
 import { emit, EVENTS } from '../../core/bus.js';
 import {
+  patchUiPreferences,
+  readUiPreferences,
+  resetUiPreferences,
+  UI_PREFERENCE_DEFAULTS,
+} from '../../core/ui-preferences.js';
+import {
   clearCredentials,
   clearSession,
   endpoint,
@@ -112,6 +118,77 @@ function visualizationPreferenceCard(preferences, box) {
       status,
     ]),
   })
+}
+
+function uiPreferenceCard() {
+  let preferences = readUiPreferences();
+  const fontScale = el('input', {
+    class: 'settings-range', type: 'range', min: '0.9', max: '1.2', step: '0.01', value: String(preferences.fontScale),
+    'aria-label': '页面字号',
+  });
+  const fontOutput = el('output', { class: 'settings-range__output', text: `${Math.round(preferences.fontScale * 100)}%` });
+  const sidebarWidth = el('input', {
+    class: 'settings-range', type: 'range', min: '200', max: '320', step: '8', value: String(preferences.sidebarWidth),
+    'aria-label': '左侧导航宽度',
+  });
+  const sidebarOutput = el('output', { class: 'settings-range__output', text: `${preferences.sidebarWidth} px` });
+  const panelWidth = el('input', {
+    class: 'settings-range', type: 'range', min: '320', max: '520', step: '16', value: String(preferences.assistantPanelWidth),
+    'aria-label': '学习助手右栏宽度',
+  });
+  const panelOutput = el('output', { class: 'settings-range__output', text: `${preferences.assistantPanelWidth} px` });
+  const collapsed = el('input', { id: 'settings-sidebar-collapsed', type: 'checkbox', checked: preferences.sidebarCollapsed });
+  const weightButtons = [400, 500].map((weight) => el('button', {
+    class: 'settings-segment__button', type: 'button', text: weight === 400 ? '标准' : '稍粗',
+    'aria-pressed': String(preferences.fontWeight === weight),
+    onclick: (clickEvent) => {
+      preferences = patchUiPreferences(preferences, { fontWeight: weight });
+      for (const button of weightButtons) button.setAttribute('aria-pressed', String(button === clickEvent.currentTarget));
+    },
+  }));
+  const update = (patch) => { preferences = patchUiPreferences(preferences, patch); };
+  fontScale.addEventListener('input', () => {
+    fontOutput.textContent = `${Math.round(Number(fontScale.value) * 100)}%`;
+    update({ fontScale: Number(fontScale.value) });
+  });
+  sidebarWidth.addEventListener('input', () => {
+    sidebarOutput.textContent = `${sidebarWidth.value} px`;
+    update({ sidebarWidth: Number(sidebarWidth.value) });
+  });
+  panelWidth.addEventListener('input', () => {
+    panelOutput.textContent = `${panelWidth.value} px`;
+    update({ assistantPanelWidth: Number(panelWidth.value) });
+  });
+  collapsed.addEventListener('change', () => update({ sidebarCollapsed: collapsed.checked }));
+  const reset = el('button', {
+    class: 'button button--ghost', type: 'button', text: '恢复界面默认值',
+    onclick: () => {
+      preferences = resetUiPreferences();
+      fontScale.value = String(UI_PREFERENCE_DEFAULTS.fontScale);
+      fontOutput.textContent = '100%';
+      sidebarWidth.value = String(UI_PREFERENCE_DEFAULTS.sidebarWidth);
+      sidebarOutput.textContent = `${UI_PREFERENCE_DEFAULTS.sidebarWidth} px`;
+      panelWidth.value = String(UI_PREFERENCE_DEFAULTS.assistantPanelWidth);
+      panelOutput.textContent = `${UI_PREFERENCE_DEFAULTS.assistantPanelWidth} px`;
+      collapsed.checked = false;
+      for (const button of weightButtons) button.setAttribute('aria-pressed', String(button.textContent === '标准'));
+    },
+  });
+  return card({
+    title: '界面与体验',
+    description: '这些偏好仅保存在当前浏览器，不会写入学习画像或发送给模型。',
+    body: el('div', { class: 'settings-ui-grid' }, [
+      el('label', { class: 'settings-range-field' }, [el('span', { text: '页面字号' }), fontScale, fontOutput]),
+      el('div', { class: 'settings-field' }, [
+        el('span', { class: 'settings-field__label', text: '内容字重' }),
+        el('div', { class: 'settings-segment', role: 'group', 'aria-label': '内容字重' }, weightButtons),
+      ]),
+      el('label', { class: 'settings-range-field' }, [el('span', { text: '左侧导航宽度' }), sidebarWidth, sidebarOutput]),
+      el('label', { class: 'settings-range-field' }, [el('span', { text: '学习助手右栏宽度' }), panelWidth, panelOutput]),
+      el('label', { class: 'settings-check', for: 'settings-sidebar-collapsed' }, [collapsed, el('span', { text: '默认折叠左侧导航' })]),
+      el('div', { class: 'settings-actions' }, [reset]),
+    ]),
+  });
 }
 
 function buildPage(main, providers, current, noticeStatus, preferences, box) {
@@ -333,6 +410,7 @@ function buildPage(main, providers, current, noticeStatus, preferences, box) {
         ]),
       }),
       visualizationPreferenceCard(preferences, box),
+      uiPreferenceCard(),
     ]),
   ]));
 }

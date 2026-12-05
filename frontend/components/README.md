@@ -6,11 +6,12 @@
 
 | 工厂 | 作用 | 关键参数 |
 |---|---|---|
-| `card()` | 卡片容器 | `{ title, actions, body, footer }` |
-| `table()` | 表格；**`rows` 为空时自动渲染空态** | `{ columns, rows, empty, caption }`，`columns[].render(row)` 可自定义单元格 |
+| `card()` | 统一卡片：标题左上、状态右上、说明缩进、操作左下 | `{ title, badges, description, body, actions, footer }` |
+| `table()` | 表格；外层自动提供局部横向滚动，**`rows` 为空时自动渲染空态** | `{ columns, rows, empty, caption }`，`columns[].render(row)` 可自定义单元格 |
 | `emptyState()` | 空态 | `{ title, hint }` |
 | `skeleton()` | 加载骨架 | `{ lines }` |
 | `notice()` | 提示条（也用于 **F17/F18 的显式降级话术**） | `{ message, tone }`，`tone ∈ info/success/warn/danger` |
+| `statusBadge()` | 适合卡片右上角的短状态胶囊 | `{ label, tone }`，`tone ∈ info/success/warn/danger/muted` |
 | `chart()` | ★ **占位**：渲染实现属后续工作包 | `{ title }` |
 | `evidenceCard()` | 课程证据卡：来源、页码/标题路径、混合公式与受控原文入口 | `hit`（`GET /api/knowledge/search` 的单条命中）· `{ collapsed }` 控制默认是否折叠 |
 | `renderMixedMath()` | 把普通文本、Markdown 表格与 `$...$` / `$$...$$` 混合渲染；失败时显示原始 LaTeX | `string` |

@@ -8,3 +8,14 @@
 .home-stat__hint { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .home-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 @media (max-width: 760px) { .home-grid, .home-stats { grid-template-columns: minmax(0, 1fr); } }
+
+.home-page { max-width: none; }
+.home-eyebrow { color: var(--color-primary); font-size: var(--font-size-caption); font-weight: 650; }
+.home-hero .ui-badge { align-self: flex-start; }
+.home-stats { min-width: 0; }
+.home-stat { min-height: 118px; background: var(--color-surface-muted); }
+.home-stat__value { font-size: var(--font-size-display); }
+@media (max-width: 640px) {
+  .home-hero { padding: var(--space-5); }
+  .home-stat__value { font-size: var(--font-size-xl); }
+}

@@ -17,31 +17,64 @@
 
 :root {
   /* ---- 颜色（色对：前景 on 背景）---------------------------------------- */
-  --color-bg: #f6f7f9;              /* 页面底 */
+  --color-bg: #f4f7fc;              /* 页面底 */
   --color-surface: #ffffff;         /* 卡片/栏底 */
-  --color-surface-muted: #eef1f5;
-  --color-border: #d5dbe3;
+  --color-surface-muted: #f8faff;
+  --color-border: #dce5f1;
 
-  --color-text: #171b21;            /* on --color-bg / --color-surface ≈ 16:1 */
-  --color-text-muted: #5a6472;      /* on --color-surface ≈ 6:1 */
+  --color-text: #172033;            /* on --color-bg / --color-surface ≈ 16:1 */
+  --color-text-muted: #65728a;      /* on --color-surface ≈ 4.85:1 */
+  --color-text-faint: #7a879c;
   --color-text-inverse: #ffffff;    /* on --color-primary ≈ 6:1 */
 
-  --color-primary: #1b4fd8;         /* on --color-surface ≈ 6.5:1 */
-  --color-primary-hover: #163fb0;
-  --color-primary-soft: #e8eefc;
+  --color-primary: #2463eb;         /* on --color-surface ≈ 5.17:1 */
+  --color-primary-hover: #174fc8;
+  --color-primary-soft: #e9f0ff;
+  --color-primary-strong: #153f9d;
 
-  --color-success: #15693f;
-  --color-warn: #8a5300;
-  --color-danger: #a5211b;          /* on --color-surface ≈ 6:1 */
-  --color-danger-soft: #fbeceb;
+  --color-success: #147a4b;
+  --color-success-soft: #e9f8f0;
+  --color-warn: #a95d05;
+  --color-warn-soft: #fff4df;
+  --color-danger: #bd332f;          /* on --color-surface ≈ 5.7:1 */
+  --color-danger-soft: #fff0ef;
+  --color-degraded: #6854a5;
+  --color-degraded-soft: #f2effb;
+  --color-expired: #647184;
+  --color-expired-soft: #edf1f5;
 
-  --color-focus: #0b57d0;           /* 键盘焦点环（N8② 键盘可达）*/
+  --color-focus: #1d4ed8;           /* 键盘焦点环（N8② 键盘可达）*/
 
   /* 图表系列色：只用于图形，不作为文字前景 */
-  --chart-series-1: #1b4fd8;
-  --chart-series-2: #b44b17;
-  --chart-series-3: #0d7455;
-  --chart-series-4: #7a3d9a;
+  --chart-series-1: #2463eb;
+  --chart-series-2: #d06a2c;
+  --chart-series-3: #168365;
+  --chart-series-4: #8350a6;
+
+  --color-info-wash: rgb(36 99 235 / 8%);
+  --color-info-outline: rgb(36 99 235 / 34%);
+  --color-success-wash: rgb(20 122 75 / 8%);
+  --color-success-outline: rgb(20 122 75 / 34%);
+  --color-warn-wash: rgb(169 93 5 / 9%);
+  --color-warn-outline: rgb(169 93 5 / 36%);
+  --color-danger-wash: rgb(189 51 47 / 8%);
+  --color-danger-outline: rgb(189 51 47 / 34%);
+  --color-degraded-wash: rgb(104 84 165 / 8%);
+  --color-degraded-outline: rgb(104 84 165 / 34%);
+  --color-expired-wash: rgb(100 113 132 / 8%);
+  --color-expired-outline: rgb(100 113 132 / 32%);
+  --color-overlay: rgb(23 32 51 / 38%);
+  --color-backdrop: rgb(23 32 51 / 32%);
+  --color-scrollbar-thumb: rgb(128 145 170 / 42%);
+  --color-scrollbar-thumb-hover: rgb(36 99 235 / 32%);
+  --color-toast-info-bg: rgb(36 99 235 / 16%);
+  --color-toast-info-border: rgb(36 99 235 / 36%);
+  --color-toast-success-bg: rgb(20 122 75 / 16%);
+  --color-toast-success-border: rgb(20 122 75 / 36%);
+  --color-toast-warn-bg: rgb(169 93 5 / 18%);
+  --color-toast-warn-border: rgb(169 93 5 / 38%);
+  --color-toast-danger-bg: rgb(189 51 47 / 16%);
+  --color-toast-danger-border: rgb(189 51 47 / 38%);
 
   /* ★ **声明的色对**（R-F③ 的**唯一输入**；`scripts/verify.sh` 逐对重算 WCAG 对比度，
    *   阈值缺省 4.5:1。新增一组"前景 on 背景"的用法时**必须在这里补一行**）：
@@ -60,15 +93,17 @@
    */
 
   /* ---- 圆角 -------------------------------------------------------------- */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
   --radius-pill: 999px;
 
   /* ---- 阴影 -------------------------------------------------------------- */
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
-  --shadow-md: 0 2px 8px rgb(16 24 40 / 8%);
-  --shadow-lg: 0 8px 24px rgb(16 24 40 / 10%);
+  --shadow-sm: 0 2px 8px rgb(35 65 110 / 7%);
+  --shadow-md: 0 10px 28px rgb(35 65 110 / 10%);
+  --shadow-lg: 0 18px 54px rgb(35 65 110 / 15%);
+  --shadow-primary: 0 6px 16px rgb(36 99 235 / 20%);
 
   /* ---- 间距 -------------------------------------------------------------- */
   --space-1: 4px;
@@ -77,6 +112,7 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 40px;
 
   /* ---- 过渡 -------------------------------------------------------------- */
   --transition-fast: 120ms ease;
@@ -85,15 +121,24 @@
   /* ---- 排版与可点击尺寸（N8①：点击目标 ≥ 32px）------------------------- */
   --font-family-base: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-size-sm: 13px;
-  --font-size-base: 15px;
-  --font-size-lg: 18px;
-  --font-size-xl: 22px;
+  --font-scale: 1;
+  --body-weight: 400;
+  --font-size-caption: calc(12px * var(--font-scale));
+  --font-size-sm: calc(13px * var(--font-scale));
+  --font-size-base: calc(15px * var(--font-scale));
+  --font-size-lg: calc(18px * var(--font-scale));
+  --font-size-xl: calc(22px * var(--font-scale));
+  --font-size-display: calc(30px * var(--font-scale));
   --line-height-base: 1.6;
-  --target-min: 32px;               /* 任何可点击元素的**最小**边长 */
+  --secondary-indent: 4px;
+  --target-min: 36px;               /* 任何可点击元素的**最小**边长 */
 
   /* ---- 版面 -------------------------------------------------------------- */
-  --layout-sidebar-width: 200px;
-  --layout-topbar-height: 52px;
-  --layout-content-wide: 1500px;
+  --layout-sidebar-width: 232px;
+  --layout-sidebar-collapsed: 66px;
+  --layout-topbar-height: 68px;
+  --layout-content-wide: 1400px;
+  --layout-assistant-panel-width: 400px;
+  --toast-width: 520px;
+  --toast-offset: 12px;
 }

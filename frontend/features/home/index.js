@@ -7,7 +7,8 @@
 import { el, mount, qs } from '../../core/dom.js'
 import { register } from '../../core/router.js'
 import { get } from '../../core/api.js'
-import { card, table, notice, emptyState, chart } from '../../components/index.js'
+import { user } from '../../core/auth.js'
+import { card, table, notice, emptyState, chart, statusBadge } from '../../components/index.js'
 
 if (!document.querySelector('link[data-home-style]')) {
   document.head.append(el('link', {
@@ -127,33 +128,53 @@ function buildMasteryTable(progress) {
 
 function buildPage(progress, problems, message) {
   const weak = progress?.weak || EXAMPLE_MASTERY.weak
+  const topics = Array.isArray(progress?.topics) ? progress.topics : []
+  const attempts = totalTopicAttempts(topics)
+  const correct = totalCorrect(topics)
+  const accuracy = attempts ? Math.round((correct / attempts) * 100) : null
+  const displayName = user()?.display_name || user()?.username || '同学'
   return el('section', { class: 'page home-page', dataset: { block: 'home-shell' } }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '首页' }),
-        el('p', { class: 'page__subtitle', text: '概率论与数理统计伴学助手 · 学习摘要' }),
+    el('header', { class: 'page-hero home-hero' }, [
+      el('div', { class: 'page-hero__copy' }, [
+        el('span', { class: 'home-eyebrow', text: '今日学习' }),
+        el('h1', { text: `${displayName}，从当前课程节点继续。` }),
+        el('p', { text: '先核对知识依据，再练习；学习进度和薄弱点均来自服务端记录。' }),
+        el('div', { class: 'page-actions' }, [
+          actionLink('#/visualizations', '查看概率可视化', true),
+          actionLink('#/assistant', '询问学习助手'),
+        ]),
       ]),
-      el('div', { class: 'page__toolbar' }, [
-        actionLink('#/practice', '开始练习', true),
-        actionLink('#/knowledge', '查看知识图谱'),
-      ]),
+      statusBadge({ label: accuracy === null ? '尚未练习' : `正确率 ${accuracy}%`, tone: accuracy === null ? 'muted' : 'info' }),
     ]),
-    notice({ message, tone: 'info' }),
+    message ? notice({ message, tone: 'info' }) : null,
     el('div', { class: 'home-grid' }, [
-      card({ title: '学习概览', body: buildOverview(progress) }),
+      card({
+        title: '学习概览',
+        badges: [statusBadge({ label: `${attempts} 次作答`, tone: 'muted' })],
+        description: '累计记录、已练习知识点和当前正确率。',
+        body: buildOverview(progress),
+      }),
       card({
         title: '快捷入口',
-        body: el('div', { class: 'home-actions' }, [
+        description: '进入最常用的学习动作。',
+        actions: [
           actionLink('#/assistant', '问学习助手', true),
           actionLink('#/practice', '按知识点刷题'),
           actionLink('#/wrong', '复习错题'),
           actionLink('#/settings', '配置模型'),
-        ]),
+        ],
       }),
-    ]),
-    card({ title: '推荐练习', body: buildProblemTable(problems) }),
+    ].filter(Boolean)),
+    card({
+      title: '推荐练习',
+      badges: [statusBadge({ label: `${problems.length} 道`, tone: 'info' })],
+      description: '题库只提供题干和难度，不在这里暴露答案。',
+      body: buildProblemTable(problems),
+    }),
     card({
       title: '知识点掌握',
+      badges: [statusBadge({ label: weak.available ? '可分析' : '数据不足', tone: weak.available ? 'success' : 'muted' })],
+      description: '按作答记录聚合正确率；数据不足时不生成猜测。',
       body: el('div', {}, [
         buildMasteryTable(progress),
         weak.available
@@ -161,8 +182,13 @@ function buildPage(progress, problems, message) {
           : emptyState({ title: '薄弱点暂不可用', hint: weak.note }),
       ]),
     }),
-    card({ title: '学习趋势', body: chart({ title: '近 7 天学习趋势' }) }),
-  ])
+    card({
+      title: '学习趋势',
+      badges: [statusBadge({ label: '近期', tone: 'muted' })],
+      description: '趋势图接入后可展示每日练习变化。',
+      body: chart({ title: '近 7 天学习趋势' }),
+    }),
+  ].filter(Boolean))
 }
 
 export function renderHome() {
@@ -179,7 +205,7 @@ export function renderHome() {
       ])
       if (seq !== homeSeq) return
       const problems = recentProblems(problemPage)
-      mount(main, buildPage(progress, problems.length ? problems : EXAMPLE_PROBLEMS, '学习摘要来自后端真实数据。'))
+      mount(main, buildPage(progress, problems.length ? problems : EXAMPLE_PROBLEMS, ''))
     } catch (error) {
       if (seq !== homeSeq) return
       const message = error?.status === 404

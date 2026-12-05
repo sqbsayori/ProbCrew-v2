@@ -43,6 +43,7 @@ export const COMPONENTS = Object.freeze([
   'emptyState',
   'skeleton',
   'notice',
+  'statusBadge',
   'chart',
   'evidenceCard',
   'visualizationChart',
@@ -50,18 +51,20 @@ export const COMPONENTS = Object.freeze([
 
 /**
  * 卡片。
- * @param {{ title?: string, actions?: Node[], body?: Node|string|Array<Node|string>, footer?: Node|string }} [options]
+ * @param {{ title?: string, badges?: Node[], description?: string, actions?: Node[], body?: Node|string|Array<Node|string>, footer?: Node|string }} [options]
  * @returns {HTMLElement}
  */
-export function card({ title, actions = [], body = null, footer = null } = {}) {
+export function card({ title, badges = [], description = '', actions = [], body = null, footer = null } = {}) {
   const node = el('section', { class: 'card' })
-  if (title !== undefined || actions.length > 0) {
+  if (title !== undefined || badges.length > 0) {
     const head = el('header', { class: 'card__head' })
     if (title !== undefined) head.append(el('h2', { class: 'card__title', text: title }))
-    if (actions.length > 0) head.append(el('div', { class: 'card__actions' }, actions))
+    if (badges.length > 0) head.append(el('div', { class: 'card__badges' }, badges))
     node.append(head)
   }
+  if (description) node.append(el('p', { class: 'card__description', text: description }))
   if (body !== null) node.append(el('div', { class: 'card__body' }, asNodes(body)))
+  if (actions.length > 0) node.append(el('div', { class: 'card__actions' }, actions))
   if (footer !== null) node.append(el('footer', { class: 'card__foot' }, asNodes(footer)))
   return node
 }
@@ -89,7 +92,7 @@ export function table({ columns = [], rows = [], empty = '暂无数据', caption
     el('thead', {}, [el('tr', {}, headCells)]),
     el('tbody', {}, bodyRows),
   ])
-  return node
+  return el('div', { class: 'table-wrap', role: 'region', 'aria-label': '可横向滚动的数据表', tabindex: '0' }, [node])
 }
 
 /**
@@ -126,8 +129,13 @@ export function skeleton({ lines = 3 } = {}) {
  */
 export function notice({ message, tone = 'info' }) {
   return el('div', { class: `notice notice--${tone}`, role: tone === 'danger' ? 'alert' : 'status' }, [
-    el('p', { text: message }),
+    el('p', { class: 'notice__message', text: message }),
   ])
+}
+
+/** 状态胶囊：用于卡片右上角等短状态，不承载长句。 */
+export function statusBadge({ label, tone = 'info' } = {}) {
+  return el('span', { class: `ui-badge ${tone === 'info' ? '' : `ui-badge--${tone}`}`.trim(), text: label })
 }
 
 /**
