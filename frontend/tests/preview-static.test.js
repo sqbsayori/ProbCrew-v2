@@ -49,6 +49,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
     'pv-context-ring', 'data-settings-tabs', 'data-settings-tab="appearance"',
     'data-settings-tab="model"', 'data-settings-tab="privacy"', 'data-settings-tab="account"',
     'settings-panel-appearance', 'settings-panel-model', 'settings-panel-privacy', 'settings-panel-account',
+    'data-settings-head',
     'pv-tool-dot--failed', 'data-demo-view="settings"', 'data-action="show-settings-view"',
     'data-workspace-panel', 'data-panel-resizer', 'data-panel-kind',
     'data-action="open-workspace-panel"', 'data-workspace-backdrop',
@@ -62,6 +63,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   assert.match(html, /data-action="show-settings-view"/)
   assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
   assert.doesNotMatch(html, /href="components.html">查看组件基线/)
+  assert.doesNotMatch(html, /pv-settings-hero/)
   assert.doesNotMatch(html, /settings-drawer|pv-designer|open-settings-drawer/)
   assert.doesNotMatch(html, /pv-sidebar-head|pv-mobile-menu|toggle-mobile-sidebar/)
   assert.match(html, /<h1 id="home-title">下午好，林同学。今天从弄清楚“随机变量”开始<\/h1>/)
@@ -88,7 +90,10 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-message--user \.pv-message__body \{ width: fit-content; max-width: min\(72%, 760px\);/)
   assert.match(css, /scrollbar-color: var\(--pv-scrollbar-thumb\) transparent/)
   assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding-inline: var\(--pv-space-5\); overflow-x: hidden; overflow-y: auto;/)
-  assert.match(css, /\.pv-settings-tabbar \{ position: sticky;/)
+  assert.match(css, /\.pv-settings-head \{ position: sticky; z-index: 9; top: var\(--pv-topbar-height\);/)
+  assert.match(css, /padding: var\(--pv-space-1\) 0 var\(--pv-space-3\);/)
+  assert.doesNotMatch(css, /\.pv-settings-hero/)
+  assert.match(css, /\.pv-settings-tabbar \{ position: relative;/)
   assert.match(css, /\.pv-settings-tab\[aria-selected="true"\]/)
   assert.match(css, /\.pv-settings-panel\[hidden\] \{ display: none; \}/)
   assert.match(css, /\.pv-settings-summary \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
