@@ -249,7 +249,7 @@ function syncSidebarToggle() {
 function resetPreviewScroll(viewName = document.body.dataset.previewView) {
   document.querySelector('.pv-shell-main, .pv-page')?.scrollTo({ top: 0, behavior: 'auto' })
   const view = viewName ? document.querySelector(`[data-demo-view="${viewName}"]`) : null
-  view?.querySelector('.pv-agent-main')?.scrollTo({ top: 0, behavior: 'auto' })
+  view?.querySelector('.pv-agent-thread')?.scrollTo({ top: 0, behavior: 'auto' })
   view?.querySelector('.pv-workspace-panel')?.scrollTo({ top: 0, behavior: 'auto' })
 }
 

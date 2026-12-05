@@ -476,28 +476,33 @@ body[data-preview-view="assistant"] .pv-shell-main { padding: 0; overflow: hidde
 .pv-profile-hero__badge { justify-self: end; align-self: start; border: 1px solid var(--pv-primary-outline); background: var(--pv-surface); color: var(--pv-primary-strong); }
 
 .pv-agent-workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; margin: 0; gap: 0; }
-.pv-agent-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: var(--pv-space-4); padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pv-scrollbar-thumb) transparent; }
-.pv-agent-head { position: sticky; z-index: 3; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pv-space-4); margin: 0; padding: var(--pv-page-gutter) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)) var(--pv-space-1); background: var(--pv-bg); }
+.pv-agent-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+.pv-agent-head { position: relative; z-index: 3; top: auto; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pv-space-4); margin: 0; padding: var(--pv-page-gutter) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)) var(--pv-space-1); background: var(--pv-bg); }
 .pv-agent-head > .pv-btn { flex: 0 0 auto; white-space: nowrap; }
 .pv-agent-head h1 { margin: 0; font-size: var(--pv-font-title); }
 .pv-agent-head p { margin: var(--pv-space-2) 0 0; color: var(--pv-text-muted); }
-.pv-agent-thread { display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); flex: 1 0 auto; align-content: start; gap: var(--pv-space-4); min-height: 0; margin-inline: auto; padding: var(--pv-space-3) 0; overflow: visible; }
+.pv-agent-thread { display: grid; width: 100%; min-height: 0; align-content: start; gap: var(--pv-space-4); padding: var(--pv-space-3) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pv-scrollbar-thumb) transparent; }
 .pv-shell-main::-webkit-scrollbar,
 .pv-agent-main::-webkit-scrollbar,
+.pv-agent-thread::-webkit-scrollbar,
 .pv-workspace-panel::-webkit-scrollbar { width: 8px; height: 8px; }
 .pv-shell-main::-webkit-scrollbar-track,
 .pv-agent-main::-webkit-scrollbar-track,
+.pv-agent-thread::-webkit-scrollbar-track,
 .pv-workspace-panel::-webkit-scrollbar-track { background: transparent; }
 .pv-shell-main::-webkit-scrollbar-thumb,
 .pv-agent-main::-webkit-scrollbar-thumb,
+.pv-agent-thread::-webkit-scrollbar-thumb,
 .pv-workspace-panel::-webkit-scrollbar-thumb { border-radius: var(--pv-radius-pill); background: var(--pv-scrollbar-thumb); }
 .pv-shell-main::-webkit-scrollbar-thumb:hover,
 .pv-agent-main::-webkit-scrollbar-thumb:hover,
+.pv-agent-thread::-webkit-scrollbar-thumb:hover,
 .pv-workspace-panel::-webkit-scrollbar-thumb:hover { background: var(--pv-scrollbar-thumb-hover); }
 .pv-shell-main::-webkit-scrollbar-button,
 .pv-agent-main::-webkit-scrollbar-button,
+.pv-agent-thread::-webkit-scrollbar-button,
 .pv-workspace-panel::-webkit-scrollbar-button { display: none; }
-.pv-agent-composer { position: sticky; z-index: 4; bottom: 0; display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); flex: 0 0 auto; gap: var(--pv-space-2); min-width: 0; margin: 0 auto var(--pv-page-gutter); padding: var(--pv-space-3); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-lg); background: var(--pv-surface); box-shadow: var(--pv-shadow-md); }
+.pv-agent-composer { position: relative; z-index: 4; bottom: auto; display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); gap: var(--pv-space-2); min-width: 0; margin: 0 auto var(--pv-page-gutter); padding: var(--pv-space-3); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-lg); background: var(--pv-surface); box-shadow: var(--pv-shadow-md); }
 .pv-agent-composer textarea { width: 100%; min-height: 64px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--pv-text); font: inherit; line-height: var(--pv-chat-line-height); }
 .pv-agent-composer__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--pv-space-2); }
 .pv-agent-model { min-width: 0; color: var(--pv-text-muted); font-size: var(--pv-font-caption); white-space: nowrap; }
