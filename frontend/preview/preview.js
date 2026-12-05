@@ -246,6 +246,13 @@ function syncSidebarToggle() {
   trigger.setAttribute('aria-expanded', String(mobile ? drawerOpen : !state.collapsed))
 }
 
+function resetPreviewScroll(viewName = document.body.dataset.previewView) {
+  document.querySelector('.pv-shell-main, .pv-page')?.scrollTo({ top: 0, behavior: 'auto' })
+  const view = viewName ? document.querySelector(`[data-demo-view="${viewName}"]`) : null
+  view?.querySelector('.pv-agent-main')?.scrollTo({ top: 0, behavior: 'auto' })
+  view?.querySelector('.pv-workspace-panel')?.scrollTo({ top: 0, behavior: 'auto' })
+}
+
 function showView(name) {
   for (const view of document.querySelectorAll('[data-demo-view]')) {
     view.hidden = view.dataset.demoView !== name
@@ -257,7 +264,7 @@ function showView(name) {
   if (name !== 'assistant') closeWorkspacePanel({ restoreFocus: false })
   document.body.dataset.previewView = name
   setMobileSidebar(false)
-  window.scrollTo({ top: 0, behavior: 'auto' })
+  resetPreviewScroll(name)
 }
 
 const panelMeta = {
@@ -410,6 +417,7 @@ function handleAction(event) {
       tab.tabIndex = selected ? 0 : -1
     }
     for (const panel of group.querySelectorAll('[role="tabpanel"]')) panel.hidden = panel.id !== target.dataset.tabTarget
+    resetPreviewScroll()
   } else if (action === 'segment') {
     const group = target.closest('[data-segment]')
     if (!group) return

@@ -98,6 +98,7 @@
   --pv-toast-offset: 12px;
   --pv-target: 36px;
   --pv-secondary-indent: 4px;
+  --pv-page-gutter: 32px;
   --pv-assistant-panel-width: 400px;
 
   --pv-transition-fast: 140ms ease;

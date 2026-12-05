@@ -6,8 +6,8 @@
   <title>ProbCrew · 页面外壳预览</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="styles/tokens.css?v=20261205-settings-r4">
-  <link rel="stylesheet" href="styles/preview.css?v=20261205-settings-r4">
+  <link rel="stylesheet" href="styles/tokens.css?v=20261205-shell-scroll-r7">
+  <link rel="stylesheet" href="styles/preview.css?v=20261205-shell-scroll-r7">
 </head>
 <body data-preview-page="shell">
   <div class="pv-shell" data-shell-layout data-sidebar-collapsed="false">
@@ -71,7 +71,7 @@
 
       <section class="pv-agent-workspace" data-demo-view="assistant" data-panel-open="false" aria-labelledby="agent-preview-title" hidden>
         <div class="pv-agent-main">
-          <header class="pv-agent-head"><div><span class="pv-badge pv-badge--info">综合学习助手</span><h1 id="agent-preview-title">一起弄清楚条件概率</h1><p>当前课程上下文会随每轮请求最小化发送。</p></div><button class="pv-btn pv-btn--primary" type="button" data-action="new-agent-chat">＋ 新对话</button></header>
+          <header class="pv-agent-head"><div><h1 id="agent-preview-title">学习助手</h1><p>当前课程上下文会随每轮请求最小化发送。</p></div><button class="pv-btn pv-btn--primary" type="button" data-action="new-agent-chat">＋ 新对话</button></header>
           <div class="pv-agent-thread pv-chat" data-agent-thread>
             <div class="pv-message pv-message--user"><span class="pv-message__avatar">你</span><div class="pv-message__body">为什么阳性结果还不能直接说明患病？</div></div>
             <div class="pv-message"><span class="pv-message__avatar">P</span><div class="pv-message__body"><p>检测结果只是一个条件概率，最终判断还要结合患病先验和假阳性率。下面把课程证据、可视化和案例分别展开，便于对照理解。</p><details class="pv-tool-trace"><summary>已完成 3 个工具调用</summary><ul class="pv-tool-list"><li class="pv-tool-item"><span class="pv-tool-dot"></span>检索课程证据 · 3 条</li><li class="pv-tool-item"><span class="pv-tool-dot pv-tool-dot--failed"></span>查询公式 · 超时</li><li class="pv-tool-item"><span class="pv-tool-dot"></span>生成可视化 · 贝叶斯更新</li></ul></details><div class="pv-assistant-artifacts"><article class="pv-embed-card pv-embed-card--rag"><div class="pv-embed-head"><strong>RAG · 课程证据</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="open-workspace-panel" data-panel-kind="rag" aria-controls="assistant-workspace-panel" aria-expanded="false">打开原文</button></div><p class="pv-embed-meta">《概率论与数理统计》 · 第一章 · 教材第 18–19 页</p><p class="pv-evidence__quote">先验概率与检测似然共同决定后验概率。</p></article><article class="pv-embed-card pv-embed-card--visualization"><div class="pv-embed-head"><strong>可视化 · 贝叶斯后验更新</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="open-workspace-panel" data-panel-kind="visualization" aria-controls="assistant-workspace-panel" aria-expanded="false">调整参数</button></div><p class="pv-embed-meta">先验 1% · 灵敏度 95%</p><div class="pv-mini-chart" aria-label="贝叶斯后验柱状图"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="pv-embed-foot"><button class="pv-icon-action" type="button" data-action="save-icon" data-saved="false" aria-label="保存图表">☆</button></div></article><article class="pv-embed-card pv-embed-card--case"><div class="pv-embed-head"><strong>案例 · 医院检测</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="open-workspace-panel" data-panel-kind="case" aria-controls="assistant-workspace-panel" aria-expanded="false">查看案例</button></div><p class="pv-muted">一名患者检测结果为阳性，但疾病患病率只有 1%。</p></article></div></div></div>
@@ -92,19 +92,20 @@
         </aside>
       </section>
 
-      <section class="pv-settings-page" data-demo-view="settings" aria-labelledby="settings-page-title" hidden>
-        <header class="pv-settings-head" data-settings-head>
-          <div class="pv-settings-head__copy"><span class="pv-badge pv-badge--info">账户与体验</span><h1 id="settings-page-title">设置</h1><p>调整学习空间、模型连接与账号安全；界面偏好仅保存在当前浏览器。</p></div>
-          <span class="pv-badge pv-badge--info">林同学 · 学生</span>
-        </header>
-
-        <div class="pv-settings-shell" data-tabs data-settings-tabs>
+      <section class="pv-settings-page" data-demo-view="settings" data-tabs data-settings-tabs aria-labelledby="settings-page-title" hidden>
+        <div class="pv-settings-sticky" data-settings-sticky>
+          <header class="pv-settings-head" data-settings-head>
+            <div class="pv-settings-head__copy"><h1 id="settings-page-title">设置</h1><p>调整学习空间、模型连接与账号安全；界面偏好仅保存在当前浏览器。</p></div>
+          </header>
           <nav class="pv-settings-tabbar" role="tablist" aria-label="设置分组">
             <button class="pv-settings-tab" id="settings-tab-appearance" type="button" role="tab" aria-selected="true" aria-controls="settings-panel-appearance" data-action="tab" data-tab-target="settings-panel-appearance" data-settings-tab="appearance">界面与体验</button>
             <button class="pv-settings-tab" id="settings-tab-model" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-model" data-action="tab" data-tab-target="settings-panel-model" data-settings-tab="model">模型连接</button>
             <button class="pv-settings-tab" id="settings-tab-privacy" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-privacy" data-action="tab" data-tab-target="settings-panel-privacy" data-settings-tab="privacy">数据与个性化</button>
             <button class="pv-settings-tab" id="settings-tab-account" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-account" data-action="tab" data-tab-target="settings-panel-account" data-settings-tab="account">账号与安全</button>
           </nav>
+        </div>
+
+        <div class="pv-settings-panels">
 
           <section class="pv-settings-panel" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance">
             <section class="pv-section">
@@ -172,6 +173,6 @@
   </div>
 
   <div class="pv-workspace-backdrop" data-workspace-backdrop hidden></div>
-  <script type="module" src="preview.js"></script>
+  <script type="module" src="preview.js?v=20261205-shell-scroll-r7"></script>
 </body>
 </html>

@@ -49,7 +49,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
     'pv-context-ring', 'data-settings-tabs', 'data-settings-tab="appearance"',
     'data-settings-tab="model"', 'data-settings-tab="privacy"', 'data-settings-tab="account"',
     'settings-panel-appearance', 'settings-panel-model', 'settings-panel-privacy', 'settings-panel-account',
-    'data-settings-head',
+    'data-settings-head', 'data-settings-sticky', 'pv-settings-panels',
     'pv-tool-dot--failed', 'data-demo-view="settings"', 'data-action="show-settings-view"',
     'data-workspace-panel', 'data-panel-resizer', 'data-panel-kind',
     'data-action="open-workspace-panel"', 'data-workspace-backdrop',
@@ -64,6 +64,11 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
   assert.doesNotMatch(html, /href="components.html">查看组件基线/)
   assert.doesNotMatch(html, /pv-settings-hero/)
+  const settingsHead = html.match(/<header class="pv-settings-head"[\s\S]*?<\/header>/)?.[0] ?? ''
+  const agentHead = html.match(/<header class="pv-agent-head"[\s\S]*?<\/header>/)?.[0] ?? ''
+  assert.doesNotMatch(settingsHead, /pv-badge/)
+  assert.doesNotMatch(agentHead, /pv-badge/)
+  assert.match(agentHead, /<h1 id="agent-preview-title">学习助手<\/h1>/)
   assert.doesNotMatch(html, /settings-drawer|pv-designer|open-settings-drawer/)
   assert.doesNotMatch(html, /pv-sidebar-head|pv-mobile-menu|toggle-mobile-sidebar/)
   assert.match(html, /<h1 id="home-title">下午好，林同学。今天从弄清楚“随机变量”开始<\/h1>/)
@@ -89,9 +94,13 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-agent-workspace\[data-panel-open="true"\] \{ grid-template-columns: minmax\(520px, 1fr\)/)
   assert.match(css, /\.pv-message--user \.pv-message__body \{ width: fit-content; max-width: min\(72%, 760px\);/)
   assert.match(css, /scrollbar-color: var\(--pv-scrollbar-thumb\) transparent/)
-  assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding-inline: var\(--pv-space-5\); overflow-x: hidden; overflow-y: auto;/)
-  assert.match(css, /\.pv-settings-head \{ position: sticky; z-index: 9; top: var\(--pv-topbar-height\);/)
-  assert.match(css, /padding: var\(--pv-space-1\) 0 var\(--pv-space-3\);/)
+  assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding: var\(--pv-page-gutter\); overflow-x: hidden; overflow-y: auto;/)
+  assert.match(css, /body\[data-preview-page="shell"\] \{[\s\S]*?overflow: hidden;/)
+  assert.match(css, /\.pv-shell-main \{[\s\S]*overflow-y: auto;/)
+  assert.match(css, /\.pv-shell-main::-webkit-scrollbar-button,[\s\S]*display: none;/)
+  assert.doesNotMatch(css, /scrollbar-gutter: stable both-edges/)
+  assert.match(css, /\.pv-settings-sticky \{ position: sticky; z-index: 9; top: 0;/)
+  assert.match(css, /\.pv-settings-panels \{ display: grid;/)
   assert.doesNotMatch(css, /\.pv-settings-hero/)
   assert.match(css, /\.pv-settings-tabbar \{ position: relative;/)
   assert.match(css, /\.pv-settings-tab\[aria-selected="true"\]/)
@@ -103,7 +112,8 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-shell-sidebar \{ grid-area: sidebar;.*overflow-x: hidden;/)
   assert.match(css, /\.pv-sidebar-resizer \{ position: absolute; top: 0; right: 0;/)
   assert.match(css, /\.pv-panel-resizer \{ position: absolute; z-index: 2; top: 0; bottom: 0; left: 0;/)
-  assert.match(css, /scrollbar-gutter: stable both-edges/)
+  const tokens = await read('styles/tokens.css')
+  assert.match(tokens, /--pv-page-gutter: 32px;/)
   assert.match(css, /\.pv-workspace-panel__head \{ position: sticky; z-index: 3; top: 0;/)
   assert.doesNotMatch(css, /\.pv-toast__close/)
   assert.match(css, /align-self: stretch;/)
@@ -122,8 +132,10 @@ test('preview state persists and the assistant workspace panel remains keyboard 
   assert.match(js, /function closeWorkspacePanel/)
   assert.match(js, /function setAssistantPanelWidth/)
   assert.match(js, /function initializeTabKeyboard/)
+  assert.match(js, /function resetPreviewScroll/)
   assert.match(js, /event\.key === 'ArrowRight'/)
   assert.match(js, /event\.key === 'ArrowLeft'/)
+  assert.doesNotMatch(js, /window\.scrollTo/)
   assert.match(css, /width: fit-content/)
   assert.match(css, /overflow-wrap: anywhere/)
   assert.match(css, /\.pv-panel-resizer/)
