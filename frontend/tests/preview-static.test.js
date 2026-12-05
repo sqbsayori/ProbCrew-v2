@@ -50,6 +50,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
     'data-settings-tab="model"', 'data-settings-tab="privacy"', 'data-settings-tab="account"',
     'settings-panel-appearance', 'settings-panel-model', 'settings-panel-privacy', 'settings-panel-account',
     'data-settings-head', 'data-settings-sticky', 'pv-settings-panels',
+    'data-agent-messages', 'pv-agent-thread__content',
     'pv-tool-dot--failed', 'data-demo-view="settings"', 'data-action="show-settings-view"',
     'data-workspace-panel', 'data-panel-resizer', 'data-panel-kind',
     'data-action="open-workspace-panel"', 'data-workspace-backdrop',
@@ -109,9 +110,10 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-settings-summary \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
   assert.match(css, /\.pv-learning-card--compact \{ min-height: 0; \}/)
   assert.match(css, /\.pv-card__badges \{ display: flex;/)
-  assert.match(css, /\.pv-agent-main \{ display: grid; grid-template-rows: auto minmax\(0, 1fr\) auto;/)
-  assert.match(css, /\.pv-agent-thread \{[\s\S]*overflow-y: auto;/)
-  assert.match(css, /\.pv-agent-composer \{ position: relative;/)
+  assert.match(css, /\.pv-agent-main \{ --pv-agent-head-inset: 146px; --pv-agent-composer-inset: 214px; position: relative;/)
+  assert.match(css, /\.pv-agent-thread \{ position: absolute; inset: 0;[\s\S]*overflow-y: auto;/)
+  assert.match(css, /\.pv-agent-thread__content \{ display: grid;/)
+  assert.match(css, /\.pv-agent-composer \{ position: absolute;/)
   assert.match(css, /\.pv-shell-sidebar \{ grid-area: sidebar;.*overflow-x: hidden;/)
   assert.match(css, /\.pv-sidebar-resizer \{ position: absolute; top: 0; right: 0;/)
   assert.match(css, /\.pv-panel-resizer \{ position: absolute; z-index: 2; top: 0; bottom: 0; left: 0;/)
@@ -137,6 +139,9 @@ test('preview state persists and the assistant workspace panel remains keyboard 
   assert.match(js, /function setAssistantPanelWidth/)
   assert.match(js, /function initializeTabKeyboard/)
   assert.match(js, /function resetPreviewScroll/)
+  assert.match(js, /function initializeAgentInsets/)
+  assert.match(js, /function syncAgentInsets/)
+  assert.match(js, /ResizeObserver\(syncAgentInsets\)/)
   assert.match(js, /event\.key === 'ArrowRight'/)
   assert.match(js, /event\.key === 'ArrowLeft'/)
   assert.doesNotMatch(js, /window\.scrollTo/)

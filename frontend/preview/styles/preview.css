@@ -476,12 +476,13 @@ body[data-preview-view="assistant"] .pv-shell-main { padding: 0; overflow: hidde
 .pv-profile-hero__badge { justify-self: end; align-self: start; border: 1px solid var(--pv-primary-outline); background: var(--pv-surface); color: var(--pv-primary-strong); }
 
 .pv-agent-workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; margin: 0; gap: 0; }
-.pv-agent-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
-.pv-agent-head { position: relative; z-index: 3; top: auto; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pv-space-4); margin: 0; padding: var(--pv-page-gutter) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)) var(--pv-space-1); background: var(--pv-bg); }
+.pv-agent-main { --pv-agent-head-inset: 146px; --pv-agent-composer-inset: 214px; position: relative; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+.pv-agent-head { position: absolute; z-index: 5; top: 0; right: 0; left: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pv-space-4); margin: 0; padding: var(--pv-page-gutter) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)) var(--pv-space-1); background: var(--pv-bg); clip-path: inset(0 8px 0 0); }
 .pv-agent-head > .pv-btn { flex: 0 0 auto; white-space: nowrap; }
 .pv-agent-head h1 { margin: 0; font-size: var(--pv-font-title); }
 .pv-agent-head p { margin: var(--pv-space-2) 0 0; color: var(--pv-text-muted); }
-.pv-agent-thread { display: grid; width: 100%; min-height: 0; align-content: start; gap: var(--pv-space-4); padding: var(--pv-space-3) max(var(--pv-page-gutter), calc((100% - var(--pv-content-max)) / 2)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pv-scrollbar-thumb) transparent; }
+.pv-agent-thread { position: absolute; inset: 0; width: 100%; min-height: 0; padding-top: var(--pv-agent-head-inset); padding-bottom: var(--pv-agent-composer-inset); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--pv-scrollbar-thumb) transparent; }
+.pv-agent-thread__content { display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); align-content: start; gap: var(--pv-space-4); margin-inline: auto; padding-block: var(--pv-space-3); }
 .pv-shell-main::-webkit-scrollbar,
 .pv-agent-main::-webkit-scrollbar,
 .pv-agent-thread::-webkit-scrollbar,
@@ -502,7 +503,7 @@ body[data-preview-view="assistant"] .pv-shell-main { padding: 0; overflow: hidde
 .pv-agent-main::-webkit-scrollbar-button,
 .pv-agent-thread::-webkit-scrollbar-button,
 .pv-workspace-panel::-webkit-scrollbar-button { display: none; }
-.pv-agent-composer { position: relative; z-index: 4; bottom: auto; display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); gap: var(--pv-space-2); min-width: 0; margin: 0 auto var(--pv-page-gutter); padding: var(--pv-space-3); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-lg); background: var(--pv-surface); box-shadow: var(--pv-shadow-md); }
+.pv-agent-composer { position: absolute; z-index: 4; right: 0; bottom: var(--pv-page-gutter); left: 0; display: grid; width: min(var(--pv-content-max), calc(100% - var(--pv-page-gutter) * 2)); gap: var(--pv-space-2); min-width: 0; margin-inline: auto; padding: var(--pv-space-3); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-lg); background: var(--pv-surface); box-shadow: var(--pv-shadow-md); }
 .pv-agent-composer textarea { width: 100%; min-height: 64px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--pv-text); font: inherit; line-height: var(--pv-chat-line-height); }
 .pv-agent-composer__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--pv-space-2); }
 .pv-agent-model { min-width: 0; color: var(--pv-text-muted); font-size: var(--pv-font-caption); white-space: nowrap; }

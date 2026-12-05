@@ -253,6 +253,32 @@ function resetPreviewScroll(viewName = document.body.dataset.previewView) {
   view?.querySelector('.pv-workspace-panel')?.scrollTo({ top: 0, behavior: 'auto' })
 }
 
+function syncAgentInsets() {
+  const main = document.querySelector('.pv-agent-main')
+  const head = main?.querySelector('.pv-agent-head')
+  const composer = main?.querySelector('.pv-agent-composer')
+  if (!main || !head || !composer) return
+  const headHeight = head.getBoundingClientRect().height
+  const composerHeight = composer.getBoundingClientRect().height
+  if (!headHeight || !composerHeight) return
+  const gutter = Number.parseFloat(getComputedStyle(root).getPropertyValue('--pv-page-gutter')) || 0
+  main.style.setProperty('--pv-agent-head-inset', `${Math.ceil(headHeight)}px`)
+  main.style.setProperty('--pv-agent-composer-inset', `${Math.ceil(composerHeight + gutter + 12)}px`)
+}
+
+function initializeAgentInsets() {
+  const main = document.querySelector('.pv-agent-main')
+  const head = main?.querySelector('.pv-agent-head')
+  const composer = main?.querySelector('.pv-agent-composer')
+  if (!main || !head || !composer) return
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(syncAgentInsets)
+    observer.observe(head)
+    observer.observe(composer)
+  }
+  syncAgentInsets()
+}
+
 function showView(name) {
   for (const view of document.querySelectorAll('[data-demo-view]')) {
     view.hidden = view.dataset.demoView !== name
@@ -265,6 +291,7 @@ function showView(name) {
   document.body.dataset.previewView = name
   setMobileSidebar(false)
   resetPreviewScroll(name)
+  if (name === 'assistant') window.requestAnimationFrame(syncAgentInsets)
 }
 
 const panelMeta = {
@@ -380,18 +407,21 @@ function handleAction(event) {
     showView('settings')
   } else if (action === 'new-agent-chat') {
     const thread = document.querySelector('[data-agent-thread]')
-    if (thread) thread.replaceChildren(createMessage('新对话已开始。你可以从课程总览、某个知识点或具体问题开始。'))
+    const messages = document.querySelector('[data-agent-messages]')
+    if (messages) messages.replaceChildren(createMessage('新对话已开始。你可以从课程总览、某个知识点或具体问题开始。'))
+    thread?.scrollTo({ top: 0, behavior: 'auto' })
     closeWorkspacePanel({ restoreFocus: false })
     showToast('已创建新对话；当前草稿已清空', 'success')
   } else if (action === 'send-agent-message') {
     const composer = target.closest('.pv-agent-composer')
     const input = composer?.querySelector('textarea')
     const thread = document.querySelector('[data-agent-thread]')
+    const messages = document.querySelector('[data-agent-messages]')
     const message = input?.value.trim()
     if (!message) {
       showToast('请输入问题后再发送', 'warning')
-    } else if (thread) {
-      thread.append(createMessage(message, true))
+    } else if (messages) {
+      messages.append(createMessage(message, true))
       input.value = ''
       thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' })
       showToast('预览页仅展示发送后的界面，不调用真实 Agent', 'info')
@@ -595,6 +625,7 @@ function initializeOverlayDismissal() {
 
 document.addEventListener('click', handleAction)
 initializePreferenceControls()
+initializeAgentInsets()
 initializeTabKeyboard()
 initializeSearchFilter()
 initializeSidebarResize()
@@ -613,6 +644,7 @@ if (previewMain && typeof ResizeObserver === 'function') {
   }).observe(previewMain)
 }
 window.addEventListener('resize', () => {
+  syncAgentInsets()
   positionToastRegion()
   updateWorkspaceBackdrop()
   syncSidebarToggle()
