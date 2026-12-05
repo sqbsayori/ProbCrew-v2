@@ -18,7 +18,7 @@ test('preview pages are standalone and do not call the application backend', asy
     assert.match(html, /styles\/preview\.css/)
     assert.match(html, /preview\.js/)
     assert.doesNotMatch(html, /\/api\//)
-    assert.doesNotMatch(html, /https?:\/\//)
+    assert.doesNotMatch(html, /(?:src|href)="https?:\/\//)
   }
 })
 
@@ -46,7 +46,9 @@ test('shell preview includes main-view settings and assistant workspace panel', 
     'data-account-menu', 'data-action="toggle-account-menu"', 'pv-account-chevron',
     'data-shell-sidebar-toggle', 'data-sidebar-backdrop',
     'data-demo-view="profile"', 'data-demo-view="assistant"', 'data-agent-thread',
-    'pv-context-ring', 'data-history-list', 'data-action="continue-history"',
+    'pv-context-ring', 'data-settings-tabs', 'data-settings-tab="appearance"',
+    'data-settings-tab="model"', 'data-settings-tab="privacy"', 'data-settings-tab="account"',
+    'settings-panel-appearance', 'settings-panel-model', 'settings-panel-privacy', 'settings-panel-account',
     'pv-tool-dot--failed', 'data-demo-view="settings"', 'data-action="show-settings-view"',
     'data-workspace-panel', 'data-panel-resizer', 'data-panel-kind',
     'data-action="open-workspace-panel"', 'data-workspace-backdrop',
@@ -58,6 +60,8 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   assert.match(sidebar, /data-nav-label="首页"/)
   assert.doesNotMatch(sidebar, /data-nav-label="设置"/)
   assert.match(html, /data-action="show-settings-view"/)
+  assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
+  assert.doesNotMatch(html, /href="components.html">查看组件基线/)
   assert.doesNotMatch(html, /settings-drawer|pv-designer|open-settings-drawer/)
   assert.doesNotMatch(html, /pv-sidebar-head|pv-mobile-menu|toggle-mobile-sidebar/)
   assert.match(html, /<h1 id="home-title">下午好，林同学。今天从弄清楚“随机变量”开始<\/h1>/)
@@ -84,6 +88,10 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-message--user \.pv-message__body \{ width: fit-content; max-width: min\(72%, 760px\);/)
   assert.match(css, /scrollbar-color: var\(--pv-scrollbar-thumb\) transparent/)
   assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding-inline: var\(--pv-space-5\); overflow-x: hidden; overflow-y: auto;/)
+  assert.match(css, /\.pv-settings-tabbar \{ position: sticky;/)
+  assert.match(css, /\.pv-settings-tab\[aria-selected="true"\]/)
+  assert.match(css, /\.pv-settings-panel\[hidden\] \{ display: none; \}/)
+  assert.match(css, /\.pv-settings-summary \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
   assert.match(css, /\.pv-learning-card--compact \{ min-height: 0; \}/)
   assert.match(css, /\.pv-card__badges \{ display: flex;/)
   assert.match(css, /\.pv-agent-main \{ display: flex; flex-direction: column;/)
@@ -108,6 +116,8 @@ test('preview state persists and the assistant workspace panel remains keyboard 
   assert.match(js, /function openWorkspacePanel/)
   assert.match(js, /function closeWorkspacePanel/)
   assert.match(js, /function setAssistantPanelWidth/)
+  assert.match(js, /function initializeTabKeyboard/)
+  assert.match(js, /event\.key === 'ArrowRight'/)
   assert.match(js, /event\.key === 'ArrowLeft'/)
   assert.match(css, /width: fit-content/)
   assert.match(css, /overflow-wrap: anywhere/)

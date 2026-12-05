@@ -393,20 +393,6 @@ function handleAction(event) {
     openWorkspacePanel(target.dataset.panelKind, target)
   } else if (action === 'close-workspace-panel') {
     closeWorkspacePanel()
-  } else if (action === 'continue-history') {
-    const item = target.closest('[data-history-item]')
-    const title = item?.querySelector('strong')?.textContent || '历史主题'
-    showView('assistant')
-    const thread = document.querySelector('[data-agent-thread]')
-    if (thread) thread.replaceChildren(createMessage(`已根据历史摘要“${title}”创建新会话。你可以继续追问，旧会话不会被恢复为完整聊天。`))
-    showToast('已从摘要创建新会话', 'success')
-  } else if (action === 'delete-history') {
-    const item = target.closest('[data-history-item]')
-    item?.remove()
-    const list = document.querySelector('[data-history-list]')
-    const empty = document.querySelector('[data-history-empty]')
-    if (empty) empty.hidden = Boolean(list?.querySelector('[data-history-item]'))
-    showToast('已删除会话摘要', 'success')
   } else if (action === 'reset-design') {
     resetDesignState()
   } else if (action === 'reset-sidebar') {
@@ -418,7 +404,11 @@ function handleAction(event) {
   } else if (action === 'tab') {
     const group = target.closest('[data-tabs]')
     if (!group) return
-    for (const tab of group.querySelectorAll('[role="tab"]')) tab.setAttribute('aria-selected', String(tab === target))
+    for (const tab of group.querySelectorAll('[role="tab"]')) {
+      const selected = tab === target
+      tab.setAttribute('aria-selected', String(selected))
+      tab.tabIndex = selected ? 0 : -1
+    }
     for (const panel of group.querySelectorAll('[role="tabpanel"]')) panel.hidden = panel.id !== target.dataset.tabTarget
   } else if (action === 'segment') {
     const group = target.closest('[data-segment]')
@@ -436,6 +426,27 @@ function handleAction(event) {
     event.preventDefault()
     for (const link of document.querySelectorAll('.pv-nav-link')) link.classList.toggle('is-active', link === target)
     showToast(`“${target.dataset.navLabel}”仅用于外壳预览`, 'info')
+  }
+}
+
+function initializeTabKeyboard() {
+  for (const group of document.querySelectorAll('[data-tabs]')) {
+    const tabs = [...group.querySelectorAll('[role="tab"]')]
+    if (!tabs.length) continue
+    for (const [index, tab] of tabs.entries()) {
+      tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1
+      tab.addEventListener('keydown', (event) => {
+        let nextIndex = null
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length
+        else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length
+        else if (event.key === 'Home') nextIndex = 0
+        else if (event.key === 'End') nextIndex = tabs.length - 1
+        if (nextIndex === null) return
+        event.preventDefault()
+        tabs[nextIndex].focus()
+        tabs[nextIndex].click()
+      })
+    }
   }
 }
 
@@ -576,6 +587,7 @@ function initializeOverlayDismissal() {
 
 document.addEventListener('click', handleAction)
 initializePreferenceControls()
+initializeTabKeyboard()
 initializeSearchFilter()
 initializeSidebarResize()
 initializeWorkspacePanelResize()

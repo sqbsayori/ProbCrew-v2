@@ -93,11 +93,79 @@
       </section>
 
       <section class="pv-settings-page" data-demo-view="settings" aria-labelledby="settings-page-title" hidden>
-        <header class="pv-settings-hero"><div><span class="pv-caption">账户与体验</span><h1 id="settings-page-title">设置</h1><p>界面偏好会保存在当前浏览器；会话历史只保留摘要与学习要点。</p></div><a class="pv-btn" href="components.html">查看组件基线</a></header>
-        <div class="pv-settings-grid">
-          <section class="pv-section"><div class="pv-section__head"><div><h2>界面与体验</h2><p>调整会立即应用，并同步到组件预览页。</p></div></div><div class="pv-settings-controls"><label class="pv-field"><span>页面字号 · <output data-font-scale-output>100%</output></span><input class="pv-range" type="range" min="90" max="120" step="1" value="100" data-font-scale></label><div class="pv-field"><span>内容字重</span><div class="pv-segment" role="group" aria-label="内容字重"><button type="button" data-action="font-weight" data-font-weight="400" aria-pressed="true">标准</button><button type="button" data-action="font-weight" data-font-weight="500" aria-pressed="false">稍粗</button></div></div><label class="pv-field"><span>左侧导航宽度 · <output data-sidebar-width-output>232 px</output></span><input class="pv-range" type="range" min="200" max="320" step="8" value="232" data-sidebar-width-input></label><div class="pv-inline"><button class="pv-btn" type="button" data-action="toggle-sidebar" data-sidebar-toggle-label>折叠侧栏</button><button class="pv-btn" type="button" data-action="reset-sidebar">重置左栏宽度</button></div><label class="pv-field"><span>右侧工作栏宽度 · <output data-assistant-panel-width-output>400 px</output></span><input class="pv-range" type="range" min="320" max="520" step="16" value="400" data-assistant-panel-width></label><button class="pv-btn pv-btn--ghost" type="button" data-action="reset-design">恢复全部默认</button></div></section>
-          <section class="pv-section"><div class="pv-section__head"><div><h2>会话历史</h2><p>继续历史主题时，以摘要创建新会话。</p></div></div><div class="pv-history-list" data-history-list><article class="pv-history-item" data-history-item><div class="pv-history-item__head"><div><strong>条件概率与贝叶斯公式</strong><time>今天 10:20</time></div><button class="pv-btn pv-btn--ghost" type="button" data-action="delete-history">删除</button></div><p>理解先验、似然和后验的关系，并复习阳性结果解释。</p><button class="pv-btn pv-btn--soft" type="button" data-action="continue-history">继续此主题</button></article><article class="pv-history-item" data-history-item><div class="pv-history-item__head"><div><strong>二项分布参数比较</strong><time>昨天 18:05</time></div><button class="pv-btn pv-btn--ghost" type="button" data-action="delete-history">删除</button></div><p>比较不同 n 与 p 对分布形状的影响。</p><button class="pv-btn pv-btn--soft" type="button" data-action="continue-history">继续此主题</button></article></div><div class="pv-history-empty" data-history-empty hidden>暂无会话历史</div></section>
-          <section class="pv-section"><div class="pv-section__head"><div><h2>个性化能力</h2><p>默认关闭，按需允许学习助手检索个人资产。</p></div></div><label class="pv-switch"><input type="checkbox"><span class="pv-switch__track"></span><span>允许学习助手检索我的可视化资产</span></label><p class="pv-caption">关闭时仍可直接从资产页单次带入。</p></section>
+        <header class="pv-settings-hero">
+          <div class="pv-settings-hero__copy"><span class="pv-caption">账户与体验</span><h1 id="settings-page-title">设置</h1><p>调整学习空间、模型连接与账号安全；界面偏好仅保存在当前浏览器。</p></div>
+          <span class="pv-badge pv-badge--info">林同学 · 学生</span>
+        </header>
+
+        <div class="pv-settings-shell" data-tabs data-settings-tabs>
+          <nav class="pv-settings-tabbar" role="tablist" aria-label="设置分组">
+            <button class="pv-settings-tab" id="settings-tab-appearance" type="button" role="tab" aria-selected="true" aria-controls="settings-panel-appearance" data-action="tab" data-tab-target="settings-panel-appearance" data-settings-tab="appearance">界面与体验</button>
+            <button class="pv-settings-tab" id="settings-tab-model" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-model" data-action="tab" data-tab-target="settings-panel-model" data-settings-tab="model">模型连接</button>
+            <button class="pv-settings-tab" id="settings-tab-privacy" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-privacy" data-action="tab" data-tab-target="settings-panel-privacy" data-settings-tab="privacy">数据与个性化</button>
+            <button class="pv-settings-tab" id="settings-tab-account" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-account" data-action="tab" data-tab-target="settings-panel-account" data-settings-tab="account">账号与安全</button>
+          </nav>
+
+          <section class="pv-settings-panel" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance">
+            <section class="pv-section">
+              <div class="pv-section__head"><div><h2>界面与体验</h2><p>修改立即生效，只影响当前浏览器，不写入学习画像。</p></div><span class="pv-badge pv-badge--success">即时应用</span></div>
+              <div class="pv-settings-control-grid">
+                <label class="pv-field"><span>页面字号 · <output data-font-scale-output>100%</output></span><input class="pv-range" type="range" min="90" max="120" step="1" value="100" data-font-scale></label>
+                <div class="pv-field"><span>内容字重</span><div class="pv-segment" role="group" aria-label="内容字重"><button type="button" data-action="font-weight" data-font-weight="400" aria-pressed="true">标准</button><button type="button" data-action="font-weight" data-font-weight="500" aria-pressed="false">稍粗</button></div></div>
+                <label class="pv-field"><span>左侧导航宽度 · <output data-sidebar-width-output>232 px</output></span><input class="pv-range" type="range" min="200" max="320" step="8" value="232" data-sidebar-width-input></label>
+                <label class="pv-field"><span>学习助手右栏宽度 · <output data-assistant-panel-width-output>400 px</output></span><input class="pv-range" type="range" min="320" max="520" step="16" value="400" data-assistant-panel-width></label>
+              </div>
+              <div class="pv-settings-actions"><button class="pv-btn" type="button" data-action="toggle-sidebar" data-sidebar-toggle-label>折叠侧栏</button><button class="pv-btn pv-btn--ghost" type="button" data-action="reset-design">恢复全部默认</button></div>
+            </section>
+          </section>
+
+          <section class="pv-settings-panel" id="settings-panel-model" role="tabpanel" aria-labelledby="settings-tab-model" hidden>
+            <section class="pv-section">
+              <div class="pv-section__head"><div><h2>模型连接</h2><p>配置学习助手使用的端点。模型凭据只保存在当前浏览器。</p></div><span class="pv-badge pv-badge--warning">待自检</span></div>
+              <div class="pv-settings-form-grid">
+                <label class="pv-field"><span>供应商</span><select class="pv-select"><option selected>本地 Ollama</option><option>DeepSeek</option><option>通义千问（兼容模式）</option><option>自定义兼容端点</option></select></label>
+                <label class="pv-field"><span>模型名</span><input class="pv-input" type="text" value="qwen2.5:3b"></label>
+                <label class="pv-field pv-field--wide"><span>端点地址</span><input class="pv-input" type="url" value="http&#58;//127.0.0.1:11434/v1"></label>
+                <label class="pv-field pv-field--wide"><span>模型凭据</span><input class="pv-input" type="password" placeholder="本机服务可留空"></label>
+              </div>
+              <label class="pv-switch"><input type="checkbox" checked><span class="pv-switch__track"></span><span>允许本机端点</span></label>
+              <div class="pv-notice pv-notice--warning"><div class="pv-notice__body"><strong>端点仍未验证</strong><p>点击“保存并自检”后会显示服务器返回的可操作结果。</p></div></div>
+              <div class="pv-settings-actions"><button class="pv-btn pv-btn--primary" type="button" data-action="simulate-loading">保存并自检</button><button class="pv-btn" type="button" data-action="toast" data-tone="success" data-message="配置已保存到当前浏览器">保存配置</button><button class="pv-btn pv-btn--danger" type="button" data-action="open-modal" data-target="settings-clear-credentials">清除凭据</button></div>
+            </section>
+          </section>
+
+          <section class="pv-settings-panel" id="settings-panel-privacy" role="tabpanel" aria-labelledby="settings-tab-privacy" hidden>
+            <div class="pv-settings-panel-stack">
+              <section class="pv-section">
+                <div class="pv-section__head"><div><h2>数据去向</h2><p>这里展示服务端记录的实际去向与需要保留的告知文案。</p></div><span class="pv-badge pv-badge--info">本机端点</span></div>
+                <dl class="pv-settings-summary"><div><dt>最近一次去向</dt><dd>本机端点（不发往第三方）</dd></div><div><dt>载荷范围</dt><dd>问题、课程证据、提示词与引用摘录</dd></div><div><dt>问答记录</dt><dd>仅保留摘要与验证状态</dd></div></dl>
+                <div class="pv-notice pv-notice--info"><div class="pv-notice__body"><strong>删除权边界</strong><p>可删除本账号的问答记录与作答数据；已经发送给外部服务的请求无法撤回。告知确认后，换设备仍会保留记录。</p></div><button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-tone="success" data-message="已记录告知确认">我已知悉</button></div>
+              </section>
+              <section class="pv-section">
+                <div class="pv-section__head"><div><h2>个性化能力</h2><p>默认关闭，按需允许学习助手检索个人资产。</p></div><span class="pv-badge pv-badge--expired">默认关闭</span></div>
+                <label class="pv-switch"><input type="checkbox"><span class="pv-switch__track"></span><span>允许学习助手检索我的可视化资产</span></label>
+                <p class="pv-caption">关闭时仍可直接从资产页单次带入；系统不会自动把个人资产加入模型上下文。</p>
+              </section>
+            </div>
+          </section>
+
+          <section class="pv-settings-panel" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" hidden>
+            <div class="pv-settings-panel-stack">
+              <section class="pv-section">
+                <div class="pv-section__head"><div><h2>账号信息</h2><p>账号身份只来自当前登录会话，不在这里修改显示名称。</p></div><span class="pv-badge pv-badge--info">学生</span></div>
+                <dl class="pv-settings-summary"><div><dt>显示名称</dt><dd>林同学</dd></div><div><dt>登录账号</dt><dd>student_demo</dd></div><div><dt>账号角色</dt><dd>学生</dd></div></dl>
+              </section>
+              <section class="pv-section">
+                <div class="pv-section__head"><div><h2>账号安全</h2><p>修改密码会撤销所有设备上的登录令牌，需要重新登录。</p></div></div>
+                <div class="pv-settings-form-grid"><label class="pv-field pv-field--wide"><span>当前密码</span><input class="pv-input" type="password"></label><label class="pv-field"><span>新密码</span><input class="pv-input" type="password"></label><label class="pv-field"><span>确认新密码</span><input class="pv-input" type="password"></label></div>
+                <div class="pv-settings-actions"><button class="pv-btn pv-btn--primary" type="button" data-action="toast" data-tone="success" data-message="演示环境不会真实修改密码">修改密码</button></div>
+              </section>
+            </div>
+          </section>
+        </div>
+
+        <div class="pv-overlay" id="settings-clear-credentials" role="dialog" aria-modal="true" aria-labelledby="settings-clear-title" aria-hidden="true">
+          <div class="pv-modal"><div class="pv-modal__head"><h2 id="settings-clear-title">清除模型凭据？</h2><button class="pv-icon-control" type="button" aria-label="关闭" data-action="close-modal" data-autofocus>×</button></div><div class="pv-modal__body"><p class="pv-modal__description">端点配置仍然保留，但下一次模型请求需要重新填写凭据。</p></div><div class="pv-modal__footer"><button class="pv-btn pv-btn--danger" type="button" data-action="close-modal" data-message="凭据已清除">确认清除</button><button class="pv-btn" type="button" data-action="close-modal">取消</button></div></div>
         </div>
       </section>
     </main>
