@@ -64,6 +64,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
   assert.doesNotMatch(html, /href="components.html">查看组件基线/)
   assert.doesNotMatch(html, /pv-settings-hero/)
+  assert.doesNotMatch(html, /工作栏 · 当前产物/)
   const settingsHead = html.match(/<header class="pv-settings-head"[\s\S]*?<\/header>/)?.[0] ?? ''
   const agentHead = html.match(/<header class="pv-agent-head"[\s\S]*?<\/header>/)?.[0] ?? ''
   assert.doesNotMatch(settingsHead, /pv-badge/)
@@ -94,7 +95,7 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-agent-workspace\[data-panel-open="true"\] \{ grid-template-columns: minmax\(520px, 1fr\)/)
   assert.match(css, /\.pv-message--user \.pv-message__body \{ width: fit-content; max-width: min\(72%, 760px\);/)
   assert.match(css, /scrollbar-color: var\(--pv-scrollbar-thumb\) transparent/)
-  assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding: var\(--pv-page-gutter\); overflow-x: hidden; overflow-y: auto;/)
+  assert.match(css, /\.pv-workspace-panel \{ position: relative; display: none; min-width: 0; min-height: 0; padding: 0; overflow-x: hidden; overflow-y: auto;/)
   assert.match(css, /body\[data-preview-page="shell"\] \{[\s\S]*?overflow: hidden;/)
   assert.match(css, /\.pv-shell-main \{[\s\S]*overflow-y: auto;/)
   assert.match(css, /\.pv-shell-main::-webkit-scrollbar-button,[\s\S]*display: none;/)
@@ -115,6 +116,7 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   const tokens = await read('styles/tokens.css')
   assert.match(tokens, /--pv-page-gutter: 32px;/)
   assert.match(css, /\.pv-workspace-panel__head \{ position: sticky; z-index: 3; top: 0;/)
+  assert.match(css, /\.pv-workspace-panel__head h2 \{ display: flex; min-height: var\(--pv-target\); align-items: center;/)
   assert.doesNotMatch(css, /\.pv-toast__close/)
   assert.match(css, /align-self: stretch;/)
 })

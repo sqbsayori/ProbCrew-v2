@@ -6,8 +6,8 @@
   <title>ProbCrew · 页面外壳预览</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="styles/tokens.css?v=20261205-shell-scroll-r7">
-  <link rel="stylesheet" href="styles/preview.css?v=20261205-shell-scroll-r7">
+  <link rel="stylesheet" href="styles/tokens.css?v=20261205-shell-scroll-r9">
+  <link rel="stylesheet" href="styles/preview.css?v=20261205-shell-scroll-r9">
 </head>
 <body data-preview-page="shell">
   <div class="pv-shell" data-shell-layout data-sidebar-collapsed="false">
@@ -83,7 +83,7 @@
 
         <aside class="pv-workspace-panel" id="assistant-workspace-panel" data-workspace-panel data-panel-kind="" aria-labelledby="workspace-panel-title" aria-hidden="true">
           <button class="pv-panel-resizer" type="button" data-panel-resizer role="separator" aria-label="调整右侧工作栏宽度" aria-orientation="vertical"></button>
-          <header class="pv-workspace-panel__head"><div><span class="pv-caption">工作栏 · 当前产物</span><h2 id="workspace-panel-title">课程证据</h2><p data-panel-subtitle>从对话中展开，不替换主会话。</p></div><button class="pv-icon-control" type="button" data-action="close-workspace-panel" aria-label="关闭右侧工作栏">×</button></header>
+          <header class="pv-workspace-panel__head"><div><h2 id="workspace-panel-title">课程证据</h2><p data-panel-subtitle>从对话中展开，不替换主会话。</p></div><button class="pv-icon-control" type="button" data-action="close-workspace-panel" aria-label="关闭右侧工作栏">×</button></header>
           <div class="pv-workspace-panel__body">
             <section class="pv-workspace-panel__content" data-panel-content="rag"><div class="pv-evidence"><div class="pv-evidence__head"><p class="pv-evidence__meta">《概率论与数理统计》 · 第一章 · 教材第 18–19 页</p><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开教材原始文件">打开原始文件</button></div><p class="pv-evidence__quote">先验概率与检测似然共同决定后验概率，低先验可能使阳性后的患病概率仍然较低。</p></div><div class="pv-notice pv-notice--info"><div class="pv-notice__body"><strong>本节结论</strong><p>阳性结果需要和基础患病率、灵敏度、假阳性率一起解释。</p></div></div></section>
             <section class="pv-workspace-panel__content" data-panel-content="visualization" hidden><div class="pv-stack"><span class="pv-badge pv-badge--info">贝叶斯更新</span><h3>阳性后的患病概率</h3><p class="pv-muted">参数修改只影响确定性图形结果，当前仍为预览数据。</p></div><div class="pv-panel-chart" aria-label="扩大的贝叶斯后验柱状图"><span style="height: 18%"></span><span style="height: 34%"></span><span style="height: 58%"></span><span style="height: 94%"></span><span style="height: 72%"></span><span style="height: 48%"></span></div><label class="pv-field"><span>疾病先验 · 1%</span><input class="pv-range" type="range" min="1" max="30" value="1"></label><label class="pv-field"><span>检测灵敏度 · 95%</span><input class="pv-range" type="range" min="50" max="99" value="95"></label><button class="pv-btn pv-btn--primary" type="button" data-action="toast" data-message="参数已应用到示例图表">应用参数</button></section>
@@ -173,6 +173,6 @@
   </div>
 
   <div class="pv-workspace-backdrop" data-workspace-backdrop hidden></div>
-  <script type="module" src="preview.js?v=20261205-shell-scroll-r7"></script>
+  <script type="module" src="preview.js?v=20261205-shell-scroll-r9"></script>
 </body>
 </html>
