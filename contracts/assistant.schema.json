@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.1",
+  "version": "v1.2",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/tutorState"},
@@ -132,6 +132,84 @@
         "create_checkpoint_questions"
       ]
     },
+    "assistantEvidenceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cite_id", "title", "quote"],
+      "properties": {
+        "cite_id": {"$ref": "#/definitions/citeId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "source_kind": {"type": "string", "enum": ["note", "exercise", "document"]},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 1200},
+        "page_start": {"type": ["integer", "null"], "minimum": 1},
+        "page_end": {"type": ["integer", "null"], "minimum": 1},
+        "pdf_page_start": {"type": ["integer", "null"], "minimum": 1},
+        "pdf_page_end": {"type": ["integer", "null"], "minimum": 1},
+        "heading_path": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {"type": "string", "maxLength": 200}
+        },
+        "open_url": {"type": "string", "maxLength": 2048}
+      }
+    },
+    "assistantEvidencePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {"$ref": "#/definitions/assistantEvidenceItem"}
+        }
+      }
+    },
+    "assistantTableColumn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+        "align": {"type": "string", "enum": ["left", "center", "right"]}
+      }
+    },
+    "assistantTableRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cells"],
+      "properties": {
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"type": "string", "maxLength": 500}
+        }
+      }
+    },
+    "assistantTablePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "columns", "rows"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "caption": {"type": "string", "maxLength": 300},
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/definitions/assistantTableColumn"}
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {"$ref": "#/definitions/assistantTableRow"}
+        },
+        "evidence_refs": {"$ref": "#/definitions/evidenceRefs"}
+      }
+    },
     "assistantArtifact": {
       "type": "object",
       "additionalProperties": false,
@@ -141,10 +219,28 @@
         "artifact_id": {"$ref": "#/definitions/identifier"},
         "artifact_kind": {
           "type": "string",
-          "enum": ["case", "visualization", "checkpoint", "journey_update", "memory_candidate", "tool_result"]
+          "enum": ["evidence", "case", "visualization", "table", "checkpoint", "journey_update", "memory_candidate", "tool_result"]
         },
         "payload": {"type": "object"}
-      }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"artifact_kind": {"const": "evidence"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/assistantEvidencePayload"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "case"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/caseSpec"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "visualization"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/visualizationSpec"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "table"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/assistantTablePayload"}}}
+        }
+      ]
     },
     "verificationState": {
       "type": "object",
@@ -524,10 +620,21 @@
       "case_spec 不包含 Journey 更新字段，案例打开/关闭/追问不得改变 Course Journey",
       "learning_profile 不得包含完整聊天历史、密钥、令牌或任意原始页面 DOM",
       "memory_candidate 的模型推断必须 requires_confirmation=true，用户删除后不得从摘要恢复",
-      "TutorState.tool_calls 最多 5 条，budget.replans_used 最多 2，budget.turns_used 最多 6"
-      ,"个人资产检索必须遵守 allow_personal_visualization_recall；关闭时只有用户主动带入的 selected_asset_id 可被使用"
+      "TutorState.tool_calls 最多 5 条，budget.replans_used 最多 2，budget.turns_used 最多 6",
+      "个人资产检索必须遵守 allow_personal_visualization_recall；关闭时只有用户主动带入的 selected_asset_id 可被使用",
+      "assistant_artifact.payload 必须与 artifact_kind 绑定：evidence/table 使用专用形状，case/visualization 必须分别符合 CaseSpec/VisualizationSpec",
+      "assistant_table.payload.rows[].cells 数量必须等于 columns 数量；前端不得执行单元格中的 HTML 或脚本"
     ]
   },
+  "x-changelog": [
+    {
+      "version": "v1.2",
+      "date": "2026-12-06",
+      "type": "兼容增量",
+      "change": "assistantArtifact 新增 evidence 与 table 两种 kind及专用 payload，case/visualization 绑定既有 spec 形状",
+      "compat": "只扩充 assistant_artifact 的允许形状，不新增端点、事件类型或工具；旧消费方遇到未知 Artifact 必须忽略"
+    }
+  ],
   "examples": [
     {
       "contract_type": "assistant_turn_request",
@@ -641,9 +748,86 @@
     },
     {
       "contract_type": "assistant_artifact",
-      "artifact_id": "artifact_demo",
+      "artifact_id": "artifact_evidence_demo",
+      "artifact_kind": "evidence",
+      "payload": {
+        "title": "RAG · 课程证据",
+        "items": [
+          {
+            "cite_id": "local-demo-c0001",
+            "title": "概率论与数理统计",
+            "source_kind": "document",
+            "quote": "先验概率与检测似然共同决定后验概率。",
+            "page_start": 18,
+            "page_end": 19,
+            "heading_path": ["第一章 概率论的基本概念", "§5 条件概率"],
+            "open_url": "/api/knowledge/documents/doc_demo/open"
+          }
+        ]
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_case_demo",
+      "artifact_kind": "case",
+      "payload": {
+        "contract_type": "case_spec",
+        "case_id": "case_demo",
+        "title": "疾病检测中的贝叶斯更新",
+        "learning_goal": "理解先验、似然和后验",
+        "real_world_context": "医院用检测结果估计患病概率。",
+        "assumptions": ["检测独立于其他疾病"],
+        "concept_ids": ["kc_bayes_formula"],
+        "problem": "已知先验和检测灵敏度，估计阳性后的患病概率。",
+        "analysis_steps": [
+          {"title": "写出先验", "explanation": "先列出患病率。", "evidence_refs": ["local-demo-c0001"]},
+          {"title": "写出似然", "explanation": "列出阳性条件下的概率。", "evidence_refs": ["local-demo-c0001"]}
+        ],
+        "conclusion": "后验由先验与似然共同决定。",
+        "prerequisites": ["kc_conditional_probability"],
+        "evidence_refs": ["local-demo-c0001"],
+        "visualization_hint": "bayes_update",
+        "source_status": "teacher_curated"
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_visualization_demo",
       "artifact_kind": "visualization",
-      "payload": {"visualization_id": "viz_bayes_demo"}
+      "payload": {
+        "contract_type": "visualization_spec",
+        "visualization_id": "viz_bayes_demo",
+        "kind": "bayes_update",
+        "title": "贝叶斯后验更新",
+        "concept_ids": ["kc_bayes_formula"],
+        "parameters": {
+          "hypotheses": [
+            {"label": "患病", "prior": 0.01, "likelihood": 0.95},
+            {"label": "未患病", "prior": 0.99, "likelihood": 0.05}
+          ]
+        },
+        "evidence_refs": ["local-demo-c0001"],
+        "explanation_points": ["先验低不代表后验一定低", "检测误差会改变后验"],
+        "renderer_version": "v1"
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_table_demo",
+      "artifact_kind": "table",
+      "payload": {
+        "title": "先验与后验对比",
+        "caption": "示意数据",
+        "columns": [
+          {"label": "指标", "align": "left"},
+          {"label": "概率", "align": "right"}
+        ],
+        "rows": [
+          {"cells": ["患病先验", "1.0%"]},
+          {"cells": ["阳性后患病", "16.1%"]}
+        ],
+        "evidence_refs": ["local-demo-c0001"]
+      }
     }
   ]
 }

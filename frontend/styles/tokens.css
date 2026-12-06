@@ -138,6 +138,8 @@
   --layout-sidebar-collapsed: 66px;
   --layout-topbar-height: 68px;
   --layout-content-wide: 1400px;
+  --layout-content-max: 1040px;
+  --layout-page-gutter: 32px;
   --layout-assistant-panel-width: 400px;
   --toast-width: 520px;
   --toast-offset: 12px;

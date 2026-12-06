@@ -456,3 +456,72 @@ body {
   .app-account-button { padding: 4px; border: 0; background: transparent; }
   .app-main { padding: var(--space-3); }
 }
+
+/* ---- 正式全高页面模式（设置 / 学习助手） ---------------------------------- */
+
+.app-sticky-head {
+  position: sticky;
+  z-index: 9;
+  top: 0;
+  background: var(--color-bg);
+}
+
+body[data-page-mode="settings"],
+body[data-page-mode="assistant"] {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-shell[data-page-mode="settings"],
+.app-shell[data-page-mode="assistant"] {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.app-shell[data-page-mode="settings"] .app-main,
+.app-shell[data-page-mode="assistant"] .app-main {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.app-shell[data-page-mode="settings"] .app-main {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--color-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.app-shell[data-page-mode="assistant"] .app-main { overflow: hidden; }
+
+.app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar,
+.app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar,
+.app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar { width: 8px; height: 8px; }
+.app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-track,
+.app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-track,
+.app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-track { background: transparent; }
+.app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-thumb,
+.app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-thumb,
+.app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-thumb { border-radius: var(--radius-pill); background: var(--color-scrollbar-thumb); }
+.app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-button,
+.app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-button,
+.app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-button { display: none; }
+
+@media (max-width: 900px) {
+  :root { --layout-page-gutter: var(--space-4); }
+  .app-shell[data-page-mode="settings"],
+  .app-shell[data-page-mode="assistant"] {
+    grid-template-areas: "topbar" "main";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  :root { --layout-page-gutter: var(--space-3); }
+}

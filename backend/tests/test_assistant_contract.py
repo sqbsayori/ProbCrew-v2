@@ -42,7 +42,7 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.1"
+    assert SCHEMA["version"] == "v1.2"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
@@ -93,3 +93,35 @@ def test_tool_call_rejects_unknown_tool() -> None:
     call = copy.deepcopy(SCHEMA["examples"][8])
     call["name"] = "execute_shell"
     assert list(_validator("toolCall").iter_errors(call))
+
+
+def test_assistant_artifacts_bind_payload_to_kind() -> None:
+    artifacts = [
+        example for example in SCHEMA["examples"]
+        if example.get("contract_type") == "assistant_artifact"
+    ]
+    assert {artifact["artifact_kind"] for artifact in artifacts} == {
+        "evidence", "case", "visualization", "table",
+    }
+    for artifact in artifacts:
+        assert not list(_validator("assistantArtifact").iter_errors(artifact))
+
+    mismatched = copy.deepcopy(next(
+        artifact for artifact in artifacts if artifact["artifact_kind"] == "table"
+    ))
+    mismatched["artifact_kind"] = "evidence"
+    assert list(_validator("assistantArtifact").iter_errors(mismatched))
+
+
+def test_assistant_table_rows_match_column_count() -> None:
+    artifact = next(
+        example for example in SCHEMA["examples"]
+        if example.get("contract_type") == "assistant_artifact"
+        and example.get("artifact_kind") == "table"
+    )
+    table = artifact["payload"]
+    assert all(len(row["cells"]) == len(table["columns"]) for row in table["rows"])
+
+    mismatch = copy.deepcopy(table)
+    mismatch["rows"][0]["cells"].append("多余单元格")
+    assert not all(len(row["cells"]) == len(mismatch["columns"]) for row in mismatch["rows"])

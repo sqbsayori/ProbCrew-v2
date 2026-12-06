@@ -416,6 +416,9 @@
     /** 登录页脱离业务外壳；业务页保持侧栏 + 顶栏布局。 */
     function paintShell(route) {
       shell?.classList.toggle('app-shell--auth', route.path === '/login')
+      const pageMode = route.path === '/assistant' ? 'assistant' : route.path === '/settings' ? 'settings' : 'default'
+      shell.dataset.pageMode = pageMode
+      document.body.dataset.pageMode = pageMode
     }
 
     function guardRoute(route) {

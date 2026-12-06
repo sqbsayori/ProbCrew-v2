@@ -26,8 +26,9 @@ import {
   setEndpoint,
   setModelKey,
   token,
+  user,
 } from '../../core/auth.js';
-import { card, notice } from '../../components/index.js';
+import { card, notice, statusBadge } from '../../components/index.js';
 
 if (!document.querySelector('link[data-settings-style]')) {
   document.head.append(el('link', {
@@ -38,14 +39,27 @@ if (!document.querySelector('link[data-settings-style]')) {
 }
 
 const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?(\/[^\s]*)?$/;
+const SETTINGS_TABS = Object.freeze([
+  { id: 'appearance', label: '界面与体验' },
+  { id: 'model', label: '模型连接' },
+  { id: 'privacy', label: '数据与个性化' },
+  { id: 'account', label: '账号与安全' },
+]);
 
 let settingsSeq = 0;
 
-function field(id, label, control, hint) {
-  return el('div', { class: 'settings-field' }, [
+function normalizeSettingsTab(value) {
+  if (value === 'notice') return 'privacy';
+  return SETTINGS_TABS.some((tab) => tab.id === value) ? value : 'appearance';
+}
+
+function field(id, label, control, hint, extraClass = '') {
+  return el('div', { class: `settings-field ${extraClass}`.trim() }, [
     el('label', { class: 'settings-field__label', for: id, text: label }),
     control,
-    hint ? el('p', { class: 'settings-field__hint', text: hint }) : null,
+    hint
+      ? (hint instanceof Node ? hint : el('p', { class: 'settings-field__hint', text: hint }))
+      : null,
   ].filter(Boolean));
 }
 
@@ -137,7 +151,6 @@ function uiPreferenceCard() {
     'aria-label': '学习助手右栏宽度',
   });
   const panelOutput = el('output', { class: 'settings-range__output', text: `${preferences.assistantPanelWidth} px` });
-  const collapsed = el('input', { id: 'settings-sidebar-collapsed', type: 'checkbox', checked: preferences.sidebarCollapsed });
   const weightButtons = [400, 500].map((weight) => el('button', {
     class: 'settings-segment__button', type: 'button', text: weight === 400 ? '标准' : '稍粗',
     'aria-pressed': String(preferences.fontWeight === weight),
@@ -159,7 +172,6 @@ function uiPreferenceCard() {
     panelOutput.textContent = `${panelWidth.value} px`;
     update({ assistantPanelWidth: Number(panelWidth.value) });
   });
-  collapsed.addEventListener('change', () => update({ sidebarCollapsed: collapsed.checked }));
   const reset = el('button', {
     class: 'button button--ghost', type: 'button', text: '恢复界面默认值',
     onclick: () => {
@@ -170,7 +182,6 @@ function uiPreferenceCard() {
       sidebarOutput.textContent = `${UI_PREFERENCE_DEFAULTS.sidebarWidth} px`;
       panelWidth.value = String(UI_PREFERENCE_DEFAULTS.assistantPanelWidth);
       panelOutput.textContent = `${UI_PREFERENCE_DEFAULTS.assistantPanelWidth} px`;
-      collapsed.checked = false;
       for (const button of weightButtons) button.setAttribute('aria-pressed', String(button.textContent === '标准'));
     },
   });
@@ -178,27 +189,58 @@ function uiPreferenceCard() {
     title: '界面与体验',
     description: '这些偏好仅保存在当前浏览器，不会写入学习画像或发送给模型。',
     body: el('div', { class: 'settings-ui-grid' }, [
-      el('label', { class: 'settings-range-field' }, [el('span', { text: '页面字号' }), fontScale, fontOutput]),
+      el('label', { class: 'settings-range-field' }, [
+        el('span', { class: 'settings-range-label' }, ['页面字号 · ', fontOutput]),
+        fontScale,
+      ]),
       el('div', { class: 'settings-field' }, [
         el('span', { class: 'settings-field__label', text: '内容字重' }),
         el('div', { class: 'settings-segment', role: 'group', 'aria-label': '内容字重' }, weightButtons),
       ]),
-      el('label', { class: 'settings-range-field' }, [el('span', { text: '左侧导航宽度' }), sidebarWidth, sidebarOutput]),
-      el('label', { class: 'settings-range-field' }, [el('span', { text: '学习助手右栏宽度' }), panelWidth, panelOutput]),
-      el('label', { class: 'settings-check', for: 'settings-sidebar-collapsed' }, [collapsed, el('span', { text: '默认折叠左侧导航' })]),
+      el('label', { class: 'settings-range-field' }, [
+        el('span', { class: 'settings-range-label' }, ['左侧导航宽度 · ', sidebarOutput]),
+        sidebarWidth,
+      ]),
+      el('label', { class: 'settings-range-field' }, [
+        el('span', { class: 'settings-range-label' }, ['学习助手右栏宽度 · ', panelOutput]),
+        panelWidth,
+      ]),
       el('div', { class: 'settings-actions' }, [reset]),
     ]),
   });
 }
 
-function buildPage(main, providers, current, noticeStatus, preferences, box) {
+function accountInfoCard() {
+  const current = user();
+  const displayName = current?.display_name || current?.username || '课程用户';
+  const roleLabel = current?.role === 'admin' ? '管理员' : '学生';
+  return card({
+    title: '账号信息',
+    badges: [statusBadge({ label: roleLabel, tone: 'muted' })],
+    description: '账号身份来自当前登录会话，不在此处修改显示名称。',
+    body: el('dl', { class: 'settings-account' }, [
+      el('div', {}, [el('dt', { text: '显示名称' }), el('dd', { text: displayName })]),
+      el('div', {}, [el('dt', { text: '登录账号' }), el('dd', { text: current?.username || '暂不可用' })]),
+      el('div', {}, [el('dt', { text: '账号角色' }), el('dd', { text: roleLabel })]),
+    ]),
+  });
+}
+
+function buildPage(main, providers, current, noticeStatus, preferences, box, route, providerError = '') {
   const providerSelect = el('select', { class: 'settings-field__input', id: 'settings-provider' },
     providers.map((item) => el('option', {
       value: item.provider,
       text: item.label,
       selected: current?.provider === item.provider,
     })));
-  if (!current?.provider && providers.length) providerSelect.value = providers[0].provider;
+  if (!providers.length) {
+    const savedProvider = String(current?.provider || '')
+    providerSelect.append(el('option', {
+      value: savedProvider,
+      text: savedProvider ? `${savedProvider}（供应商清单暂不可用）` : '供应商清单暂不可用',
+      selected: true,
+    }))
+  } else if (!current?.provider) providerSelect.value = providers[0].provider;
 
   const providerHint = el('p', { class: 'settings-field__hint' });
   const defaultOf = (id) => providers.find((item) => item.provider === id)?.default_base_url ?? '';
@@ -216,11 +258,26 @@ function buildPage(main, providers, current, noticeStatus, preferences, box) {
   const save = el('button', { class: 'button button--primary', type: 'submit', text: '保存配置' });
   const ping = el('button', { class: 'button', type: 'button', text: '保存并自检' });
   const clear = el('button', { class: 'button', type: 'button', text: '清除已保存凭据' });
+  if (!providers.length) {
+    providerSelect.disabled = true
+    modelInput.disabled = true
+    urlInput.disabled = true
+    keyInput.disabled = true
+    loopback.disabled = true
+    save.disabled = true
+    ping.disabled = true
+  }
   const oldPw = input('settings-old-pw', 'password');
   const newPw = input('settings-new-pw', 'password');
   const confirmPw = input('settings-confirm-pw', 'password');
   const changePw = el('button', { class: 'button button--primary', type: 'submit', text: '修改密码' });
   const securityBox = statusBox();
+  const endpointUnverified = () => showStatus(
+    box,
+    '端点仍未验证。点击“保存并自检”后会显示服务器返回的可操作结果。',
+    'warn',
+  );
+  if (providers.length && !providerError) endpointUnverified();
 
   function syncProviderHint() {
     const selected = providers.find((item) => item.provider === providerSelect.value);
@@ -262,22 +319,29 @@ function buildPage(main, providers, current, noticeStatus, preferences, box) {
       showStatus(box, '端点已保存，但还没有保存 Key —— 自检与答疑都会返回 model_key_missing。', 'warn');
       return false;
     }
-    showStatus(box, '配置已保存到本机浏览器（Key 不会写进聊天记录或日志）。', 'success');
+    showStatus(box, '配置已保存到本机浏览器，但端点仍未验证。点击“保存并自检”获取结果。', 'warn');
     return true;
   }
 
-  const form = el('form', { class: 'settings-form' }, [
-    field('settings-provider', '供应商', providerSelect, ''),
-    providerHint,
+  const form = el('form', { class: 'settings-form settings-form--model' }, [
+    field('settings-provider', '供应商', providerSelect, providerHint),
     field('settings-model', '模型名', modelInput, '例如 deepseek-chat；会拼进上游请求体。'),
-    field('settings-base-url', '端点地址', urlInput, '远程端点必须 https；本机端点仅单机部署可用。'),
-    el('label', { class: 'settings-check', for: 'settings-loopback' }, [
+    field('settings-base-url', '端点地址', urlInput, '远程端点必须 https；本机端点仅单机部署可用。', 'settings-form__wide'),
+    el('label', { class: 'settings-check settings-form__wide', for: 'settings-loopback' }, [
       loopback,
       el('span', { text: '允许本机端点（仅 PROBCREW_DEPLOYMENT=single 时服务端放行）' }),
     ]),
-    field('settings-model-key', '模型凭据（X-Model-Key）', keyInput, '只保存在本机浏览器，随请求头发送；不落库、不进日志。'),
-    el('div', { class: 'settings-actions' }, [save, ping, clear]),
+    field('settings-model-key', '模型凭据（X-Model-Key）', keyInput, '只保存在本机浏览器，随请求头发送；不落库、不进日志。', 'settings-form__wide'),
+    box,
+    el('div', { class: 'settings-actions settings-form__wide' }, [save, ping, clear]),
   ]);
+
+  for (const control of [providerSelect, modelInput, urlInput, keyInput, loopback]) {
+    control.addEventListener(control.type === 'checkbox' || control.tagName === 'SELECT' ? 'change' : 'input', () => {
+      if (!providers.length || providerError) return;
+      endpointUnverified();
+    });
+  }
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -391,28 +455,86 @@ function buildPage(main, providers, current, noticeStatus, preferences, box) {
   });
   noticeCard.dataset.settingsCard = 'notice';
 
-  mount(main, el('section', { class: 'page settings-page', dataset: { block: 'settings' } }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '设置' }),
-        el('p', { class: 'page__subtitle', text: '模型端点与凭据 · 外传告知（N14 · N15 · N16）' }),
-      ]),
+  const panels = {
+    appearance: el('div', { class: 'settings-panel-stack' }, [uiPreferenceCard()]),
+    model: el('div', { class: 'settings-panel-stack' }, [
+      card({
+        title: '模型连接',
+        description: '配置学习助手使用的端点。模型凭据只保存在当前浏览器。',
+        body: el('div', { class: 'settings-body' }, [
+          providerError || !providers.length
+            ? notice({
+              message: `模型供应商清单暂不可用，其他设置仍可正常使用。${providerError ? `原因：${providerError}` : ''}`,
+              tone: 'danger',
+            })
+            : null,
+          form,
+        ].filter(Boolean)),
+      }),
     ]),
-    el('div', { class: 'settings-grid' }, [
-      card({ title: '模型端点', body: el('div', { class: 'settings-body' }, [form, box]) }),
-      noticeCard,
+    privacy: el('div', { class: 'settings-panel-stack' }, [noticeCard, visualizationPreferenceCard(preferences, box)]),
+    account: el('div', { class: 'settings-panel-stack' }, [
+      accountInfoCard(),
       card({
         title: '账号安全',
+        description: '修改密码会撤销所有设备上的登录令牌，需要重新登录。',
         body: el('div', { class: 'settings-body' }, [
-          notice({ message: '修改密码会撤销本账号在所有设备上的登录令牌，需要重新登录。', tone: 'info' }),
+          notice({ message: '这是安全操作，修改完成后当前会话也会退出。', tone: 'info' }),
           securityForm,
           securityBox,
         ]),
       }),
-      visualizationPreferenceCard(preferences, box),
-      uiPreferenceCard(),
     ]),
-  ]));
+  }
+  for (const [id, panel] of Object.entries(panels)) {
+    panel.id = `settings-panel-${id}`
+    panel.className = 'settings-panel settings-panel-stack'
+    panel.setAttribute('role', 'tabpanel')
+    panel.setAttribute('aria-labelledby', `settings-tab-${id}`)
+  }
+
+  const tabButtons = SETTINGS_TABS.map((tab) => el('button', {
+    class: 'settings-tab', type: 'button', role: 'tab', id: `settings-tab-${tab.id}`,
+    'aria-controls': `settings-panel-${tab.id}`, 'aria-selected': 'false', text: tab.label,
+  }))
+  const activateTab = (value, { push = false } = {}) => {
+    const active = normalizeSettingsTab(value)
+    for (const button of tabButtons) {
+      const selected = button.id === `settings-tab-${active}`
+      button.setAttribute('aria-selected', String(selected))
+      button.tabIndex = selected ? 0 : -1
+    }
+    for (const [id, panel] of Object.entries(panels)) panel.hidden = id !== active
+    page.dataset.settingsTab = active
+    if (push) window.history.pushState(null, '', `#/settings?tab=${active}`)
+    main.scrollTo({ top: 0, behavior: 'auto' })
+  }
+  for (const button of tabButtons) button.addEventListener('click', () => activateTab(button.id.replace('settings-tab-', ''), { push: true }))
+  const tablist = el('nav', { class: 'settings-tabbar', role: 'tablist', 'aria-label': '设置分组' }, tabButtons)
+  tablist.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const current = tabButtons.findIndex((button) => button.getAttribute('aria-selected') === 'true')
+    const next = event.key === 'Home' ? 0
+      : event.key === 'End' ? tabButtons.length - 1
+        : event.key === 'ArrowRight' ? (current + 1) % tabButtons.length
+          : (current - 1 + tabButtons.length) % tabButtons.length
+    tabButtons[next].focus()
+    tabButtons[next].click()
+  })
+
+  const page = el('section', { class: 'page settings-page', dataset: { block: 'settings' } }, [
+    el('div', { class: 'settings-sticky app-sticky-head' }, [
+      el('header', { class: 'settings-page-head' }, [
+        el('h1', { class: 'settings-page-title', text: '设置' }),
+        el('p', { class: 'settings-page-description', text: '调整学习空间、模型连接与账号安全；界面偏好仅保存在当前浏览器。' }),
+      ]),
+      tablist,
+    ]),
+    el('div', { class: 'settings-panels' }, Object.values(panels)),
+  ])
+  activateTab(route.query?.tab)
+  mount(main, page)
 }
 
 export async function renderSettings(route = parse()) {
@@ -425,19 +547,19 @@ export async function renderSettings(route = parse()) {
   }
   const box = statusBox();
   try {
-    const [providerBody, noticeStatus, preferences] = await Promise.all([
-      get('/api/model/providers'),
+    const [providerResult, noticeStatus, preferences] = await Promise.all([
+      get('/api/model/providers', { silent: true }).then((body) => ({
+        providers: Array.isArray(body?.providers) ? body.providers : [],
+        error: '',
+      })).catch((error) => ({
+        providers: [],
+        error: error?.message || '读取失败',
+      })),
       get('/api/me/notice', { silent: true }).catch(() => null),
       get('/api/me/preferences', { silent: true }).catch(() => null),
     ]);
-    const providers = Array.isArray(providerBody?.providers) ? providerBody.providers : [];
-    if (!providers.length) throw new Error('供应商清单为空');
     if (seq !== settingsSeq) return;
-    buildPage(main, providers, endpoint(), noticeStatus, preferences, box);
-    if (route.query?.tab === 'notice') {
-      const target = qs('[data-settings-card="notice"]', main);
-      if (target) target.scrollIntoView({ block: 'start' });
-    }
+    buildPage(main, providerResult.providers, endpoint(), noticeStatus, preferences, box, route, providerResult.error);
   } catch (error) {
     if (seq !== settingsSeq) return;
     mount(main, el('section', { class: 'page settings-page' }, [

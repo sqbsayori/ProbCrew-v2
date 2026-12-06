@@ -3,8 +3,20 @@ import { el, mount, qs } from '../../core/dom.js'
 import { register } from '../../core/router.js'
 import { get, stream } from '../../core/api.js'
 import { endpoint, modelKey } from '../../core/auth.js'
-import { emptyState, evidenceCard, notice, renderMixedMath, skeleton } from '../../components/index.js'
+import {
+  assistantArtifactList,
+  emptyState,
+  evidenceCard,
+  notice,
+  renderMixedMath,
+  skeleton,
+} from '../../components/index.js'
 import { qaAvailability } from '../../core/model.js'
+import {
+  patchUiPreferences,
+  readUiPreferences,
+  UI_PREFERENCE_DEFAULTS,
+} from '../../core/ui-preferences.js'
 
 if (!document.querySelector('link[data-assistant-style]')) {
   document.head.append(el('link', {
@@ -17,6 +29,8 @@ if (!document.querySelector('link[data-assistant-style]')) {
 const EVIDENCE_LIMIT = 3
 const CONTEXT_MAX = 4000
 const HISTORY_LIMIT = 6
+const PANEL_WIDTH_MIN = 320
+const PANEL_WIDTH_MAX = 520
 const CITATION_REJECTED = '回答未通过课程引用校验，不能作为有依据的课程回答展示。'
 const FOLLOW_UP_PATTERN = /^(?:那|这个|这|它|上述|上面|前面|继续|再|还有|两者|二者|它们|其|区别|为什么|怎么|如何|能否|请再|换个说法)/
 
@@ -35,6 +49,7 @@ function createState() {
       error: '',
     },
     citationError: '',
+    artifacts: [],
   }
 }
 
@@ -115,7 +130,29 @@ function mergeEvidence(primary, secondary) {
   return merged
 }
 
-function historyView(history) {
+function evidenceArtifactFromHits(hits) {
+  const items = hits.slice(0, EVIDENCE_LIMIT).map((hit) => ({
+    cite_id: String(hit.cite_id || ''),
+    title: String(hit.title || '课程资料'),
+    source_kind: hit.source_kind || 'document',
+    quote: String(hit.snippet || hit.excerpt || ''),
+    page_start: hit.page_start ?? null,
+    page_end: hit.page_end ?? null,
+    pdf_page_start: hit.pdf_page_start ?? null,
+    pdf_page_end: hit.pdf_page_end ?? null,
+    heading_path: Array.isArray(hit.heading_path) ? hit.heading_path : [],
+    ...(hit.open_url ? { open_url: hit.open_url } : {}),
+  })).filter((item) => item.cite_id && item.quote)
+  if (!items.length) return null
+  return {
+    contract_type: 'assistant_artifact',
+    artifact_id: `evidence-${items[0].cite_id}`.slice(0, 128),
+    artifact_kind: 'evidence',
+    payload: { title: 'RAG · 课程证据', items },
+  }
+}
+
+function historyView(history, { onOpenEvidence } = {}) {
   if (!history.length) return null
   return el('div', { class: 'assistant-thread__history' }, history.flatMap((turn) => [
     el('article', { class: 'assistant-message assistant-message--user' }, [
@@ -125,13 +162,16 @@ function historyView(history) {
       el('div', { class: 'assistant-message__meta', text: '学习助手' }),
       el('div', { class: 'assistant-message__body' }, [
         turn.answer ? renderMixedMath(turn.answer) : el('p', { text: '本轮仅保留课程证据。' }),
+        assistantArtifactList(turn.artifacts, {
+          onOpenEvidence: () => onOpenEvidence?.(turn.hits),
+        }),
         el('p', {
           class: 'assistant__note',
           text: turn.status === 'ok'
             ? `已校验 ${turn.citations.length} 条引用`
             : turn.status === 'evidence_only' ? '仅保留了本轮证据' : '本轮回答未通过引用校验',
         }),
-      ]),
+      ].filter(Boolean)),
     ]),
   ]))
 }
@@ -153,12 +193,22 @@ function answerSteps(state) {
 
 function citationsBlock(state) {
   if (!state.answer.citations.length) return null
+  const evidence = new Map(state.hits.map((hit) => [String(hit.cite_id || ''), hit]))
   return el('div', { class: 'assistant__citations' }, [
     el('h3', { text: '本轮引用校验' }),
-    el('ul', {}, state.answer.citations.map((item) => el('li', {}, [
-      el('strong', { text: item.cite_id || '—' }),
-      el('blockquote', { text: item.quote || '引用摘录缺失' }),
-    ]))),
+    el('ul', {}, state.answer.citations.map((item) => {
+      const hit = evidence.get(String(item.cite_id || ''))
+      const pages = hit?.page_start
+        ? `教材第 ${hit.page_start}${hit.page_end && hit.page_end !== hit.page_start ? `–${hit.page_end}` : ''} 页`
+        : ''
+      const heading = Array.isArray(hit?.heading_path) && hit.heading_path.length
+        ? hit.heading_path.join(' / ')
+        : hit?.section || ''
+      return el('li', { dataset: { citeId: String(item.cite_id || '') } }, [
+        el('strong', { text: [hit?.title || '课程证据', pages, heading].filter(Boolean).join(' · ') }),
+        el('blockquote', { text: item.quote || '引用摘录缺失' }),
+      ])
+    })),
   ])
 }
 
@@ -201,22 +251,12 @@ function renderAnswer(state) {
   ].filter(Boolean))
 }
 
-function renderEvidence(state, openPanel) {
-  if (!state.hits.length) return null
-  return el('button', {
-    class: 'assistant-evidence-summary', type: 'button', onclick: () => openPanel(),
-  }, [
-    el('span', {}, [
-      el('strong', { text: '课程依据（RAG）' }),
-      el('span', { class: 'assistant__note', text: '查看页码、标题路径与原文入口' }),
-    ]),
-    el('span', { class: 'assistant-badge', text: `${state.hits.length} 条` }),
-  ])
-}
-
-function renderEvidencePanel(state) {
-  if (!state.hits.length) return emptyState({ title: '本轮暂无证据', hint: '完成一次课程检索后会在这里展示。' })
-  return el('div', { class: 'assistant__evidence-list' }, state.hits.map((hit) => evidenceCard(hit, { collapsed: false })))
+function renderEvidencePanel(hits) {
+  if (!hits.length) return emptyState({ title: '本轮暂无证据', hint: '完成一次课程检索后会在这里展示。' })
+  return el('div', { class: 'assistant__evidence-list' }, hits.map((hit) => evidenceCard(hit, {
+    collapsed: false,
+    compact: true,
+  })))
 }
 
 export function renderAssistant() {
@@ -232,31 +272,60 @@ export function renderAssistant() {
     class: 'assistant__input',
     rows: '3',
     maxlength: '2000',
-    placeholder: '输入课程知识问题，例如：贝叶斯公式解决什么问题？',
+    placeholder: '继续追问，或让我解释当前课程证据中的内容……',
     'aria-label': '课程知识问题',
   })
-  const submit = el('button', { class: 'button button--primary', type: 'submit', text: '检索并回答' })
+  const submit = el('button', {
+    class: 'assistant-composer__send', type: 'submit', text: '↑', 'aria-label': '发送课程问题', title: '发送',
+  })
   const status = el('div', { class: 'assistant__status', role: 'status', 'aria-live': 'polite' })
+  const statusSpinner = el('span', { class: 'assistant-status-spinner', 'aria-hidden': 'true' })
+  const statusText = el('span', { class: 'assistant-status-text' })
+  status.append(statusSpinner, statusText)
   const historySlot = el('div', { class: 'assistant__history-slot' })
   const userSlot = el('div', { class: 'assistant__user-slot' })
-  const evidenceSummarySlot = el('div', { class: 'assistant__evidence-summary-slot' })
   const panelContent = el('div', { class: 'assistant-workspace__panel-body' })
   const answer = el('div', { class: 'assistant__answer-slot' })
-  const contextRing = el('span', { class: 'assistant-context-ring', tabindex: '0', 'aria-label': '本次会话上下文 0/6 轮' })
+  const contextValue = el('span', { text: '0/6' })
+  const contextRing = el('button', {
+    class: 'assistant-context-ring', type: 'button', 'aria-label': '本次会话上下文 0/6 轮',
+    'aria-describedby': 'assistant-context-tip',
+  }, [contextValue])
+  const modelName = el('span', { class: 'assistant-model-name', text: '未配置模型' })
   const workspace = el('div', { class: 'assistant-workspace', 'data-panel-open': 'false' })
+  let syncInsets = () => {}
+  let panelPreferences = readUiPreferences()
+  let panelHits = []
   const panelClose = el('button', {
     class: 'app-icon-button', type: 'button', text: '×', 'aria-label': '关闭课程依据',
   })
-  const panel = el('aside', { class: 'assistant-workspace__panel', 'aria-label': '课程依据', 'aria-hidden': 'true' }, [
-    el('header', { class: 'assistant-workspace__panel-head' }, [
-      el('div', {}, [el('span', { class: 'assistant__note', text: '本轮证据' }), el('h2', { text: '课程依据（RAG）' })]),
+  const panelResizer = el('button', {
+    class: 'assistant-workspace__resizer',
+    type: 'button',
+    role: 'separator',
+    'aria-label': '调整课程依据栏宽度',
+    'aria-orientation': 'vertical',
+    'aria-valuemin': String(PANEL_WIDTH_MIN),
+    'aria-valuemax': String(PANEL_WIDTH_MAX),
+    'aria-valuenow': String(panelPreferences.assistantPanelWidth),
+    title: '拖动调整宽度；双击恢复默认；方向键微调',
+  })
+  const panel = el('aside', { class: 'assistant-workspace__panel', 'aria-label': '课程证据', 'aria-hidden': 'true' }, [
+    panelResizer,
+    el('header', { class: 'assistant-workspace__panel-head app-sticky-head' }, [
+      el('div', {}, [
+        el('h2', { text: '课程证据' }),
+        el('p', { text: '教材原文、页码与命中片段。' }),
+      ]),
       panelClose,
     ]),
     panelContent,
   ])
   const panelBackdrop = el('div', { class: 'assistant-workspace__backdrop' })
-  const openPanel = () => {
-    if (!state.hits.length) return
+  const openPanel = (hits = state.hits) => {
+    if (!hits.length) return
+    panelHits = hits
+    mount(panelContent, renderEvidencePanel(panelHits))
     workspace.dataset.panelOpen = 'true'
     panel.setAttribute('aria-hidden', 'false')
     panelBackdrop.classList.add('is-open')
@@ -266,6 +335,7 @@ export function renderAssistant() {
     workspace.dataset.panelOpen = 'false'
     panel.setAttribute('aria-hidden', 'true')
     panelBackdrop.classList.remove('is-open')
+    panelHits = []
     if (restoreFocus) input.focus()
   }
   panelClose.addEventListener('click', () => closePanel({ restoreFocus: true }))
@@ -274,9 +344,59 @@ export function renderAssistant() {
     if (event.key === 'Escape' && workspace.dataset.panelOpen === 'true') closePanel({ restoreFocus: true })
   })
 
+  const setPanelWidth = (value) => {
+    panelPreferences = patchUiPreferences(panelPreferences, { assistantPanelWidth: value })
+    panelResizer.setAttribute('aria-valuenow', String(panelPreferences.assistantPanelWidth))
+  }
+  let resizingPanel = false
+  const stopPanelResize = () => {
+    if (!resizingPanel) return
+    resizingPanel = false
+    document.body.style.cursor = ''
+    window.removeEventListener('pointermove', resizePanel)
+    window.removeEventListener('pointerup', stopPanelResize)
+    window.removeEventListener('pointercancel', stopPanelResize)
+  }
+  const resizePanel = (event) => {
+    if (!resizingPanel) return
+    event.preventDefault()
+    setPanelWidth(panel.getBoundingClientRect().right - event.clientX)
+  }
+  panelResizer.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    resizingPanel = true
+    panelPreferences = readUiPreferences()
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', resizePanel)
+    window.addEventListener('pointerup', stopPanelResize)
+    window.addEventListener('pointercancel', stopPanelResize)
+  })
+  panelResizer.addEventListener('dblclick', () => setPanelWidth(UI_PREFERENCE_DEFAULTS.assistantPanelWidth))
+  panelResizer.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      setPanelWidth(panelPreferences.assistantPanelWidth + 16)
+    }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      setPanelWidth(panelPreferences.assistantPanelWidth - 16)
+    }
+    if (event.key === 'Home') {
+      event.preventDefault()
+      setPanelWidth(PANEL_WIDTH_MIN)
+    }
+    if (event.key === 'End') {
+      event.preventDefault()
+      setPanelWidth(PANEL_WIDTH_MAX)
+    }
+  })
+
   const draw = () => {
     submit.disabled = state.phase === 'searching' || state.phase === 'generating'
     status.dataset.assistantState = state.phase
+    const busy = state.phase === 'searching' || state.phase === 'generating'
+    statusSpinner.hidden = !busy
+    status.setAttribute('aria-busy', String(busy))
     const labels = {
       idle: '尚未提问',
       searching: '正在检索课程证据…',
@@ -288,11 +408,14 @@ export function renderAssistant() {
       citation_rejected: '引用校验失败：不展示可信回答',
       error: '本轮回答失败',
     }
-    status.textContent = labels[state.phase] || '状态未知'
+    statusText.textContent = labels[state.phase] || '状态未知'
+    modelName.textContent = endpoint()?.model || '未配置模型'
     const active = state.phase !== 'idle'
     const completedHistory = active && history.at(-1)?.query === state.query ? history.slice(0, -1) : history
-    const currentHistory = historyView(completedHistory)
-    const currentEvidence = renderEvidence(state, openPanel)
+    const currentHistory = historyView(completedHistory, { onOpenEvidence: openPanel })
+    const currentArtifacts = assistantArtifactList(state.artifacts, {
+      onOpenEvidence: () => openPanel(state.hits),
+    })
     mount(historySlot, ...(currentHistory ? [currentHistory] : []))
     mount(userSlot, ...(active && state.query
       ? [el('article', { class: 'assistant-message assistant-message--user' }, [el('div', { class: 'assistant-message__body' }, [el('p', { text: state.query })])])]
@@ -302,22 +425,27 @@ export function renderAssistant() {
         el('div', { class: 'assistant-message__meta', text: '学习助手 · 课程证据优先' }),
         el('div', { class: 'assistant-message__body' }, [
           renderAnswer(state),
+          currentArtifacts,
           el('details', { class: 'assistant-process' }, [
             el('summary', { text: '检索与引用校验过程' }),
-            el('p', { class: 'assistant__note', text: status.textContent }),
+            el('p', { class: 'assistant__note', text: statusText.textContent }),
           ]),
-        ]),
+        ].filter(Boolean)),
       ])
       : emptyState({
         title: '从课程证据开始提问',
         hint: '例如：贝叶斯公式解决什么问题？全概率公式和贝叶斯公式有什么区别？',
       }))
-    mount(evidenceSummarySlot, ...(currentEvidence ? [currentEvidence] : []))
-    mount(panelContent, renderEvidencePanel(state))
     contextRing.style.setProperty('--context-progress', String(history.length / HISTORY_LIMIT))
     contextRing.setAttribute('aria-label', `本次会话上下文 ${history.length}/${HISTORY_LIMIT} 轮`)
     contextRing.title = `最近 ${history.length}/${HISTORY_LIMIT} 轮；不展示内部提示词`
+    contextValue.textContent = `${history.length}/${HISTORY_LIMIT}`
     if (!state.hits.length && workspace.dataset.panelOpen === 'true') closePanel()
+    if (active) window.requestAnimationFrame(() => {
+      const thread = qs('.assistant-thread', workspace)
+      if (thread) thread.scrollTop = thread.scrollHeight
+      syncInsets()
+    })
   }
 
   const remember = (turn) => {
@@ -335,7 +463,10 @@ export function renderAssistant() {
     if (!checked.ok || state.answer.finalAnswer.trim() === CITATION_REJECTED) {
       state.phase = 'citation_rejected'
       state.citationError = state.answer.finalAnswer.trim() === CITATION_REJECTED ? '' : checked.reason
-      remember({ query, answer: '', citations: [], hits: state.hits, status: 'citation_rejected' })
+      remember({
+        query, answer: '', citations: [], hits: state.hits,
+        artifacts: state.artifacts, status: 'citation_rejected',
+      })
       draw()
       return
     }
@@ -345,6 +476,7 @@ export function renderAssistant() {
       answer: state.answer.body || state.answer.finalAnswer,
       citations: state.answer.citations,
       hits: state.hits,
+      artifacts: state.artifacts,
       status: 'ok',
     })
     draw()
@@ -375,6 +507,8 @@ export function renderAssistant() {
       state.searchStatus = String(body?.status || '')
       const retrieved = Array.isArray(body?.hits) ? body.hits : []
       state.hits = followUp ? mergeEvidence(previous.hits, retrieved) : retrieved.slice(0, EVIDENCE_LIMIT)
+      const evidenceArtifact = evidenceArtifactFromHits(state.hits)
+      state.artifacts = evidenceArtifact ? [evidenceArtifact] : []
       if (!state.hits.length) {
         state.phase = state.searchStatus === 'unavailable' ? 'unavailable' : 'empty'
         draw()
@@ -384,7 +518,10 @@ export function renderAssistant() {
       const availability = qaAvailability(endpoint(), modelKey())
       if (!availability.available) {
         state.phase = 'evidence_only'
-        remember({ query, answer: '', citations: [], hits: state.hits, status: 'evidence_only' })
+        remember({
+          query, answer: '', citations: [], hits: state.hits,
+          artifacts: state.artifacts, status: 'evidence_only',
+        })
         draw()
         return
       }
@@ -427,8 +564,19 @@ export function renderAssistant() {
     }
   }
 
+  const contextWrap = el('span', { class: 'assistant-context-wrap' }, [
+    contextRing,
+    el('span', {
+      class: 'assistant-context-tip', id: 'assistant-context-tip', role: 'tooltip',
+      text: `本次会话保留最近 ${HISTORY_LIMIT} 轮问题与证据摘要；不保存或展示内部提示词。`,
+    }),
+  ])
   const form = el('form', { class: 'assistant__form' }, [
-    el('div', { class: 'assistant-composer__row' }, [input, submit]),
+    input,
+    el('div', { class: 'assistant-composer__foot' }, [
+      el('div', { class: 'assistant-composer__identity' }, [contextWrap, modelName]),
+      el('div', { class: 'assistant-composer__submit-group' }, [status, submit]),
+    ]),
   ])
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -436,7 +584,7 @@ export function renderAssistant() {
   })
 
   const clear = el('button', {
-    class: 'button', type: 'button', text: '新会话',
+    class: 'button button--primary', type: 'button', text: '＋ 新对话',
     onclick: () => {
       controller?.abort()
       runSeq += 1
@@ -449,47 +597,43 @@ export function renderAssistant() {
     },
   })
 
-  workspace.append(
-    el('div', { class: 'assistant-workspace__main' }, [
-      el('div', { class: 'assistant-thread', 'aria-live': 'polite' }, [
-        historySlot,
-        userSlot,
-        answer,
-        evidenceSummarySlot,
-      ]),
-      el('div', { class: 'assistant-composer' }, [
-        form,
-        el('div', { class: 'assistant-composer__meta' }, [
-          status,
-          el('span', { class: 'assistant-context-wrap' }, [
-            contextRing,
-            el('span', { class: 'assistant-context-tip', text: `本次会话保留最近 ${HISTORY_LIMIT} 轮问题与证据摘要；不保存或展示内部提示词。` }),
-          ]),
-        ]),
-        el('p', { class: 'assistant__note', text: '这里只处理课程知识问答；没有课程证据时不会生成可信回答。' }),
-      ]),
+  const head = el('header', { class: 'assistant-head app-sticky-head' }, [
+    el('div', { class: 'assistant-head__copy' }, [
+      el('h1', { text: '学习助手' }),
+      el('p', { text: '当前课程上下文会随每轮请求最小化发送。' }),
     ]),
-    panel,
-  )
-
-  const page = el('section', { class: 'page assistant-page' }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '学习助手' }),
-        el('p', { class: 'page__subtitle', text: '专注课程知识问答 · 每个回答都核对教材依据' }),
-      ]),
-      el('div', { class: 'page__toolbar' }, [
-        clear,
-        el('a', { class: 'button', href: '#/knowledge', text: '查看知识点' }),
-        el('a', { class: 'button', href: '#/settings?tab=model', text: '模型设置' }),
-      ]),
-    ]),
-    workspace,
-    panelBackdrop,
+    el('div', { class: 'assistant-head__actions' }, [clear]),
   ])
+  const messages = el('div', { class: 'assistant-thread__content', 'data-assistant-messages': '' }, [
+    historySlot,
+    userSlot,
+    answer,
+  ])
+  const messageLog = el('div', {
+    class: 'assistant-thread__messages', role: 'log', 'aria-live': 'polite', 'aria-label': '课程问答记录',
+  }, [messages])
+  const thread = el('div', { class: 'assistant-thread' }, [head, messageLog])
+  const composer = el('div', { class: 'assistant-composer' }, [form])
+  const workspaceMain = el('div', { class: 'assistant-workspace__main' }, [thread, composer])
+  syncInsets = () => {
+    const composerHeight = composer.getBoundingClientRect().height
+    if (!composerHeight) return
+    const gutter = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--layout-page-gutter')) || 0
+    workspaceMain.style.setProperty('--assistant-composer-inset', `${Math.ceil(composerHeight + gutter + 12)}px`)
+  }
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(syncInsets)
+    observer.observe(composer)
+  }
+  window.addEventListener('resize', syncInsets)
+  workspace.append(workspaceMain, panel)
+
+  const page = el('section', { class: 'assistant-page', dataset: { block: 'assistant' } }, [workspace, panelBackdrop])
 
   draw()
   mount(main, page)
+  syncInsets()
+  window.requestAnimationFrame(syncInsets)
 }
 
 register('#/assistant', renderAssistant)

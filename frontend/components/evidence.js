@@ -9,7 +9,7 @@ if (!document.querySelector('link[data-katex-style]')) {
   }))
 }
 
-export function evidenceCard(hit, { collapsed = false } = {}) {
+export function evidenceCard(hit, { collapsed = false, compact = false } = {}) {
   const kind = { note: '笔记', exercise: '习题', document: '本地资料' }[hit?.source_kind] || '课程资料'
   const source = typeof hit?.source_url === 'string' && hit.source_url
     ? el('a', { href: hit.source_url, target: '_blank', rel: 'noopener noreferrer', text: '查看原始来源' })
@@ -36,25 +36,31 @@ export function evidenceCard(hit, { collapsed = false } = {}) {
   const pdfPages = hit?.pdf_page_start && hit.pdf_page_start !== hit.page_start
     ? `PDF 第 ${hit.pdf_page_start}${hit.pdf_page_end && hit.pdf_page_end !== hit.pdf_page_start ? `–${hit.pdf_page_end}` : ''} 页`
     : null
+  const sourceMeta = compact
+    ? null
+    : `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`
   return el('details', { class: 'evidence-card', open: !collapsed }, [
     el('summary', { class: 'evidence-card__summary' }, [
       el('div', { class: 'evidence-card__head' }, [
-        el('strong', { text: hit?.title || hit?.cite_id || '课程证据' }),
-        el('span', { class: 'evidence-card__kind', text: kind }),
-      ]),
+        el('strong', { text: hit?.title || (compact ? '课程证据' : hit?.cite_id) || '课程证据' }),
+        compact ? null : el('span', { class: 'evidence-card__kind', text: kind }),
+      ].filter(Boolean)),
       el('span', {
         class: 'evidence-card__summary-meta',
-        text: [hit?.cite_id || '—', printedPages, path || '—'].filter(Boolean).join(' · '),
+        text: [compact ? null : hit?.cite_id || '—', printedPages, path || '—'].filter(Boolean).join(' · '),
       }),
       el('span', { class: 'evidence-card__toggle', text: '原文与详情' }),
     ]),
     el('div', { class: 'evidence-card__details' }, [
-      el('p', { class: 'evidence-card__meta', text: [hit?.cite_id || '—', printedPages, pdfPages, path || '—'].filter(Boolean).join(' · ') }),
+      el('p', {
+        class: 'evidence-card__meta',
+        text: [compact ? null : hit?.cite_id || '—', printedPages, pdfPages, path || '—'].filter(Boolean).join(' · '),
+      }),
       el('div', { class: 'evidence-card__body' }, [renderMixedMath(hit?.excerpt || hit?.snippet || '证据正文暂不可用')]),
       el('p', { class: 'evidence-card__source' }, [
         source,
-        source ? ' · ' : null,
-        `${hit?.license || '许可未知'} · ${hit?.source_path || hit?.source_rev || '路径未知'}`,
+        source && sourceMeta ? ' · ' : null,
+        sourceMeta,
       ].filter(Boolean)),
     ]),
   ])
