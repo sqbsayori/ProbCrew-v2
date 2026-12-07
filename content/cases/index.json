@@ -1,0 +1,9 @@
+{
+  "rev": "cases-2026.12.06",
+  "items": [
+    {
+      "case_id": "case_bayes_screening",
+      "file": "case_bayes_screening.json"
+    }
+  ]
+}

@@ -466,14 +466,23 @@ body {
   background: var(--color-bg);
 }
 
+html[data-page-mode="settings"],
+html[data-page-mode="cases"],
+html[data-page-mode="assistant"] {
+  height: 100%;
+  overflow: hidden;
+}
+
 body[data-page-mode="settings"],
+body[data-page-mode="cases"],
 body[data-page-mode="assistant"] {
-  height: 100vh;
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
 
 .app-shell[data-page-mode="settings"],
+.app-shell[data-page-mode="cases"],
 .app-shell[data-page-mode="assistant"] {
   height: 100vh;
   height: 100dvh;
@@ -483,13 +492,15 @@ body[data-page-mode="assistant"] {
 }
 
 .app-shell[data-page-mode="settings"] .app-main,
+.app-shell[data-page-mode="cases"] .app-main,
 .app-shell[data-page-mode="assistant"] .app-main {
   height: 100%;
   min-height: 0;
   padding: 0;
 }
 
-.app-shell[data-page-mode="settings"] .app-main {
+.app-shell[data-page-mode="settings"] .app-main,
+.app-shell[data-page-mode="cases"] .app-main {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -500,21 +511,26 @@ body[data-page-mode="assistant"] {
 .app-shell[data-page-mode="assistant"] .app-main { overflow: hidden; }
 
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar,
+.app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar { width: 8px; height: 8px; }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-track,
+.app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-track,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-track,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-track { background: transparent; }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-thumb,
+.app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-thumb { border-radius: var(--radius-pill); background: var(--color-scrollbar-thumb); }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-button,
+.app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-button,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-button,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-button { display: none; }
 
 @media (max-width: 900px) {
   :root { --layout-page-gutter: var(--space-4); }
   .app-shell[data-page-mode="settings"],
+  .app-shell[data-page-mode="cases"],
   .app-shell[data-page-mode="assistant"] {
     grid-template-areas: "topbar" "main";
     grid-template-columns: minmax(0, 1fr);

@@ -2,7 +2,7 @@
 import { el, mount, qs } from '../../core/dom.js'
 import { register } from '../../core/router.js'
 import { get, stream } from '../../core/api.js'
-import { endpoint, modelKey } from '../../core/auth.js'
+import { endpoint, modelKey, user } from '../../core/auth.js'
 import {
   assistantArtifactList,
   emptyState,
@@ -33,6 +33,47 @@ const PANEL_WIDTH_MIN = 320
 const PANEL_WIDTH_MAX = 520
 const CITATION_REJECTED = '回答未通过课程引用校验，不能作为有依据的课程回答展示。'
 const FOLLOW_UP_PATTERN = /^(?:那|这个|这|它|上述|上面|前面|继续|再|还有|两者|二者|它们|其|区别|为什么|怎么|如何|能否|请再|换个说法)/
+const ASSISTANT_HISTORY_PREFIX = 'probc v2.assistant.history.v1'
+
+function assistantHistoryKey() {
+  return `${ASSISTANT_HISTORY_PREFIX}:${user()?.user_id || 'anonymous'}`
+}
+
+function normalizeStoredHistory(value) {
+  if (!Array.isArray(value)) return []
+  return value.filter((turn) => turn && typeof turn.query === 'string').slice(-HISTORY_LIMIT).map((turn) => ({
+    query: String(turn.query).slice(0, 2000),
+    answer: String(turn.answer || '').slice(0, 12000),
+    citations: Array.isArray(turn.citations) ? turn.citations : [],
+    hits: Array.isArray(turn.hits) ? turn.hits.slice(0, EVIDENCE_LIMIT) : [],
+    artifacts: Array.isArray(turn.artifacts) ? turn.artifacts.slice(0, 8) : [],
+    status: String(turn.status || 'evidence_only').slice(0, 64),
+  }))
+}
+
+function loadAssistantHistory() {
+  try {
+    return normalizeStoredHistory(JSON.parse(localStorage.getItem(assistantHistoryKey()) || '[]'))
+  } catch {
+    return []
+  }
+}
+
+function saveAssistantHistory(history) {
+  try {
+    localStorage.setItem(assistantHistoryKey(), JSON.stringify(normalizeStoredHistory(history)))
+  } catch {
+    /* localStorage 不可用时只保留当前内存会话。 */
+  }
+}
+
+function clearAssistantHistory() {
+  try {
+    localStorage.removeItem(assistantHistoryKey())
+  } catch {
+    /* 同上。 */
+  }
+}
 
 function createState() {
   return {
@@ -264,7 +305,7 @@ export function renderAssistant() {
   if (!main) return
 
   let state = createState()
-  let history = []
+  let history = loadAssistantHistory()
   let controller = null
   let runSeq = 0
 
@@ -450,6 +491,7 @@ export function renderAssistant() {
 
   const remember = (turn) => {
     history = [...history, turn].slice(-HISTORY_LIMIT)
+    saveAssistantHistory(history)
   }
 
   const finishAnswer = (token, query) => {
@@ -589,6 +631,7 @@ export function renderAssistant() {
       controller?.abort()
       runSeq += 1
       history = []
+      clearAssistantHistory()
       state = createState()
       input.value = ''
       if (workspace.dataset.panelOpen === 'true') closePanel()

@@ -79,7 +79,7 @@ test('formal assistant keeps the fixed thread, composer, and keyboard-resizable 
 test('assistant artifact contract and renderer cover the four approved embedded kinds', async () => {
   const contract = JSON.parse(await read('../contracts/assistant.schema.json'))
   const renderer = await read('components/assistant-artifact.js')
-  assert.equal(contract.version, 'v1.2')
+  assert.equal(contract.version, 'v1.3')
   for (const kind of ['evidence', 'case', 'visualization', 'table']) {
     assert.ok(contract.definitions.assistantArtifact.properties.artifact_kind.enum.includes(kind))
     assert.match(renderer, new RegExp(`artifact_kind === '${kind}'`))
@@ -88,4 +88,13 @@ test('assistant artifact contract and renderer cover the four approved embedded 
   assert.ok(contract.definitions.assistantTablePayload)
   assert.match(renderer, /artifact_kind === 'table'/)
   assert.doesNotMatch(renderer, /innerHTML/)
+})
+
+test('assistant conversation history persists per user until new conversation', async () => {
+  const source = await read('features/assistant/index.js')
+  assert.match(source, /probc v2\.assistant\.history\.v1/)
+  assert.match(source, /user\(\)\?\.user_id/)
+  assert.match(source, /let history = loadAssistantHistory\(\)/)
+  assert.match(source, /saveAssistantHistory\(history\)/)
+  assert.match(source, /clearAssistantHistory\(\)/)
 })

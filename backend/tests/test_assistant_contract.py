@@ -42,33 +42,33 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.2"
+    assert SCHEMA["version"] == "v1.3"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
     names = SCHEMA["definitions"]["toolName"]["enum"]
     tools = SCHEMA["x-tool-contracts"]
     declared = {key for key in tools if key != "description"}
-    assert len(names) == 16
-    assert len(set(names)) == 16
+    assert len(names) == 18
+    assert len(set(names)) == 18
     assert set(names) == declared
     assert all(tools[name]["input"] and tools[name]["output"] for name in names)
 
 
-def test_case_spec_requires_course_evidence_and_rejects_journey_fields() -> None:
+def test_case_spec_requires_whitelisted_steps_and_rejects_journey_fields() -> None:
     example = copy.deepcopy(SCHEMA["examples"][3])
-    no_evidence = copy.deepcopy(example)
-    no_evidence["evidence_refs"] = []
-    assert list(_validator("caseSpec").iter_errors(no_evidence))
+    no_steps = copy.deepcopy(example)
+    no_steps["steps"] = []
+    assert list(_validator("caseSpec").iter_errors(no_steps))
 
     with_journey = copy.deepcopy(example)
     with_journey["journey_stage"] = "chapter_guide"
     assert list(_validator("caseSpec").iter_errors(with_journey))
 
 
-def test_case_analysis_step_requires_its_own_evidence() -> None:
+def test_case_block_types_are_whitelisted() -> None:
     example = copy.deepcopy(SCHEMA["examples"][3])
-    example["analysis_steps"][0]["evidence_refs"] = []
+    example["steps"][0]["blocks"][0]["type"] = "arbitrary_script"
     assert list(_validator("caseSpec").iter_errors(example))
 
 

@@ -3,7 +3,8 @@
  *
  * `docs/02 §7.4` 的"存哪"表把三样东西判给 `localStorage`，**键名是它写死的**：
  * `dsh.token`（会话令牌）· `dsh.model_key`（模型凭据，N14）· `dsh.endpoint`（端点配置，N16）。
- * ★ 本模块**只动这三个键**：`localStorage` 里多出第四个键，就是一次没记账的口径扩张。
+ * ★ 本模块**只动这三个键**；功能模块不得复用认证键。学习助手当前会话使用独立的
+ *   `probc v2.assistant.history.v1:<user_id>`，由该功能自身清理并在文档中记账。
  *
  * ★ **当前用户不落 `localStorage`** —— §7.4 的表里没有它。外壳启动时用令牌调用
  * `GET /api/me` 恢复用户；在响应回来之前 `role()` 是 `null`。

@@ -34,6 +34,8 @@ __all__ = [
     "ChatContextRef",
     "ChatEndpoint",
     "ChatRequest",
+    "CaseCheckpointAttempt",
+    "CaseBrowseStateUpdate",
     "GradeRequest",
     "HintRequest",
     "HitlResolvedRequest",
@@ -257,3 +259,24 @@ class VisualizationPreferencePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     allow_personal_visualization_recall: bool
+
+
+class CaseBrowseStateUpdate(BaseModel):
+    """保存案例当前位置与已浏览部分；不表达是否完成或掌握。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_step_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
+    visited_step_ids: "list[str]" = Field(default_factory=list, max_length=20)
+    prediction_choice: "str | None" = Field(default=None, max_length=64)
+    parameter_snapshot: dict = Field(default_factory=dict)
+    hint_count: int = Field(default=0, ge=0, le=1000)
+
+
+class CaseCheckpointAttempt(BaseModel):
+    """提交案例检查题；正确选项和反馈只在服务端保存。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
+    hint_used: bool = False

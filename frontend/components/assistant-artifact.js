@@ -34,6 +34,13 @@ function actionButton(label, callback) {
   })
 }
 
+function actionLink(label, href) {
+  if (!href) return null
+  return el('a', {
+    class: 'assistant-artifact__action', href, text: label,
+  })
+}
+
 function evidenceCard(artifact, { onOpenEvidence } = {}) {
   const items = Array.isArray(artifact?.payload?.items) ? artifact.payload.items : []
   const first = items[0]
@@ -75,7 +82,9 @@ function caseCard(artifact, { onOpenArtifact } = {}) {
   return artifactShell({
     kind: 'case',
     title: `案例 · ${payload.title}`,
-    action: typeof onOpenArtifact === 'function' ? actionButton('查看案例', () => onOpenArtifact(artifact)) : null,
+    action: typeof onOpenArtifact === 'function'
+      ? actionButton('查看案例', () => onOpenArtifact(artifact))
+      : actionLink('查看案例', `#/cases?case=${encodeURIComponent(payload.case_id)}`),
     children: [
       el('div', { class: 'assistant-artifact__body' }, [
         renderMixedMath(payload.real_world_context || payload.problem || payload.conclusion || ''),

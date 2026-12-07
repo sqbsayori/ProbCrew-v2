@@ -10,12 +10,11 @@
 - ``wrong_page`` / ``progress``：错题本（C6 + C2）与进度（C8）的读回面；
 - ``count_hints`` / ``next_attempt_no``：**服务端派生值**，从不读请求体（`docs/02 §4.3-⑥`）。
 
-★ **四张 per-user 表**（`docs/02 §3.1`）：``student_qa_log`` · ``student_hint_log`` ·
-``student_attempt`` · ``student_mastery``。★ ``student_audit`` **不在此列** —— 它天然跨用户，
+★ **per-user 表**（`docs/02 §3.1`）：问答、提示、作答、掌握度、偏好、可视化资产、
+案例进度和案例检查尝试。★ ``student_audit`` **不在此列** —— 它天然跨用户，
 且已裁定**删除时保留**（`docs/02 §3.1`；契约里对应 `deleteResult.audit_rows_retained`）。
 
-**键名口径**：对外一律用契约的短键（``qa_log`` / ``hint_log`` / ``attempt`` / ``mastery``），
-不把 ``student_`` 前缀漏到响应里 —— `deleteResult.deleted_rows` 的键是这四个。
+**键名口径**：对外一律用契约的短键，不把 ``student_`` 前缀漏到响应里。
 """
 from __future__ import annotations
 
@@ -60,6 +59,8 @@ COUNTER_TABLES: tuple[str, ...] = (
     "mastery",
     "preference",
     "visualization_asset",
+    "case_progress",
+    "case_attempt",
 )
 
 _TABLE_BY_KEY: dict[str, str] = {
@@ -69,6 +70,8 @@ _TABLE_BY_KEY: dict[str, str] = {
     "mastery": "student_mastery",
     "preference": "student_preference",
     "visualization_asset": "student_visualization_asset",
+    "case_progress": "student_case_progress",
+    "case_attempt": "student_case_attempt",
 }
 
 

@@ -195,7 +195,7 @@ def test_replay_purges_rows_and_keeps_the_account_deleted(env: Path) -> None:
     finally:
         conn.close()
 
-    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0}
+    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0}
 
     conn = db.initialize()
     try:
@@ -245,4 +245,4 @@ def test_replay_merges_backup_snapshots(env: Path) -> None:
     finally:
         conn.close()
     assert summary == {"tombstones": 1, "applied": 1, "missing": 0}
-    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0}
+    assert _rows(user_id) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0}
