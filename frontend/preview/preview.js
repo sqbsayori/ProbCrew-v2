@@ -453,6 +453,16 @@ function handleAction(event) {
     if (!group) return
     for (const button of group.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === target))
     showToast(`已切换到“${target.textContent.trim()}”`, 'info')
+  } else if (action === 'choice-select') {
+    const group = target.closest('[data-choice-group]')
+    if (!group) return
+    for (const button of group.querySelectorAll('[role="radio"]')) {
+      const selected = button === target
+      button.setAttribute('aria-checked', String(selected))
+      button.tabIndex = selected ? 0 : -1
+    }
+    const output = group.closest('.pv-demo-block')?.querySelector('[data-choice-output]')
+    if (output) output.textContent = `当前选择：${target.dataset.choiceLabel || target.textContent.trim()}`
   } else if (action === 'save-icon') {
     const saved = target.dataset.saved !== 'true'
     target.dataset.saved = String(saved)
@@ -485,6 +495,36 @@ function initializeTabKeyboard() {
         tabs[nextIndex].click()
       })
     }
+  }
+}
+
+function initializeChoiceGroups() {
+  for (const group of document.querySelectorAll('[data-choice-group]')) {
+    const choices = [...group.querySelectorAll('[role="radio"]')]
+    for (const [index, choice] of choices.entries()) {
+      choice.addEventListener('keydown', (event) => {
+        let nextIndex = null
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % choices.length
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + choices.length) % choices.length
+        else if (event.key === 'Home') nextIndex = 0
+        else if (event.key === 'End') nextIndex = choices.length - 1
+        if (nextIndex === null) return
+        event.preventDefault()
+        choices[nextIndex].focus()
+        choices[nextIndex].click()
+      })
+    }
+  }
+}
+
+function initializeParameterControls() {
+  for (const control of document.querySelectorAll('[data-parameter-control]')) {
+    const input = control.querySelector('[data-parameter-range]')
+    const output = control.querySelector('[data-parameter-output]')
+    if (!input || !output) continue
+    const update = () => { output.value = `${input.value}%` }
+    input.addEventListener('input', update)
+    update()
   }
 }
 
@@ -627,6 +667,8 @@ document.addEventListener('click', handleAction)
 initializePreferenceControls()
 initializeAgentInsets()
 initializeTabKeyboard()
+initializeChoiceGroups()
+initializeParameterControls()
 initializeSearchFilter()
 initializeSidebarResize()
 initializeWorkspacePanelResize()

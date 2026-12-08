@@ -421,7 +421,8 @@
       shell?.classList.toggle('app-shell--auth', route.path === '/login')
       const pageMode = route.path === '/assistant' ? 'assistant'
         : route.path === '/settings' ? 'settings'
-          : route.path === '/cases' ? 'cases' : 'default'
+          : route.path === '/cases' ? 'cases'
+            : route.path === '/visualizations' ? 'visualizations' : 'default'
       shell.dataset.pageMode = pageMode
       document.documentElement.dataset.pageMode = pageMode
       document.body.dataset.pageMode = pageMode

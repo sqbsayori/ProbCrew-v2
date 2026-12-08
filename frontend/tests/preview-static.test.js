@@ -28,6 +28,10 @@ test('component preview includes interactive states and teaching content', async
     'data-font-scale', 'data-font-weight', 'data-action="open-modal"',
     'data-action="open-drawer"', 'data-action="toast"', 'data-tabs',
     'data-table-filter', 'data-katex', 'data-action="save-icon"',
+    'data-action="choice-select"', 'data-choice-group', 'data-parameter-control',
+    'ui-resource-card', 'ui-choice-group', 'ui-feedback--danger',
+    'ui-formula', 'ui-formula__title', 'ui-resource-card__knowledge',
+    'ui-step-progress', 'ui-chart', 'ui-tree',
     'pv-modal__body', 'pv-modal__footer', 'pv-popover__body', 'pv-popover__footer',
   ]) assert.ok(html.includes(marker), marker)
   for (const marker of ['pv-embed-card--rag', 'pv-embed-card--visualization', 'pv-embed-card--case', 'pv-embed-card--table']) {
@@ -36,6 +40,9 @@ test('component preview includes interactive states and teaching content', async
   assert.doesNotMatch(html, /内容哈希|6c957b63cf80/)
   assert.doesNotMatch(html, /现实情境/)
   assert.doesNotMatch(html, /class="pv-artifact"/)
+  assert.doesNotMatch(html, /ui-resource-card__(?:body|meta|question)/)
+  assert.doesNotMatch(html, /ui-feedback__icon/)
+  assert.doesNotMatch(html, /ui-badge--muted">(?:案例|可视化)</)
   assert.match(html, /RAG · 课程证据/)
 })
 
@@ -117,6 +124,12 @@ test('non-token preview CSS contains no hardcoded color literals', async () => {
   assert.match(css, /\.pv-shell-sidebar \{ grid-area: sidebar;.*overflow-x: hidden;/)
   assert.match(css, /\.pv-sidebar-resizer \{ position: absolute; top: 0; right: 0;/)
   assert.match(css, /\.pv-panel-resizer \{ position: absolute; z-index: 2; top: 0; bottom: 0; left: 0;/)
+  assert.match(css, /\.ui-resource-card \{[\s\S]*?min-height: 190px;/)
+  assert.match(css, /\.ui-choice\[aria-checked="true"\]/)
+  assert.match(css, /\.ui-feedback--danger/)
+  assert.match(css, /\.ui-formula__title \{ font-size: var\(--pv-font-lg\); font-weight: 700;/)
+  assert.match(css, /\.ui-chart__plot \{ position: relative;/)
+  assert.match(css, /\.ui-tree__branches \{ position: relative;/)
   const tokens = await read('styles/tokens.css')
   assert.match(tokens, /--pv-page-gutter: 32px;/)
   assert.match(css, /\.pv-workspace-panel__head \{ position: sticky; z-index: 3; top: 0;/)
@@ -138,6 +151,9 @@ test('preview state persists and the assistant workspace panel remains keyboard 
   assert.match(js, /function closeWorkspacePanel/)
   assert.match(js, /function setAssistantPanelWidth/)
   assert.match(js, /function initializeTabKeyboard/)
+  assert.match(js, /function initializeChoiceGroups/)
+  assert.match(js, /function initializeParameterControls/)
+  assert.match(js, /action === 'choice-select'/)
   assert.match(js, /function resetPreviewScroll/)
   assert.match(js, /function initializeAgentInsets/)
   assert.match(js, /function syncAgentInsets/)

@@ -4,7 +4,8 @@ import { del, get, patch, post } from '../../core/api.js'
 import { navigate, parse, register } from '../../core/router.js'
 import { DISTRIBUTIONS, DISTRIBUTION_BY_ID } from '../../core/visualization.js'
 import {
-  card, emptyState, evidenceCard, notice, renderMixedMath, skeleton, visualizationChart,
+  card, emptyState, evidenceCard, formField, formulaSurface, notice, renderMixedMath,
+  resourceCard, searchBar, skeleton, visualizationChart,
 } from '../../components/index.js'
 
 if (!document.querySelector('link[data-visualizations-style]')) {
@@ -59,13 +60,11 @@ function allFormulaIdsForSpec(spec) {
 
 function paramField(key, value, onChange) {
   const input = el('input', {
-    class: 'visualization-field__input', type: 'number', step: 'any', value,
+    class: 'ui-input', type: 'number', step: 'any', value,
     'aria-label': PARAMETER_LABELS[key] || key,
   })
   input.addEventListener('input', () => onChange(Number(input.value)))
-  return el('label', { class: 'visualization-field' }, [
-    el('span', { class: 'visualization-field__label', text: PARAMETER_LABELS[key] || key }), input,
-  ])
+  return formField({ label: PARAMETER_LABELS[key] || key, control: input })
 }
 
 function distributionParameters(series, onChange) {
@@ -76,7 +75,7 @@ function distributionParameters(series, onChange) {
 }
 
 function seriesEditor(series, index, onChange, remove) {
-  const select = el('select', { class: 'visualization-field__input', 'aria-label': `第 ${index + 1} 条曲线分布` },
+  const select = el('select', { class: 'ui-input', 'aria-label': `第 ${index + 1} 条曲线分布` },
     DISTRIBUTIONS.filter((item) => item.category === DISTRIBUTION_BY_ID[state.spec.series[0].distribution]?.category).map((item) => el('option', {
       value: item.id, text: item.label, selected: item.id === series.distribution,
     })))
@@ -86,13 +85,13 @@ function seriesEditor(series, index, onChange, remove) {
     series.label = DISTRIBUTION_BY_ID[select.value].label
     redrawAll()
   })
-  const labelInput = el('input', { class: 'visualization-field__input', type: 'text', value: series.label, maxlength: '64' })
+  const labelInput = el('input', { class: 'ui-input', type: 'text', value: series.label, maxlength: '64' })
   labelInput.addEventListener('input', () => { series.label = labelInput.value; scheduleChart() })
   return el('fieldset', { class: 'visualization-series' }, [
     el('legend', { text: `曲线 ${index + 1}` }),
     el('div', { class: 'visualization-fields' }, [
-      el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '分布' }), select]),
-      el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '名称' }), labelInput]),
+      formField({ label: '分布', control: select }),
+      formField({ label: '名称', control: labelInput }),
     ]),
     distributionParameters(series, scheduleChart),
     state.spec.series.length > 1 ? el('button', { class: 'button', type: 'button', text: '删除曲线', onclick: remove }) : null,
@@ -100,9 +99,9 @@ function seriesEditor(series, index, onChange, remove) {
 }
 
 function numericField(label, value, onChange, attrs = {}) {
-  const input = el('input', { class: 'visualization-field__input', type: 'number', step: attrs.step || 'any', value, min: attrs.min, max: attrs.max })
+  const input = el('input', { class: 'ui-input', type: 'number', step: attrs.step || 'any', value, min: attrs.min, max: attrs.max })
   input.addEventListener('input', () => onChange(Number(input.value)))
-  return el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: label }), input])
+  return formField({ label, control: input })
 }
 
 function editorControls() {
@@ -134,7 +133,7 @@ function editorControls() {
   const params = state.spec.parameters
   const dist = params.base_distribution || params.distribution
   const distributionKey = state.spec.kind === 'clt_sampling' ? 'base_distribution' : 'distribution'
-  const distributionSelect = el('select', { class: 'visualization-field__input' }, DISTRIBUTIONS.map((item) => el('option', {
+  const distributionSelect = el('select', { class: 'ui-input' }, DISTRIBUTIONS.map((item) => el('option', {
     value: item.id, text: item.label, selected: item.id === dist,
   })))
   distributionSelect.addEventListener('change', () => {
@@ -143,7 +142,7 @@ function editorControls() {
     redrawAll()
   })
   return el('div', { class: 'visualization-editor' }, [
-    el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '基础分布' }), distributionSelect]),
+    formField({ label: '基础分布', control: distributionSelect }),
     el('div', { class: 'visualization-fields' }, DISTRIBUTION_BY_ID[dist].parameters.map((key) => paramField(key, params.distribution_parameters[key], (value) => {
       params.distribution_parameters[key] = value; redrawAll()
     }))),
@@ -207,9 +206,9 @@ function drawEvidence() {
 }
 
 function savePanel() {
-  const title = el('input', { class: 'visualization-field__input', type: 'text', value: state.selected?.title || state.spec.title, maxlength: '120' })
-  const summary = el('textarea', { class: 'visualization-field__input', rows: '3', maxlength: '500', text: state.selected?.summary || '' })
-  const tags = el('input', { class: 'visualization-field__input', type: 'text', value: (state.selected?.tags || []).join('，'), placeholder: '用逗号分隔，最多 10 个' })
+  const title = el('input', { class: 'ui-input', type: 'text', value: state.selected?.title || state.spec.title, maxlength: '120' })
+  const summary = el('textarea', { class: 'ui-input', rows: '3', maxlength: '500', text: state.selected?.summary || '' })
+  const tags = el('input', { class: 'ui-input', type: 'text', value: (state.selected?.tags || []).join('，'), placeholder: '用逗号分隔，最多 10 个' })
   const status = el('div', { class: 'visualization-note', role: 'status' })
   const payload = () => ({ spec: state.spec, title: title.value.trim(), summary: summary.value.trim(), tags: tags.value.split(/[，,]/).map((item) => item.trim()).filter(Boolean).slice(0, 10) })
   const saveNew = el('button', { class: 'button button--primary', type: 'button', text: '另存为我的可视化', onclick: async () => {
@@ -225,9 +224,9 @@ function savePanel() {
     finally { update.disabled = false }
   } }) : null
   return card({ title: '保存个人资产', body: el('div', { class: 'visualization-save' }, [
-    el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '标题' }), title]),
-    el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '摘要' }), summary]),
-    el('label', { class: 'visualization-field' }, [el('span', { class: 'visualization-field__label', text: '标签' }), tags]),
+    formField({ label: '标题', control: title }),
+    formField({ label: '摘要', control: summary }),
+    formField({ label: '标签', control: tags }),
     el('div', { class: 'visualization-toolbar' }, [saveNew, update].filter(Boolean)), status,
     el('p', { class: 'visualization-note', text: '保存的是参数化 spec、摘要和证据引用，不保存完整聊天。默认仅自己可见。' }),
   ]) })
@@ -236,8 +235,8 @@ function savePanel() {
 function detailNode() {
   const formulas = assetFormulas(state.selected).concat(allFormulaIdsForSpec(state.spec).map((id) => state.catalog.formulas[id]).filter(Boolean))
   const unique = [...new Map(formulas.map((item) => [item.fm_id, item])).values()]
-  return el('div', { class: 'visualization-detail' }, [
-    el('div', { class: 'visualization-detail__head' }, [
+  return el('div', { class: 'visualization-detail page-shell' }, [
+    el('div', { class: 'visualization-detail__head app-sticky-head' }, [
       el('div', {}, [el('h2', { text: state.selected?.title || state.spec.title }),
         el('p', { class: 'page__subtitle', text: state.selected?.summary || '基于标准定义计算；参数和取值范围由前端确定性渲染。' })]),
       el('a', { class: 'button', href: `#/visualizations?tab=${state.tab}`, text: '返回资产库' }),
@@ -257,42 +256,49 @@ function detailNode() {
 
 function formulaPanel(formulas) {
   if (!formulas.length) return null
-  return card({ title: '公式与定义', body: el('div', { class: 'visualization-formulas' }, formulas.map((formula) => el('article', {}, [
-    el('h3', { text: formula.name }), el('div', { class: 'visualization-formula' }, [renderMixedMath(`$$${formula.latex}$$`)]),
-    formula.conditions ? el('p', { class: 'visualization-note', text: formula.conditions }) : null,
-  ].filter(Boolean)))) })
+  return card({ title: '公式与定义', body: el('div', { class: 'visualization-formulas' }, formulas.map((formula) => (
+    formulaSurface({
+      title: formula.name,
+      content: renderMixedMath(`$$${formula.latex}$$`),
+      note: formula.conditions || '',
+    })
+  ))) })
 }
 
 function galleryCard(item, personal = false) {
-  return el('article', { class: 'visualization-card' }, [
-    el('div', { class: 'visualization-card__head' }, [el('h3', { text: item.title }), el('span', { class: 'visualization-badge', text: personal ? '我的' : '课程' })]),
-    el('p', { text: item.summary || '参数化概率可视化' }),
-    el('div', { class: 'visualization-tags' }, (item.tags || []).map((tag) => el('span', { text: tag }))),
-    el('div', { class: 'visualization-toolbar' }, [
-      el('a', { class: 'button button--primary', href: `#/visualizations?tab=${personal ? 'mine' : 'catalog'}&asset=${encodeURIComponent(item.asset_id)}`, text: '打开' }),
+  return resourceCard({
+    title: item.title,
+    knowledge: (item.tags || []).slice(0, 3),
+    description: item.summary || '参数化概率可视化',
+    actions: [
+      el('a', { class: 'button button--soft', href: `#/visualizations?tab=${personal ? 'mine' : 'catalog'}&asset=${encodeURIComponent(item.asset_id)}`, text: '打开' }),
       personal ? el('button', { class: 'button', type: 'button', text: '带入学习助手', disabled: true, title: 'Agent 运行时接入后启用' }) : null,
-      personal ? el('button', { class: 'button', type: 'button', text: '删除', onclick: async () => {
+      personal ? el('button', { class: 'button button--danger', type: 'button', text: '删除', onclick: async () => {
         if (!window.confirm(`删除《${item.title}》？`)) return
         await del(`/api/me/visualizations/${item.asset_id}`); await refreshPersonal(); redrawAll()
       } }) : null,
-    ].filter(Boolean)),
-  ])
+    ].filter(Boolean),
+  })
 }
 
 function galleryNode() {
-  const input = el('input', { class: 'visualization-field__input', type: 'search', placeholder: '搜索标题、摘要或标签', value: state.query })
-  const search = el('button', { class: 'button', type: 'button', text: '检索', onclick: async () => { state.query = input.value.trim(); if (state.tab === 'mine') await refreshPersonal(); redrawAll() } })
+  const input = el('input', { class: 'ui-input', type: 'search', placeholder: '搜索标题、摘要或标签', value: state.query })
+  const search = searchBar({
+    input,
+    action: el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
+    onSubmit: async (value) => { state.query = value; if (state.tab === 'mine') await refreshPersonal(); redrawAll() },
+  })
   const rawItems = state.tab === 'mine' ? state.personal : (state.catalog?.assets || [])
   const needle = state.query.toLowerCase()
   const items = needle ? rawItems.filter((item) => `${item.title} ${item.summary} ${(item.tags || []).join(' ')}`.toLowerCase().includes(needle)) : rawItems
-  return el('div', { class: 'visualization-page' }, [
-    el('header', { class: 'page__header' }, [el('div', { class: 'page__titles' }, [el('h1', { class: 'page__title', text: '概率可视化' }), el('p', { class: 'page__subtitle', text: '确定性计算 · SVG 交互 · 可保存为个人资产' })])]),
+  return el('div', { class: 'visualization-page page-shell' }, [
+    el('header', { class: 'page__header visualization-page__head app-sticky-head' }, [el('div', { class: 'page__titles' }, [el('h1', { class: 'page__title', text: '概率可视化' }), el('p', { class: 'page__subtitle', text: '确定性计算 · SVG 交互 · 可保存为个人资产' })])]),
     el('nav', { class: 'visualization-tabs', 'aria-label': '可视化资产范围' }, [
       el('button', { class: state.tab === 'catalog' ? 'button button--primary' : 'button', type: 'button', text: '课程可视化', onclick: async () => { state.tab = 'catalog'; state.query = ''; navigate('#/visualizations?tab=catalog') } }),
       el('button', { class: state.tab === 'mine' ? 'button button--primary' : 'button', type: 'button', text: '我的可视化', onclick: async () => { state.tab = 'mine'; state.query = ''; await refreshPersonal(); navigate('#/visualizations?tab=mine') } }),
     ]),
-    el('div', { class: 'visualization-search' }, [input, search]),
-    items.length ? el('div', { class: 'visualization-grid' }, items.map((item) => galleryCard(item, state.tab === 'mine'))) : emptyState({ title: state.tab === 'mine' ? '还没有个人可视化' : '暂无标准资产', hint: state.tab === 'mine' ? '打开课程资产并保存当前配置。' : '检查内容目录与接口。' }),
+    search,
+    items.length ? el('div', { class: 'ui-resource-grid' }, items.map((item) => galleryCard(item, state.tab === 'mine'))) : emptyState({ title: state.tab === 'mine' ? '还没有个人可视化' : '暂无标准资产', hint: state.tab === 'mine' ? '打开课程资产并保存当前配置。' : '检查内容目录与接口。' }),
   ])
 }
 
@@ -339,7 +345,7 @@ export async function renderVisualizations(route = parse()) {
       mount(main, pageNode())
     }
   } catch (error) {
-    mount(main, el('div', { class: 'visualization-page' }, [notice({ message: `可视化页加载失败：${error.message || '未知错误'}`, tone: 'danger' })]))
+    mount(main, el('div', { class: 'visualization-page page-shell' }, [notice({ message: `可视化页加载失败：${error.message || '未知错误'}`, tone: 'danger' })]))
   }
 }
 

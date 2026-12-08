@@ -135,8 +135,8 @@ function drawPmf(spec, selectedView, onSelect) {
         ? valueAt(item.data, selectedX)
         : {
           x: selectedX,
-          y: selectedView === 'cdf' ? cdf(itemDistribution(item.series), selectedX, item.series.parameters) : pdf(itemDistribution(item.series), selectedX, item.series.parameters),
-          cdf: cdf(itemDistribution(item.series), selectedX, item.series.parameters),
+          y: selectedView === 'cdf' ? cdf(itemDistribution(item), selectedX, item.series.parameters) : pdf(itemDistribution(item), selectedX, item.series.parameters),
+          cdf: cdf(itemDistribution(item), selectedX, item.series.parameters),
         }
       return { ...row, label: item.series.label, mode: item.data.category }
     })

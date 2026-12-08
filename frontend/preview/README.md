@@ -36,3 +36,9 @@
 - 事件 Toast 不提供关闭按钮，信息/成功/警告/危险分别在 1.5/2/3/4 秒后自动消失。
 
 2026-12-05：B3 已迁入正式 `frontend/index.html` 与 `styles/**`。预览目录继续独立维护，正式导航不链接预览；正式偏好使用 `probc v2.ui.preferences.v1`，本目录继续使用 `probc v2.preview.preferences.v1`。
+
+2026-12-07：`components.html` 新增“统一基础组件”和“统一教学交互”两组候选，类名统一使用 `ui-*`。候选已完成正式迁移，预览页继续作为视觉基线。正式实现位于 `frontend/components/index.js`、`frontend/styles/components.css` 和 `frontend/styles/pages.css`。候选范围：
+
+- 基础件：`ui-badge`、`ui-resource-card`、`ui-field`、`ui-input`、`ui-parameter`、`ui-feedback`、`ui-formula`。资源卡不显示类型胶囊与辅助小字；标题左上、知识点胶囊右上、灰色简述居中、主操作左下。
+- 教学交互：`ui-choice`、`ui-step-progress`、`ui-chart`、`ui-tree`。
+- 单选组支持方向键、Home、End；参数滑块实时更新输出；所有候选样式只使用 `preview/styles/tokens.css` 中的色板。

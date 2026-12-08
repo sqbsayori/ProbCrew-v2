@@ -3,11 +3,20 @@ import { el, mount, qs } from '../../core/dom.js'
 import { del, get, post, put } from '../../core/api.js'
 import { navigate, parse, register } from '../../core/router.js'
 import {
+  choiceGroup,
   emptyState,
   evidenceCard,
+  feedbackPanel,
+  formulaSurface,
+  miniBarChart,
   notice,
+  parameterControl,
+  probabilityTree,
   renderMixedMath,
+  resourceCard,
+  searchBar,
   skeleton,
+  stepProgress,
 } from '../../components/index.js'
 
 if (!document.querySelector('link[data-cases-style]')) {
@@ -75,10 +84,8 @@ function progressPercent(browseState) {
   return Math.min(100, Math.round(((browseState?.visited_step_ids?.length || 0) / total) * 100))
 }
 
-function conceptTags(item, limit = 2) {
-  return el('div', { class: 'case-card__tags' }, [
-    ...(item.concept_ids || []).slice(0, limit).map((id) => el('span', { class: 'case-tag', text: CONCEPT_LABELS[id] || id.replace(/^kc_/, '').replaceAll('_', ' ') })),
-  ])
+function conceptLabels(item, limit = 2) {
+  return (item.concept_ids || []).slice(0, limit).map((id) => CONCEPT_LABELS[id] || id.replace(/^kc_/, '').replaceAll('_', ' '))
 }
 
 function progressTrack(browseState) {
@@ -89,40 +96,33 @@ function progressTrack(browseState) {
 }
 
 function caseCard(item) {
-  return el('article', { class: 'case-card', dataset: { caseId: item.case_id } }, [
-    el('header', { class: 'case-card__head' }, [
-      el('h2', { class: 'case-card__title', text: item.display_label }),
-      conceptTags(item, 1),
-    ]),
-    el('p', { class: 'case-card__question', text: item.hook_question }),
-    el('p', { class: 'case-card__summary', text: item.summary }),
-    el('footer', { class: 'case-card__foot' }, [
-      el('div', { class: 'case-card__action' }, [
-        el('a', {
-          class: 'button button--primary',
-          href: `#/cases?case=${encodeURIComponent(item.case_id)}`,
-          text: '打开案例',
-        }),
-      ]),
-    ]),
-  ])
+  return resourceCard({
+    title: item.display_label,
+    knowledge: conceptLabels(item, 2),
+    description: item.hook_question,
+    actions: [el('a', {
+      class: 'button button--soft',
+      href: `#/cases?case=${encodeURIComponent(item.case_id)}`,
+      text: '打开案例',
+    })],
+    dataset: { caseId: item.case_id },
+  })
 }
 
 function catalogHeader() {
   const input = el('input', {
-    class: 'case-search__input', type: 'search', value: state.query,
+    class: 'ui-input', type: 'search', value: state.query,
     placeholder: '按标题、知识点或情境检索', 'aria-label': '检索案例',
   })
-  const form = el('form', { class: 'case-search', role: 'search' }, [
+  const form = searchBar({
     input,
-    el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
-  ])
-  form.addEventListener('submit', (event) => {
-    event.preventDefault()
-    state.query = input.value.trim()
-    const query = new URLSearchParams()
-    if (state.query) query.set('q', state.query)
-    navigate(`#/cases${query.size ? `?${query.toString()}` : ''}`)
+    action: el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
+    onSubmit: (value) => {
+      state.query = value
+      const query = new URLSearchParams()
+      if (state.query) query.set('q', state.query)
+      navigate(`#/cases${query.size ? `?${query.toString()}` : ''}`)
+    },
   })
   return el('header', { class: 'cases-head app-sticky-head' }, [
     el('div', { class: 'cases-head__copy' }, [
@@ -135,10 +135,10 @@ function catalogHeader() {
 
 function catalogPage() {
   const items = state.catalog?.items || []
-  return el('section', { class: 'cases-page', dataset: { block: 'cases' } }, [
+  return el('section', { class: 'cases-page page-shell', dataset: { block: 'cases' } }, [
     catalogHeader(),
     items.length
-      ? el('div', { class: 'cases-grid' }, items.map(caseCard))
+      ? el('div', { class: 'ui-resource-grid' }, items.map(caseCard))
       : emptyState({ title: '没有匹配的案例', hint: '换一个知识点或关键词再试。' }),
   ])
 }
@@ -179,18 +179,12 @@ function questionHero() {
 
 function stepRail() {
   const visited = new Set(state.browseState?.visited_step_ids || [])
-  return el('nav', { class: 'case-steps', 'aria-label': '案例步骤' }, state.caseDoc.steps.map((step, index) => {
-    const active = index === state.stepIndex
-    const canJump = index === 0 || visited.has(state.caseDoc.steps[index - 1].step_id)
-    return el('button', {
-      class: `case-step ${active ? 'is-active' : ''} ${visited.has(step.step_id) ? 'is-visited' : ''}`,
-      type: 'button', disabled: !canJump, 'aria-current': active ? 'step' : null,
-      onclick: () => { if (canJump && !active) void goToStep(index) },
-    }, [
-      el('span', { class: 'case-step__number', text: String(index + 1) }),
-      el('span', { class: 'case-step__label', text: step.title }),
-    ])
-  }))
+  return stepProgress({
+    label: '案例步骤', steps: state.caseDoc.steps, currentIndex: state.stepIndex,
+    visitedIds: [...visited],
+    canJump: (index) => index === 0 || visited.has(state.caseDoc.steps[index - 1].step_id),
+    onSelect: (index) => { if (index !== state.stepIndex) void goToStep(index) },
+  })
 }
 
 function narrativeBlock(block) {
@@ -199,71 +193,76 @@ function narrativeBlock(block) {
 
 async function choosePrediction(optionId) {
   state.predictionChoice = optionId
-  await markCurrentStepVisitedIfReady()
+  await markCurrentStepVisitedIfReady({ redraw: false })
+  drawDetail()
 }
 
 function predictionBlock(block) {
   const selected = state.predictionChoice
-  const options = block.options.map((option) => el('button', {
-    class: `case-option ${selected === option.option_id ? 'is-selected' : ''}`,
-    type: 'button', 'aria-pressed': selected === option.option_id,
-    onclick: () => choosePrediction(option.option_id),
-  }, [el('span', { text: option.label })]))
+  const options = choiceGroup({
+    label: block.prompt,
+    options: block.options.map((option) => ({ id: option.option_id, label: option.label })),
+    value: selected,
+    onChange: (optionId) => { void choosePrediction(optionId) },
+  })
   const children = [
     el('p', { class: 'case-interaction__eyebrow', text: '先预测，再解释' }),
     el('h3', { text: block.prompt }),
-    el('div', { class: 'case-options case-options--grid' }, options),
+    options,
   ]
-  if (selected) children.push(notice({ message: '预测已记录。先保留这个判断，继续观察人数和公式。', tone: 'info' }))
+  if (selected) children.push(feedbackPanel({
+    title: '预测已记录', message: '先保留这个判断，继续观察人数和公式。', tone: 'info',
+  }))
   return el('section', { class: 'case-interaction case-interaction--prediction' }, children)
 }
 
 function probabilityTreeBlock(block) {
   const data = counts(block)
   const post = posterior(block.prevalence, block.sensitivity, block.false_positive_rate)
-  const branch = (label, value, tone) => el('div', { class: `case-tree__node case-tree__node--${tone}` }, [
-    el('span', { text: label }), el('strong', { text: String(value) }),
-  ])
   return el('section', { class: 'case-interaction case-interaction--tree' }, [
     el('h3', { text: block.title }),
-    el('div', { class: 'case-tree' }, [
-      branch(`总人数 ${data.population}`, data.population, 'root'),
-      el('div', { class: 'case-tree__branch' }, [
-        el('div', { class: 'case-tree__lane' }, [
-          branch('患流感', data.sick, 'sick'),
-          branch('检测阳性', data.truePositive, 'positive'),
-          branch('检测阴性', data.falseNegative, 'negative'),
-        ]),
-        el('div', { class: 'case-tree__lane' }, [
-          branch('未患流感', data.healthy, 'healthy'),
-          branch('假阳性', data.falsePositive, 'false-positive'),
-          branch('检测阴性', data.trueNegative, 'negative'),
-        ]),
-      ]),
-    ]),
-    el('div', { class: 'case-result-card' }, [
-      el('span', { text: `阳性者合计 ${data.positiveTotal} 人` }),
-      el('strong', { text: `真正患病概率 ${pct(post)}` }),
-      el('p', { text: `${data.truePositive} 名真阳性 ÷ ${data.positiveTotal} 名阳性者。` }),
-    ]),
+    probabilityTree({
+      ariaLabel: `${data.population} 人检测模型`,
+      root: { label: '总人数', value: data.population },
+      branches: [
+        { tone: 'danger', nodes: [
+          { label: '患流感', value: data.sick },
+          { label: '检测阳性', value: data.truePositive },
+          { label: '检测阴性', value: data.falseNegative },
+        ] },
+        { tone: 'success', nodes: [
+          { label: '未患流感', value: data.healthy },
+          { label: '假阳性', value: data.falsePositive },
+          { label: '检测阴性', value: data.trueNegative },
+        ] },
+      ],
+    }),
+    feedbackPanel({
+      title: `真正患病概率 ${pct(post)}`,
+      message: `阳性者合计 ${data.positiveTotal} 人；${data.truePositive} 名真阳性 ÷ ${data.positiveTotal} 名阳性者。`,
+      tone: 'info',
+    }),
   ])
 }
 
 function formulaRevealBlock(block) {
-  const content = el('div', { class: 'case-formula', hidden: !state.openFormula.has(block.block_id) }, [
-    el('strong', { text: block.formula_name || '公式' }),
-    renderMixedMath(`$$${block.latex || ''}$$`),
-    block.conditions ? el('div', { class: 'case-formula__conditions' }, [renderMixedMath(block.conditions)]) : null,
-  ].filter(Boolean))
+  let surface
   const button = el('button', {
     class: 'button', type: 'button', text: state.openFormula.has(block.block_id) ? '收起推导' : '展开推导',
     onclick: () => {
       const open = state.openFormula.has(block.block_id)
       if (open) state.openFormula.delete(block.block_id)
       else state.openFormula.add(block.block_id)
-      content.hidden = open
+      surface.hidden = open
       button.textContent = open ? '展开推导' : '收起推导'
     },
+  })
+  surface = formulaSurface({
+    title: block.formula_name || '公式',
+    content: renderMixedMath(`$$${block.latex || ''}$$`),
+    note: block.conditions || '',
+    actions: [button],
+    hidden: !state.openFormula.has(block.block_id),
   })
   return el('section', { class: 'case-interaction case-interaction--formula' }, [
     el('div', { class: 'case-interaction__head' }, [
@@ -271,7 +270,7 @@ function formulaRevealBlock(block) {
       button,
     ]),
     el('p', { class: 'case-inline-note', text: block.prompt }),
-    content,
+    surface,
   ])
 }
 
@@ -290,21 +289,17 @@ function parameterExplorerBlock(block) {
   }
   const controls = fields.map(([key, label]) => {
     const range = block.ranges[key]
-    const input = el('input', {
-      type: 'range', min: range.min, max: range.max, step: range.step,
-      value: values[key], 'aria-label': `${label} ${pct(values[key])}`,
-    })
-    const value = el('output', { text: pct(values[key]) })
-    input.addEventListener('input', () => {
-      values[key] = Number(input.value)
-      value.textContent = pct(values[key])
-      input.setAttribute('aria-label', `${label} ${value.textContent}`)
+    return parameterControl({
+      label, min: range.min, max: range.max, step: range.step, value: values[key], format: pct,
+      hint: '拖动后实时更新模型。',
+      onInput: (next) => {
+      values[key] = next
       state.parameterSnapshot = { ...values }
       refresh()
       clearTimeout(interactionTimer)
       interactionTimer = setTimeout(() => { void saveCurrentInteractionState() }, 450)
+      },
     })
-    return el('label', { class: 'case-range' }, [el('span', { text: label }), value, input])
   })
   refresh()
   return el('section', { class: 'case-interaction case-interaction--explorer' }, [
@@ -342,14 +337,12 @@ function distributionDemoBlock(block) {
   return el('section', { class: 'case-interaction case-interaction--sampling' }, [
     el('h3', { text: block.title }),
     el('p', { class: 'case-inline-note', text: '每一根短线表示一次 1000 人抽样得到的阳性者患病比例。' }),
-    el('div', { class: 'case-sample-bars', 'aria-label': '重复抽样估计分布' }, estimates.map((value, index) => el('span', {
-      class: 'case-sample-bars__bar', style: `height:${Math.max(8, Math.round(value * 100))}%`,
-      title: `第 ${index + 1} 次：${pct(value)}`,
-    }))),
-    el('div', { class: 'case-result-card' }, [
-      el('strong', { text: `平均 ${pct(average)}` }),
-      el('span', { text: `抽样范围 ${pct(minimum)}–${pct(maximum)}` }),
-    ]),
+    miniBarChart({
+      title: '重复抽样估计分布', meta: `${estimates.length} 次抽样 · 每次 ${block.population} 人`,
+      values: estimates, mean: average, meanLabel: `均值 ${pct(average)}`,
+      ariaLabel: '重复抽样得到的阳性者患病比例分布', format: pct,
+    }),
+    el('p', { class: 'case-inline-note', text: `抽样范围 ${pct(minimum)}–${pct(maximum)}。` }),
   ])
 }
 
@@ -364,43 +357,45 @@ function localLabResult(block, answerId) {
 
 function checkpointBlock(block) {
   const feedback = state.checkFeedback.get(block.checkpoint_id)
-  const slot = el('div', { class: 'case-check__feedback', 'aria-live': 'polite' })
-  const renderFeedback = (result) => {
-    mount(slot, el('div', { class: `case-check-result ${result.correct ? 'is-correct' : 'is-incorrect'}` }, [
-      el('strong', { text: result.feedback }),
-      renderMixedMath(result.explanation),
-    ]))
+  const states = feedback?.answer_id
+    ? { [feedback.answer_id]: feedback.correct ? 'correct' : 'incorrect' }
+    : {}
+  async function submit(optionId) {
+    try {
+      const result = state.labMode
+        ? localLabResult(block, optionId)
+        : await post(`/api/me/cases/${encodeURIComponent(state.caseDoc.case_id)}/checkpoints/${encodeURIComponent(block.checkpoint_id)}/attempts`, { answer_id: optionId, hint_used: false })
+      result.answer_id = optionId
+      state.checkFeedback.set(block.checkpoint_id, result)
+      if (result.correct) state.correctCheckpoints.add(block.checkpoint_id)
+      if (!state.labMode && result.correct) await markCurrentStepVisitedIfReady({ redraw: false })
+      drawDetail()
+    } catch (error) {
+      state.notice = { message: error.message || '提交失败，请稍后重试。', tone: 'danger' }
+      drawDetail()
+    }
   }
-  if (feedback) renderFeedback(feedback)
-  const options = el('div', { class: 'case-options' }, block.options.map((option) => el('button', {
-    class: `case-option ${feedback?.answer_id === option.option_id ? (feedback.correct ? 'is-correct' : 'is-incorrect') : ''}`,
-    type: 'button', onclick: async (event) => {
-      const selectedButton = event.currentTarget
-      const buttons = Array.from(options.querySelectorAll('button'))
-      buttons.forEach((button) => { button.disabled = true })
-      try {
-        const result = state.labMode
-          ? localLabResult(block, option.option_id)
-          : await post(`/api/me/cases/${encodeURIComponent(state.caseDoc.case_id)}/checkpoints/${encodeURIComponent(block.checkpoint_id)}/attempts`, { answer_id: option.option_id, hint_used: false })
-        result.answer_id = option.option_id
-        state.checkFeedback.set(block.checkpoint_id, result)
-        if (result.correct) state.correctCheckpoints.add(block.checkpoint_id)
-        renderFeedback(result)
-        selectedButton.classList.add(result.correct ? 'is-correct' : 'is-incorrect')
-        if (state.labMode || !result.correct) buttons.forEach((button) => { button.disabled = false })
-        if (!state.labMode && result.correct) await markCurrentStepVisitedIfReady()
-      } catch (error) {
-        renderFeedback({ correct: false, feedback: error.message || '提交失败，请稍后重试。', explanation: '' })
-        buttons.forEach((button) => { button.disabled = false })
-      }
-    },
-  }, [el('span', { text: option.label })])))
+  const options = choiceGroup({
+    label: block.prompt,
+    options: block.options.map((option) => ({ id: option.option_id, label: option.label })),
+    value: feedback?.answer_id || null,
+    states,
+    disabled: Boolean(feedback?.correct),
+    onChange: (optionId) => { void submit(optionId) },
+  })
+  const resultPanel = feedback
+    ? feedbackPanel({
+      title: feedback.feedback,
+      message: renderMixedMath(feedback.explanation),
+      tone: feedback.correct ? 'success' : 'danger',
+    })
+    : null
   return el('section', { class: `case-interaction case-interaction--check ${block.type === 'misconception_feedback' ? 'case-interaction--misconception' : ''}` }, [
     el('p', { class: 'case-interaction__eyebrow', text: block.type === 'misconception_feedback' ? '辨认常见误区' : '理解检查' }),
     el('h3', { text: block.prompt }),
     options,
-    slot,
-  ])
+    resultPanel,
+  ].filter(Boolean))
 }
 
 function renderBlock(block) {
@@ -614,7 +609,7 @@ function openStepFormulas() {
 
 function detailPage() {
   const step = currentStep()
-  return el('section', { class: 'case-detail', dataset: { block: 'case-detail', caseId: state.caseDoc.case_id } }, [
+  return el('section', { class: 'case-detail page-shell', dataset: { block: 'case-detail', caseId: state.caseDoc.case_id } }, [
     caseHead(),
     questionHero(),
     state.notice ? notice(state.notice) : null,

@@ -202,19 +202,36 @@ function historyView(history, { onOpenEvidence } = {}) {
     el('article', { class: 'assistant-message assistant-message--assistant' }, [
       el('div', { class: 'assistant-message__meta', text: '学习助手' }),
       el('div', { class: 'assistant-message__body' }, [
-        turn.answer ? renderMixedMath(turn.answer) : el('p', { text: '本轮仅保留课程证据。' }),
+        turn.answer ? renderMixedMath(turn.answer) : el('p', { text: historyFallback(turn.status) }),
         assistantArtifactList(turn.artifacts, {
           onOpenEvidence: () => onOpenEvidence?.(turn.hits),
         }),
         el('p', {
           class: 'assistant__note',
-          text: turn.status === 'ok'
-            ? `已校验 ${turn.citations.length} 条引用`
-            : turn.status === 'evidence_only' ? '仅保留了本轮证据' : '本轮回答未通过引用校验',
+          text: historyStatus(turn),
         }),
       ].filter(Boolean)),
     ]),
   ]))
+}
+
+function historyFallback(status) {
+  if (status === 'evidence_only') return '本轮仅保留了课程证据。'
+  if (status === 'empty') return '本轮没有找到可核对的课程证据。'
+  if (status === 'unavailable') return '本轮课程语料暂不可用。'
+  if (status === 'error') return '本轮请求失败，问题已保留。'
+  if (status === 'citation_rejected') return '本轮回答未通过课程引用校验。'
+  return '本轮课程问答记录。'
+}
+
+function historyStatus(turn) {
+  if (turn.status === 'ok') return `已校验 ${turn.citations.length} 条引用`
+  if (turn.status === 'evidence_only') return '仅保留了本轮证据'
+  if (turn.status === 'empty') return '本轮未找到可核对的课程证据'
+  if (turn.status === 'unavailable') return '本轮课程语料暂不可用'
+  if (turn.status === 'citation_rejected') return '本轮回答未通过引用校验'
+  if (turn.status === 'error') return '本轮请求失败'
+  return '本轮记录已保存'
 }
 
 function answerBody(state) {
@@ -280,10 +297,7 @@ function renderAnswer(state) {
     ])
   }
   if (state.phase !== 'ok' && state.phase !== 'generating') {
-    return emptyState({
-      title: '从课程证据开始提问',
-      hint: '例如：贝叶斯公式解决什么问题？全概率公式和贝叶斯公式有什么区别？',
-    })
+    return null
   }
   return el('div', { class: 'assistant__answer' }, [
     answerBody(state),
@@ -461,7 +475,7 @@ export function renderAssistant() {
     mount(userSlot, ...(active && state.query
       ? [el('article', { class: 'assistant-message assistant-message--user' }, [el('div', { class: 'assistant-message__body' }, [el('p', { text: state.query })])])]
       : []))
-    mount(answer, active
+    const activeAnswer = active
       ? el('article', { class: 'assistant-message assistant-message--assistant' }, [
         el('div', { class: 'assistant-message__meta', text: '学习助手 · 课程证据优先' }),
         el('div', { class: 'assistant-message__body' }, [
@@ -473,10 +487,14 @@ export function renderAssistant() {
           ]),
         ].filter(Boolean)),
       ])
-      : emptyState({
+      : null
+    const intro = !active && !history.length
+      ? emptyState({
         title: '从课程证据开始提问',
         hint: '例如：贝叶斯公式解决什么问题？全概率公式和贝叶斯公式有什么区别？',
-      }))
+      })
+      : null
+    mount(answer, ...(activeAnswer ? [activeAnswer] : intro ? [intro] : []))
     contextRing.style.setProperty('--context-progress', String(history.length / HISTORY_LIMIT))
     contextRing.setAttribute('aria-label', `本次会话上下文 ${history.length}/${HISTORY_LIMIT} 轮`)
     contextRing.title = `最近 ${history.length}/${HISTORY_LIMIT} 轮；不展示内部提示词`
@@ -494,10 +512,18 @@ export function renderAssistant() {
     saveAssistantHistory(history)
   }
 
+  const rememberCurrent = (status, fields = {}) => {
+    remember({
+      query: state.query, answer: '', citations: [], hits: state.hits,
+      artifacts: state.artifacts, status, ...fields,
+    })
+  }
+
   const finishAnswer = (token, query) => {
     if (token !== runSeq) return
     if (state.answer.status === 'error') {
       state.phase = 'error'
+      rememberCurrent('error', { answer: state.answer.error })
       draw()
       return
     }
@@ -553,6 +579,7 @@ export function renderAssistant() {
       state.artifacts = evidenceArtifact ? [evidenceArtifact] : []
       if (!state.hits.length) {
         state.phase = state.searchStatus === 'unavailable' ? 'unavailable' : 'empty'
+        rememberCurrent(state.phase)
         draw()
         return
       }
@@ -592,6 +619,7 @@ export function renderAssistant() {
         state.answer.status = 'error'
         state.answer.error = state.answer.error || '模型回答以 error 终帧结束。'
         state.phase = 'error'
+        rememberCurrent('error', { answer: state.answer.error })
         draw()
         return
       }
@@ -600,6 +628,7 @@ export function renderAssistant() {
       if (token !== runSeq || error?.name === 'AbortError') return
       state.answer.error = `学习助手请求失败：${error?.message || '未知错误'}`
       state.phase = 'error'
+      rememberCurrent('error', { answer: state.answer.error })
       draw()
     } finally {
       if (token === runSeq) draw()

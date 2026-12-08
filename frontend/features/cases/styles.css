@@ -1,14 +1,7 @@
 .cases-page,
 .case-detail {
-  display: grid;
-  width: min(var(--layout-content-max), calc(100% - var(--layout-page-gutter) * 2));
   min-width: 0;
-  margin: 0 auto;
-  padding-block: 0 var(--layout-page-gutter);
-  gap: var(--space-4);
 }
-
-.case-detail { width: min(var(--layout-content-max), calc(100% - var(--layout-page-gutter) * 2)); }
 
 .cases-head,
 .case-detail-head {
@@ -39,23 +32,6 @@
 
 .cases-head__copy p,
 .case-detail-head__copy p { margin-top: var(--space-2); }
-
-.case-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
-.case-search__input {
-  min-width: 0;
-  min-height: var(--target-min);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.case-search__input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
 
 .cases-grid {
   display: grid;
@@ -335,8 +311,6 @@
 .case-lab__number { color: var(--color-text-muted); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 900px) {
-  .cases-page,
-  .case-detail { width: min(100% - var(--layout-page-gutter) * 2, var(--layout-content-max)); }
   .case-lab__grid { grid-template-columns: minmax(0, 1fr); }
   .case-card__head,
   .case-detail-head__row { align-items: flex-start; }
@@ -345,8 +319,6 @@
 @media (max-width: 640px) {
   .cases-head,
   .case-detail-head { padding-top: calc(var(--layout-page-gutter) + var(--space-1)); }
-  .case-search { grid-template-columns: minmax(0, 1fr); }
-  .case-search .button { width: 100%; }
   .cases-grid { grid-template-columns: minmax(0, 1fr); }
   .case-card { min-height: 0; padding: var(--space-3); }
   .case-card__head,
@@ -355,8 +327,6 @@
   .case-detail-head .case-card__tags { justify-content: flex-start; }
   .case-question-hero,
   .case-step-panel { padding: var(--space-4) var(--space-3); }
-  .case-options--grid,
-  .case-tree__branch,
   .case-explorer { grid-template-columns: minmax(0, 1fr); }
   .case-actions .button { flex: 1 1 auto; }
 }

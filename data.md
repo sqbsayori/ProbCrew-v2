@@ -5,3 +5,33 @@
 - 修改位置：`backend/app/learning/cases.py`、`frontend/features/cases/index.js`、`contracts/case.schema.json`、`backend/tests/test_cases.py`、`frontend/tests/cases.test.js`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B个性化综合学习助教计划.md`
 - 修改原因：原“重置浏览”只清除浏览状态，检查题最新作答仍被恢复，导致选项、反馈和步骤完成状态在重置后继续保留。
 - 修改内容：重置接口同时删除该案例的检查尝试；前端重置时取消待执行的交互保存，等待在途浏览写入结束并阻止重置期间的新写入，同时清空选项、反馈、步骤完成依据和证据状态；同步更新契约、接口说明、阶段文档和测试。
+
+## 2026-12-07 20:15:01 +08:00 · 新增统一组件预览候选
+
+- 修改位置：`frontend/preview/components.html`、`frontend/preview/preview.js`、`frontend/preview/styles/preview.css`、`frontend/preview/README.md`、`frontend/tests/preview-static.test.js`
+- 修改原因：案例、可视化、证据和学习助手存在多套相似的卡片、徽章、选项、反馈、字段、公式和数据展示样式，需要先在预览页统一视觉口径。
+- 修改内容：新增 `ui-*` 候选组件，包括资源卡、状态徽章、字段与参数、反馈面板、公式表面、单选组、步骤进度、迷你分布图和概率树；增加单选键盘交互、参数滑块输出和静态测试。本轮只修改预览页，不迁移正式系统。
+
+## 2026-12-07 20:46:18 +08:00 · 统一组件预览视觉修订
+
+- 修改位置：`frontend/preview/components.html`、`frontend/preview/styles/preview.css`、`frontend/preview/README.md`、`frontend/tests/preview-static.test.js`
+- 修改原因：根据预览截图反馈，资源卡信息层级偏多、类型胶囊重复，公式名与反馈图标不符合统一口径。
+- 修改内容：资源卡移除类型胶囊、辅助说明、元信息和更新时间，标题移到左上，知识点胶囊放到右上，简述改为灰色小字，按钮固定左下；案例卡与可视化卡采用同一结构；公式名改为大号加粗文本；反馈面板移除左侧符号。
+
+## 2026-12-07 21:52:43 +08:00 · 统一组件迁入正式系统
+
+- 修改位置：`frontend/components/index.js`、`frontend/components/README.md`、`frontend/styles/components.css`、`frontend/styles/pages.css`、`frontend/styles/app.css`、`frontend/index.html`、`frontend/features/cases/index.js`、`frontend/features/cases/styles.css`、`frontend/features/visualizations/index.js`、`frontend/features/visualizations/styles.css`、`frontend/tests/cases.test.js`、`frontend/tests/formal-pages.test.js`、`frontend/tests/ui-foundation.test.js`、`frontend/preview/README.md`
+- 修改原因：预览稿已确认，需要把资源卡、字段、参数、单选、反馈、公式、步骤进度、迷你图表和概率树统一复用，并消除案例页与可视化页各自维护的重复样式和边距规则。
+- 修改内容：在正式组件层新增 `resourceCard`、`formField`、`parameterControl`、`choiceGroup`、`feedbackPanel`、`formulaSurface`、`stepProgress`、`miniBarChart`、`probabilityTree`；案例页和可视化页改用公共组件；新增 `.page-shell` 统一内容宽度、页边距和卡片间距；可视化页采用与案例页一致的全高页面模式和吸顶标题；同步更新组件文档与前端测试。
+
+## 2026-12-08 00:21:30 +08:00 · 可视化与学习助手缺陷修复
+
+- 修改位置：`frontend/components/index.js`、`frontend/components/visualization.js`、`frontend/components/README.md`、`frontend/styles/components.css`、`frontend/features/cases/index.js`、`frontend/features/cases/styles.css`、`frontend/features/visualizations/index.js`、`frontend/features/visualizations/styles.css`、`frontend/features/assistant/index.js`、`frontend/tests/cases.test.js`、`frontend/tests/formal-pages.test.js`、`frontend/tests/ui-foundation.test.js`
+- 修改原因：概率可视化标题层级偏小；案例与可视化检索栏实现不一致；连续分布绘图错误读取 series 导致 t、χ²、F 等分布无法打开；学习助手历史与空态同时显示，且空证据、语料不可用和错误结果未写入历史。
+- 修改内容：新增并复用 `searchBar`，统一两页检索框与按钮；可视化列表与详情标题统一使用正式页面的 `--font-size-xl` 标题层级；修正连续分布绘图对 `series` 的解析；学习助手仅在无历史时显示引导空态，并将成功、仅证据、空证据、语料不可用、引用拒绝和请求失败结果统一写入按用户隔离的本地历史；同步补充测试。
+
+## 2026-12-08 15:59:44 +08:00 · 前端基线收口与教师演示门通过
+
+- 修改位置：`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：教师确认七种案例交互形态全部合格，需要关闭教师演示门并将前端改造固化为后续 B4～B9 的稳定基线。
+- 修改内容：记录教师验收通过结论，确认七种交互形态全部保留；更新阶段状态与教师演示门结论；写入前端 `30 passed`、后端 `410 passed`、官方门禁 `29/0/0` 的收口读数。

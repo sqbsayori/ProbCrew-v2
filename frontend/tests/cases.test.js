@@ -20,14 +20,18 @@ test('formal cases page is routed, navigable and uses the full-height page mode'
   assert.equal(JSON.parse(feature).route, 'cases')
 })
 
-test('case cards use a content label, knowledge-only chips and no progress bar', async () => {
+test('case cards reuse the unified resource card component', async () => {
   const source = await read('frontend/features/cases/index.js')
-  assert.match(source, /function caseCard[\s\S]*?case-card__head[\s\S]*?conceptTags[\s\S]*?case-card__question/)
-  assert.match(source, /el\('h2', \{ class: 'case-card__title', text: item\.display_label \}\)/)
-  assert.match(source, /el\('p', \{ class: 'case-card__question', text: item\.hook_question \}\)/)
+  assert.match(source, /function caseCard[\s\S]*?return resourceCard\(\{/)
+  assert.match(source, /title: item\.display_label/)
+  assert.match(source, /knowledge: conceptLabels\(item, 2\)/)
+  assert.match(source, /description: item\.hook_question/)
+  assert.match(source, /button button--soft/)
+  assert.match(source, /searchBar\(/)
+  assert.match(source, /searchBar\(/)
   assert.match(source, /text: '打开案例'/)
   assert.doesNotMatch(source, /case-card__status|STATUS_LABELS/)
-  assert.doesNotMatch(source, /case-card__foot[\s\S]{0,300}progressTrack/)
+  assert.doesNotMatch(source, /case-card__/)
   assert.doesNotMatch(source, /innerHTML/)
 })
 
@@ -44,11 +48,15 @@ test('teacher case contains all seven approved interaction forms', async () => {
 })
 
 test('case detail is single-column and assistant case artifacts deep-link to it', async () => {
-  const [css, artifact] = await Promise.all([
+  const [css, pages, source, artifact] = await Promise.all([
     read('frontend/features/cases/styles.css'),
+    read('frontend/styles/pages.css'),
+    read('frontend/features/cases/index.js'),
     read('frontend/components/assistant-artifact.js'),
   ])
-  assert.match(css, /\.case-detail \{[^}]*width: min\(var\(--layout-content-max\)/)
+  assert.match(source, /case-detail page-shell/)
+  assert.match(pages, /\.page-shell \{[\s\S]*?width: min\(var\(--layout-content-max\), calc\(100% - var\(--layout-page-gutter\) \* 2\)\)/)
+  assert.match(css, /\.cases-page,\s*\.case-detail \{\s*min-width: 0;/)
   assert.match(css, /\.cases-head__copy p,\s*\.case-detail-head__copy p \{ margin-top: var\(--space-2\); \}/)
   assert.doesNotMatch(css, /case-detail[\s\S]{0,200}grid-template-columns: repeat\(2/)
   assert.match(artifact, /#\/cases\?case=\$\{encodeURIComponent\(payload\.case_id\)\}/)

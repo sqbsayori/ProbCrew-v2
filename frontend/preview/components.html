@@ -181,6 +181,175 @@
         <div class="pv-message"><span class="pv-message__avatar">P</span><div class="pv-message__body"><p>因为后验不仅取决于检测灵敏度，还受到患病率和假阳性率共同影响。可以把它理解为：检测结果只是证据，最终判断还要和先验知识合并。</p><details class="pv-tool-trace"><summary>已完成 3 个工具调用</summary><ul class="pv-tool-list"><li class="pv-tool-item"><span class="pv-tool-dot"></span>检索课程证据 · 3 条</li><li class="pv-tool-item"><span class="pv-tool-dot"></span>查询公式 · 贝叶斯公式</li><li class="pv-tool-item"><span class="pv-tool-dot"></span>生成可视化 · 贝叶斯更新</li></ul></details><div class="pv-assistant-artifacts"><article class="pv-embed-card pv-embed-card--rag"><div class="pv-embed-head"><strong>RAG · 课程证据</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开课程原文">打开原文</button></div><p class="pv-embed-meta">《概率论与数理统计》 · 第一章 · 教材第 18–19 页</p><p class="pv-evidence__quote">先验概率与检测似然共同决定后验概率，低先验可能使阳性后的患病概率仍然较低。</p></article><article class="pv-embed-card pv-embed-card--visualization"><div class="pv-embed-head"><strong>可视化 · 贝叶斯后验更新</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="open-drawer" data-target="drawer-demo">调整参数</button></div><p class="pv-embed-meta">先验 1% · 灵敏度 95%</p><div class="pv-mini-chart" aria-label="贝叶斯后验柱状图"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="pv-embed-foot"><button class="pv-icon-action" type="button" data-action="save-icon" data-saved="false" aria-label="保存图表">☆</button></div></article><article class="pv-embed-card pv-embed-card--case"><div class="pv-embed-head"><strong>案例 · 医院检测</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已打开完整案例">查看案例</button></div><p class="pv-muted">一名患者检测结果为阳性。已知疾病患病率只有 1%，需要判断他真正患病的概率。</p></article><article class="pv-embed-card pv-embed-card--table"><div class="pv-embed-head"><strong>对比表 · 先验与后验</strong><span class="pv-caption">示意数据</span></div><table class="pv-mini-table"><thead><tr><th>指标</th><th>概率</th></tr></thead><tbody><tr><td>患病先验</td><td>1.0%</td></tr><tr><td>阳性后患病</td><td>16.1%</td></tr></tbody></table></article></div></div></div>
       </div>
     </section>
+
+    <section class="pv-section" aria-labelledby="unified-foundation-title">
+      <div class="pv-section__head">
+        <div><h2 id="unified-foundation-title">11 · 统一基础组件（候选）</h2><p>以下组件以 <code>ui-*</code> 作为候选公共类名；先在预览页调整，确认后再迁入正式组件层。</p></div>
+        <span class="ui-badge ui-badge--muted">Design Candidate</span>
+      </div>
+
+      <div class="pv-demo-block">
+        <div class="pv-demo-block__head"><h3>状态徽章</h3><p>统一案例、可视化、证据和状态标签的高度、字号与语义色。</p></div>
+        <div class="pv-cluster">
+          <span class="ui-badge ui-badge--info">知识点</span>
+          <span class="ui-badge ui-badge--muted">基础</span>
+          <span class="ui-badge ui-badge--success">已完成</span>
+          <span class="ui-badge ui-badge--warning">需留意</span>
+          <span class="ui-badge ui-badge--danger">错误</span>
+        </div>
+      </div>
+
+      <div class="pv-demo-block">
+        <div class="pv-demo-block__head"><h3>统一资源卡</h3><p>案例与可视化共用同一外壳，只通过内容、徽章和主操作区分类型。</p></div>
+        <div class="pv-grid-2 pv-section__grid">
+          <article class="ui-resource-card">
+            <div class="ui-resource-card__head">
+              <div class="ui-resource-card__heading">
+                <h3 class="ui-resource-card__title">患病检测</h3>
+              </div>
+              <div class="ui-resource-card__knowledge">
+                <span class="ui-badge ui-badge--info">贝叶斯公式</span>
+                <span class="ui-badge ui-badge--info">条件概率</span>
+              </div>
+            </div>
+            <p class="ui-resource-card__description">检测阳性，就一定患病吗？</p>
+            <footer class="ui-resource-card__foot">
+              <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已打开案例">打开案例</button>
+            </footer>
+          </article>
+
+          <article class="ui-resource-card">
+            <div class="ui-resource-card__head">
+              <div class="ui-resource-card__heading">
+                <h3 class="ui-resource-card__title">二项分布参数比较</h3>
+              </div>
+              <div class="ui-resource-card__knowledge">
+                <span class="ui-badge ui-badge--info">二项分布</span>
+              </div>
+            </div>
+            <p class="ui-resource-card__description">改变 n 和 p，观察分布形状如何变化。</p>
+            <footer class="ui-resource-card__foot">
+              <button class="pv-btn pv-btn--soft" type="button" data-action="toast" data-message="已打开可视化">调整参数</button>
+            </footer>
+          </article>
+        </div>
+      </div>
+
+      <div class="pv-grid-2 pv-section__grid">
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>字段与参数</h3><p>搜索、说明、数值和滑块共用同一套标签与焦点态。</p></div>
+          <label class="ui-field">
+            <span class="ui-field__label">搜索案例</span>
+            <input class="ui-input" type="search" placeholder="按标题、知识点或情境检索">
+            <span class="ui-field__hint">输入关键词后按 Enter 发起检索。</span>
+          </label>
+          <div class="ui-parameter" data-parameter-control>
+            <div class="ui-parameter__head"><span class="ui-field__label">基础患病率</span><output class="ui-parameter__value" data-parameter-output>10%</output></div>
+            <input class="ui-range" type="range" min="1" max="100" value="10" aria-label="基础患病率" data-parameter-range>
+            <span class="ui-field__hint">改变参数后，后验概率和人数模型同步更新。</span>
+          </div>
+        </div>
+
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>反馈面板</h3><p>正确、警告和错误只通过徽标与边框表达语义，正文保持稳定可读。</p></div>
+          <div class="ui-feedback ui-feedback--success" role="status">
+            <div><strong>回答正确</strong><p>灵敏度描述的是 P(阳性 | 流感)，条件方向正确。</p></div>
+          </div>
+          <div class="ui-feedback ui-feedback--warning" role="status">
+            <div><strong>还可以再检查</strong><p>当前选择忽略了基础患病率，重新比较真阳性与假阳性人数。</p></div>
+          </div>
+          <div class="ui-feedback ui-feedback--danger" role="alert">
+            <div><strong>提交失败</strong><p>本次作答未保存，请检查网络后重试。</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-demo-block">
+        <div class="pv-demo-block__head"><h3>公式表面</h3><p>案例和可视化共用同一容器、滚动边界和公式说明层级。</p></div>
+        <div class="ui-formula">
+          <div class="ui-formula__head"><strong class="ui-formula__title">贝叶斯公式</strong><button class="pv-btn pv-btn--ghost" type="button" data-action="toast" data-message="已切换公式说明">展开推导</button></div>
+          <div data-katex="P(A_i\mid B)=\frac{P(A_i)P(B\mid A_i)}{\sum_j P(A_j)P(B\mid A_j)}"></div>
+          <p class="ui-formula__note">适用条件：事件组构成划分，且分母大于 0。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="pv-section" aria-labelledby="unified-interaction-title">
+      <div class="pv-section__head"><div><h2 id="unified-interaction-title">12 · 统一教学交互（候选）</h2><p>单选、步骤、抽样分布和概率树共享同一层级、间距和状态语义。</p></div></div>
+
+      <div class="pv-grid-2 pv-section__grid">
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>单项选择</h3><p>单选题使用 radiogroup 语义；状态色与反馈面板保持一致。</p></div>
+          <div class="ui-choice-group" data-choice-group role="radiogroup" aria-label="检测阳性后真正患病的概率">
+            <button class="ui-choice" type="button" role="radio" aria-checked="true" tabindex="0" data-action="choice-select" data-choice-label="约 67%">
+              <span class="ui-choice__mark" aria-hidden="true"></span>
+              <span><strong>约 67%</strong><small>同时考虑基础患病率和假阳性率</small></span>
+            </button>
+            <button class="ui-choice" type="button" role="radio" aria-checked="false" tabindex="-1" data-action="choice-select" data-choice-label="约 90%">
+              <span class="ui-choice__mark" aria-hidden="true"></span>
+              <span><strong>约 90%</strong><small>直接把检测灵敏度当作后验概率</small></span>
+            </button>
+            <button class="ui-choice" type="button" role="radio" aria-checked="false" tabindex="-1" data-action="choice-select" data-choice-label="约 25%">
+              <span class="ui-choice__mark" aria-hidden="true"></span>
+              <span><strong>约 25%</strong><small>只使用基础患病率进行估计</small></span>
+            </button>
+          </div>
+          <p class="pv-caption" data-choice-output>当前选择：约 67%</p>
+        </div>
+
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>选择状态</h3><p>选中、正确、错误和禁用状态使用同一尺寸与对齐。</p></div>
+          <div class="ui-choice is-selected" role="presentation"><span class="ui-choice__mark"></span><span><strong>已选中</strong><small>等待提交</small></span></div>
+          <div class="ui-choice is-correct" role="presentation"><span class="ui-choice__mark">✓</span><span><strong>回答正确</strong><small>服务端已确认</small></span></div>
+          <div class="ui-choice is-incorrect" role="presentation"><span class="ui-choice__mark">×</span><span><strong>回答错误</strong><small>可重新选择</small></span></div>
+          <div class="ui-choice is-disabled" role="presentation"><span class="ui-choice__mark"></span><span><strong>不可选择</strong><small>完成前一步后解锁</small></span></div>
+        </div>
+      </div>
+
+      <div class="pv-demo-block">
+        <div class="pv-demo-block__head"><h3>步骤进度</h3><p>横向步骤条保留顺序锁，当前步骤、已访问和未解锁状态可直接区分。</p></div>
+        <ol class="ui-step-progress" aria-label="案例步骤">
+          <li><button class="ui-step is-complete" type="button"><span class="ui-step__number">1</span><span class="ui-step__label">理解分析</span></button></li>
+          <li><button class="ui-step is-active" type="button" aria-current="step"><span class="ui-step__number">2</span><span class="ui-step__label">条件模型</span></button></li>
+          <li><button class="ui-step" type="button"><span class="ui-step__number">3</span><span class="ui-step__label">知识公式</span></button></li>
+          <li><button class="ui-step" type="button" disabled><span class="ui-step__number">4</span><span class="ui-step__label">回顾测验</span></button></li>
+          <li><button class="ui-step" type="button" disabled><span class="ui-step__number">5</span><span class="ui-step__label">迁移拓展</span></button></li>
+        </ol>
+      </div>
+
+      <div class="pv-grid-2 pv-section__grid">
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>迷你分布图</h3><p>补充基线、刻度和均值标记，替代只有柱条的旧式抽样图。</p></div>
+          <div class="ui-chart">
+            <div class="ui-chart__head"><div><strong>重复抽样估计</strong><span>24 次 · 每次 1000 人</span></div><span class="ui-badge ui-badge--warning">均值 66.7%</span></div>
+            <div class="ui-chart__plot" role="img" aria-label="24 次重复抽样得到阳性者患病比例的分布，均值约 66.7%">
+              <i class="ui-chart__mean" style="--ui-mean: 67%"></i>
+              <span style="--ui-bar: 44%"></span><span style="--ui-bar: 58%"></span><span style="--ui-bar: 66%"></span><span style="--ui-bar: 49%"></span><span style="--ui-bar: 72%"></span><span style="--ui-bar: 61%"></span><span style="--ui-bar: 78%"></span><span style="--ui-bar: 69%"></span><span style="--ui-bar: 57%"></span><span style="--ui-bar: 74%"></span><span style="--ui-bar: 63%"></span><span style="--ui-bar: 82%"></span>
+            </div>
+            <div class="ui-chart__axis"><span>0%</span><span>50%</span><span>100%</span></div>
+          </div>
+        </div>
+
+        <div class="pv-demo-block">
+          <div class="pv-demo-block__head"><h3>概率树</h3><p>用连接线和分支容器表达层级，不再只是并排信息卡。</p></div>
+          <div class="ui-tree" role="img" aria-label="1000 人检测模型：患流感 100 人，其中阳性 90 人；未患流感 900 人，其中假阳性 45 人">
+            <div class="ui-tree__root"><span>总人数</span><strong>1000</strong></div>
+            <div class="ui-tree__branches">
+              <div class="ui-tree__branch ui-tree__branch--danger">
+                <div class="ui-tree__node"><span>患流感</span><strong>100</strong></div>
+                <div class="ui-tree__node"><span>检测阳性</span><strong>90</strong></div>
+                <div class="ui-tree__node"><span>检测阴性</span><strong>10</strong></div>
+              </div>
+              <div class="ui-tree__branch ui-tree__branch--success">
+                <div class="ui-tree__node"><span>未患流感</span><strong>900</strong></div>
+                <div class="ui-tree__node"><span>假阳性</span><strong>45</strong></div>
+                <div class="ui-tree__node"><span>检测阴性</span><strong>855</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="pv-overlay" id="modal-demo" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
