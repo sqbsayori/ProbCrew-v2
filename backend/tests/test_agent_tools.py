@@ -338,6 +338,31 @@ def test_learning_snapshot_is_owner_scoped_and_explicit_about_unavailable_data(
     assert other.observation.data['mastery']['topics'][0]['topic'] == 'kc_conditional_probability'
 
 
+def test_catalog_tools_normalize_natural_language_queries(
+    registry: AgentToolRegistry, learning_context
+) -> None:
+    conn, first, _ = learning_context
+    ctx = ToolContext(first, connection=conn)
+    visualization_result = registry.execute(
+        'call_viz_natural',
+        'query_visualization_catalog',
+        {'scope': 'standard', 'query': '泊松分布有哪些可视化资源', 'limit': 5},
+        ctx,
+    )
+    assert visualization_result.status == 'ok' and visualization_result.observation is not None
+    assert {item['asset_id'] for item in visualization_result.observation.data['items']} == {
+        'vizstd_poisson', 'vizstd_experiment_poisson'
+    }
+    case_result = registry.execute(
+        'call_case_natural',
+        'query_case_catalog',
+        {'scope': 'teacher', 'query': '贝叶斯公式有哪些现实案例', 'limit': 5},
+        ctx,
+    )
+    assert case_result.status == 'ok' and case_result.observation is not None
+    assert case_result.observation.data['items'][0]['case_id'] == 'case_bayes_screening'
+
+
 def test_case_and_visualization_tools_return_bounded_summaries(
     registry: AgentToolRegistry, learning_context
 ) -> None:

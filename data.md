@@ -75,3 +75,9 @@
 - 修改原因：B5 只读工具已可用，但缺少真实 Agent 入口、动态规划、有界 LangGraph 循环、引用验证和前端模式切换。
 - 修改内容：assistant 契约升至 v1.6，请求复用用户 ChatEndpoint + X-Model-Key，新增 assistantRuntimeConfig 并对齐 TutorState phase；events 契约升至 v1.4，仍保持 14 类事件，扩展 Agent 意图、done 终态、可选 call_id 和 assistant_artifact；新增 GET /api/assistant/config 与 POST /api/assistant/turn；实现 LangGraph 有界状态图、进程内 checkpointer、最近 6 轮会话、确定性规划兜底、ObservationPack 工具循环、D 级引用验证和 qa_log；前端学习助手按 legacy/agent 模式切换，agent 模式直接消费 SSE，新对话重置 session_id。路由计数更新为 41 条唯一 path / 49 个 method+path。
 - 验证：完整后端回归 433 passed；前端 node --check 通过；官方门禁 29 / 0 / 0。
+## 2026-12-09 02:18:23 +08:00 · Agent 工具调用稳定性加固
+
+- 修改位置：`backend/app/graph/agent_tools/learning.py`、`backend/app/graph/assistant_graph.py`、`frontend/components/assistant-artifact.js`、`backend/tests/test_agent_tools.py`、`backend/tests/test_api_assistant.py`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：案例和可视化目录把完整自然语言问句作为精确子串查询，明明存在标准资源却返回 empty；同时所有高置信度问题仍依赖 LLM 规划器，导致工具选择不稳定。
+- 修改内容：增加分布名称、知识点和清洗查询词提取；高置信度的问候、课程问题、学情、计划、案例和可视化问题改走确定性规划；目录结果生成 `tool_result` Assistant Artifact；前端新增案例/可视化资源卡渲染；模型不可用时目录问题仍可通过工具与资源卡完成。
+- 验证：新增自然语言目录和模型不可用资源查询回归；完整后端回归 435 passed；前端 `node --check` 通过；官方门禁 29 / 0 / 0。

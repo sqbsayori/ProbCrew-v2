@@ -1058,7 +1058,9 @@ receive
 
 **完成判据**：不同意图触发不同工具集合；超过上限停止；无证据不生成课程事实；无模型可降级。
 
-**实施状态（2026-12-09）**：✅ B6 完成。新增 `GET /api/assistant/config` 与 `POST /api/assistant/turn`；`ASSISTANT_MODE` 默认 `legacy`，Agent 模式复用用户 `ChatEndpoint + X-Model-Key`。LangGraph 图已实现 `receive → resolve_context → plan → act → observe → decide → compose → verify → finalize`，使用进程内 checkpointer、最近 6 轮紧凑会话、最多 3 个计划工具、5 次工具调用和 2 次重规划。SSE 复用既有 14 类事件并最小扩展 Agent 意图、终态、`call_id` 与 `assistant_artifact`。学习助手前端已按服务端模式切换，agent 模式直接消费新 SSE，legacy 流程保持可用。验证读数：完整后端 433 passed，前端 `node --check` 通过，官方门禁 29/0/0。
+**实施状态（2026-12-09）**：✅ B6 完成。新增 `GET /api/assistant/config` 与 `POST /api/assistant/turn`；`ASSISTANT_MODE` 默认 `legacy`，Agent 模式复用用户 `ChatEndpoint + X-Model-Key`。LangGraph 图已实现 `receive → resolve_context → plan → act → observe → decide → compose → verify → finalize`，使用进程内 checkpointer、最近 6 轮紧凑会话、最多 3 个计划工具、5 次工具调用和 2 次重规划。SSE 复用既有 14 类事件并最小扩展 Agent 意图、终态、`call_id` 与 `assistant_artifact`。学习助手前端已按服务端模式切换，agent 模式直接消费新 SSE，legacy 流程保持可用。验证读数：完整后端 435 passed，前端 `node --check` 通过，官方门禁 29/0/0。
+
+**可靠性加固（2026-12-09）**：✅ 完成。高置信度问题改为确定性规划，不再依赖规划模型；课程概念、学情、计划、案例和可视化问题直接进入固定工具路径。案例与可视化目录增加自然语言归一化：从问题中提取知识点、分布名称和清洗后的检索词，不再把完整问句直接做精确子串匹配。目录结果生成 `tool_result` Assistant Artifact，前端以统一资源卡展示可视化与教师案例，即使模型不可用也能返回结构化资源。新增真实回归：“泊松分布有哪些可视化资源”在模型不可用时仍返回 `vizstd_poisson` 与 `vizstd_experiment_poisson` 两个资源 Artifact。
 
 ### Journey 与个性化轨道（D3-B7～D3-B8）
 

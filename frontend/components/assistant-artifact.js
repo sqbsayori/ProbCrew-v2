@@ -93,6 +93,53 @@ function caseCard(artifact, { onOpenArtifact } = {}) {
   })
 }
 
+function compactLabel(value) {
+  return String(value || '').replace(/^kc_/, '').replaceAll('_', ' ')
+}
+
+function catalogCard(item, tool) {
+  const isVisualization = tool === 'query_visualization_catalog'
+  const knowledge = (isVisualization ? (item.tags || item.kc_ids || []) : (item.concept_ids || []))
+    .slice(0, 3)
+    .map(compactLabel)
+  const href = isVisualization
+    ? `#/visualizations?tab=${item.source === 'personal' ? 'mine' : 'catalog'}&asset=${encodeURIComponent(item.asset_id || '')}`
+    : `#/cases?case=${encodeURIComponent(item.case_id || '')}`
+  return el('article', { class: 'ui-resource-card' }, [
+    el('header', { class: 'ui-resource-card__head' }, [
+      el('div', { class: 'ui-resource-card__heading' }, [
+        el('h3', { class: 'ui-resource-card__title', text: item.display_label || item.title || '资源' }),
+      ]),
+      knowledge.length
+        ? el('div', { class: 'ui-resource-card__knowledge' }, knowledge.map((label) => (
+          el('span', { class: 'ui-badge', text: label })
+        )))
+        : null,
+    ].filter(Boolean)),
+    el('p', {
+      class: 'ui-resource-card__description',
+      text: item.summary || item.hook_question || (isVisualization ? '参数化概率可视化资源' : '教师案例'),
+    }),
+    el('footer', { class: 'ui-resource-card__foot' }, [
+      el('a', { class: 'button button--soft', href, text: isVisualization ? '打开可视化' : '打开案例' }),
+    ]),
+  ])
+}
+
+function toolResultCard(artifact) {
+  const payload = artifact?.payload || {}
+  const tool = String(payload.tool || '')
+  const items = Array.isArray(payload.items) ? payload.items : []
+  if (!items.length || !['query_case_catalog', 'query_visualization_catalog'].includes(tool)) return null
+  return artifactShell({
+    kind: 'catalog',
+    title: payload.title || (tool === 'query_visualization_catalog' ? '可视化资源' : '教师案例'),
+    children: [
+      el('div', { class: 'ui-resource-grid assistant-artifact__catalog-grid' }, items.map((item) => catalogCard(item, tool))),
+    ],
+  })
+}
+
 function tableCard(artifact) {
   const payload = artifact?.payload || {}
   const columns = Array.isArray(payload.columns) ? payload.columns : []
@@ -122,6 +169,7 @@ export function assistantArtifactCard(artifact, options = {}) {
   if (artifact.artifact_kind === 'visualization') return visualizationCard(artifact, options)
   if (artifact.artifact_kind === 'case') return caseCard(artifact, options)
   if (artifact.artifact_kind === 'table') return tableCard(artifact, options)
+  if (artifact.artifact_kind === 'tool_result') return toolResultCard(artifact, options)
   return null
 }
 

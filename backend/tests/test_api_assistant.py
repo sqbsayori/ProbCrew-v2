@@ -227,9 +227,9 @@ def test_followup_uses_session_history_and_new_tool_plan(assistant_client):
     second_frames = _frames(second.text)
     plan = next(frame for frame in second_frames if frame["type"] == "plan")
     assert {step["node"] for step in plan["payload"]["steps"]} == {"get_course_context", "search_course_evidence"}
-    planner_calls = [call for call in fake_model.calls if "工具规划器" in call[0]["content"]]
-    assert len(planner_calls) >= 2
-    second_user = json.loads(planner_calls[-1][1]["content"])
+    composer_calls = [call for call in fake_model.calls if "概率论学习助手" in call[0]["content"]]
+    assert len(composer_calls) >= 2
+    second_user = json.loads(composer_calls[-1][1]["content"])
     assert any(item.get("role") == "assistant" for item in second_user["history"])
 
 
@@ -271,6 +271,41 @@ def test_model_unavailable_returns_evidence_only(assistant_client, monkeypatch):
     frames = _frames(response.text)
     assert frames[-1]["type"] == "done"
     assert frames[-1]["payload"]["status"] == "evidence_only"
+
+
+def test_visualization_resource_query_uses_tool_and_artifact(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+    from app.graph.agent_tools import build_agent_tool_registry
+
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", build_agent_tool_registry)
+    monkeypatch.setattr(
+        assistant_graph,
+        "call_model",
+        lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable"),
+    )
+    body = _request("ses_poisson_resources")
+    body["message"] = "泊松分布有哪些可视化资源"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    for frame in frames:
+        assert not list(EVENT_VALIDATOR.iter_errors(frame)), frame
+    plan = next(frame for frame in frames if frame["type"] == "plan")
+    assert plan["payload"]["intent"] == "visualization"
+    assert [step["node"] for step in plan["payload"]["steps"]] == ["query_visualization_catalog"]
+    artifacts = [
+        frame["payload"]["payload"] for frame in frames
+        if frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact"
+    ]
+    catalog = next(item for item in artifacts if item["artifact_kind"] == "tool_result")
+    assert {item["asset_id"] for item in catalog["payload"]["items"]} == {
+        "vizstd_poisson", "vizstd_experiment_poisson"
+    }
+    assert frames[-1]["payload"]["status"] == "ok"
+    assert "泊松分布" in frames[-1]["payload"]["final_answer"]
 
 
 def test_citation_rejection_and_missing_model_key(assistant_client, monkeypatch):

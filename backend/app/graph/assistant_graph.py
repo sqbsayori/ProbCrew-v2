@@ -65,6 +65,7 @@ class TutorGraphState(TypedDict, total=False):
     observations: "list[dict[str, Any]]"
     evidence_refs: "list[str]"
     evidence_items: "list[dict[str, Any]]"
+    catalog_artifacts: "list[dict[str, Any]]"
     answer: str
     citation_ids: "list[str]"
     missing: "list[str]"
@@ -185,6 +186,14 @@ def fallback_plan(message: str, page_context: Mapping[str, Any], *, replan: bool
     return PlannerDecision(intent=intent, action="call_tools" if calls else "finalize", tool_calls=calls[:MAX_PLAN_TOOLS], reason="确定性规划兜底")
 
 
+def deterministic_plan(message: str, page_context: Mapping[str, Any]) -> "PlannerDecision | None":
+    """高置信度问题直接走规则，不把基础能力稳定性交给规划模型。"""
+    intent = _intent_for(message)
+    if intent in {"greeting", "course_question", "learning_status", "learning_plan", "case", "visualization"}:
+        return fallback_plan(message, page_context)
+    return None
+
+
 async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
     history = list(state.get("history") or [])
@@ -193,7 +202,7 @@ async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
     return {
         "turn_id": str(state.get("turn_id") or f"turn_{uuid.uuid4().hex[:12]}"), "session_id": runtime.session_id,
         "history": history[-MAX_HISTORY_MESSAGES:], "intent": "", "budget": {"tool_calls_used": 0, "replans_used": 0, "turns_used": 0},
-        "planned_calls": [], "plan_action": "", "tool_calls": [], "observations": [], "evidence_refs": [], "evidence_items": [],
+        "planned_calls": [], "plan_action": "", "tool_calls": [], "observations": [], "evidence_refs": [], "evidence_items": [], "catalog_artifacts": [],
         "answer": "", "citation_ids": [], "missing": [], "next_steps": [], "verification": {}, "status": "error", "need_replan": False,
     }
 
@@ -226,8 +235,10 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
     if prior_plan:
         budget["replans_used"] = min(MAX_REPLANS, int(budget.get("replans_used") or 0) + 1)
     remaining = max(0, MAX_TOOL_CALLS - int(budget.get("tool_calls_used") or 0))
-    decision: "PlannerDecision | None" = None
-    if not prior_plan and remaining > 0:
+    decision: "PlannerDecision | None" = None if prior_plan else deterministic_plan(
+        str(state.get("message") or ""), state.get("page_context") or {}
+    )
+    if decision is None and not prior_plan and remaining > 0:
         prompt = json.dumps(_tool_catalog(runtime.tools), ensure_ascii=False)
         messages = [
             {"role": "system", "content": (
@@ -266,6 +277,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
     observations = list(state.get("observations") or [])
     evidence_refs = list(state.get("evidence_refs") or [])
     evidence_items = list(state.get("evidence_items") or [])
+    catalog_artifacts = list(state.get("catalog_artifacts") or [])
     failed = 0
     executed = 0
     for planned in list(state.get("planned_calls") or []):
@@ -294,8 +306,22 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
                 for hit in execution.observation.data.get("hits", []):
                     if isinstance(hit, Mapping):
                         evidence_items.append(dict(hit))
+                if name in {"query_case_catalog", "query_visualization_catalog"} and execution.observation.data.get("items"):
+                    catalog_artifacts.append({
+                        "contract_type": "assistant_artifact",
+                        "artifact_id": f"artifact_{state.get('turn_id', 'turn')}_catalog_{len(catalog_artifacts) + 1}",
+                        "artifact_kind": "tool_result",
+                        "payload": {
+                            "tool": name,
+                            "title": "教师案例" if name == "query_case_catalog" else "可视化资源",
+                            "status": execution.observation.data.get("status"),
+                            "items": list(execution.observation.data.get("items") or []),
+                            "personal_status": execution.observation.data.get("personal_status"),
+                            "warnings": list(execution.observation.data.get("warnings") or []),
+                        },
+                    })
     evidence_refs = list(dict.fromkeys(evidence_refs))
-    return {"budget": budget, "tool_calls": tool_calls, "observations": observations, "evidence_refs": evidence_refs, "evidence_items": evidence_items[:5], "need_replan": bool(executed and failed == executed and int(budget.get("replans_used") or 0) < MAX_REPLANS)}
+    return {"budget": budget, "tool_calls": tool_calls, "observations": observations, "evidence_refs": evidence_refs, "evidence_items": evidence_items[:5], "catalog_artifacts": catalog_artifacts[:3], "need_replan": bool(executed and failed == executed and int(budget.get("replans_used") or 0) < MAX_REPLANS)}
 
 
 async def observe(_state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
@@ -323,6 +349,18 @@ def _fallback_composer(state: TutorGraphState) -> ComposerOutput:
 
 async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
+    catalogs = list(state.get("catalog_artifacts") or [])
+    if catalogs:
+        artifact = catalogs[0]
+        payload = artifact.get("payload") or {}
+        items = list(payload.get("items") or [])
+        titles = "、".join(str(item.get("title") or item.get("asset_id") or "") for item in items[:5])
+        if items:
+            label = "可视化资源" if payload.get("tool") == "query_visualization_catalog" else "教师案例"
+            return {
+                "answer": f"找到 {len(items)} 个{label}：{titles}。可点击下方资源卡打开。",
+                "citation_ids": [], "missing": [], "next_steps": [], "status": "ok",
+            }
     evidence_text = json.dumps({"observations": state.get("observations") or [], "evidence": state.get("evidence_items") or []}, ensure_ascii=False)
     messages = [
         {"role": "system", "content": "你是概率论学习助手。只使用本轮 observations 与 evidence 回答，不得编造课程事实。输出 JSON：{\"answer\":\"中文回答\",\"citation_ids\":[\"本轮 cite_id\"],\"missing\":[],\"next_steps\":[]}。只要回答包含课程事实，就必须在 citation_ids 中给出本轮证据 ID。"},
@@ -376,6 +414,9 @@ async def finalize(state: TutorGraphState, config: RunnableConfig) -> "dict[str,
     answer = str(state.get("answer") or "")
     evidence = list(state.get("evidence_items") or [])
     citations = list(state.get("citation_ids") or [])
+    if status in {"ok", "partial", "evidence_only"}:
+        for artifact in list(state.get("catalog_artifacts") or []):
+            runtime.frames.emit("artifact", kind="assistant_artifact", payload=artifact)
     if status in {"ok", "partial", "evidence_only"} and evidence:
         items = []
         for item in evidence[:3]:

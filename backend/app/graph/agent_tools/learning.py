@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.errors import AppError
-from app.learning import cases, store, visualization
+from app.learning import cases, catalog, store, visualization
 from app.tools.agent import ToolContext, ToolPayload, ToolSpec, canonical_char_count, fit_list_to_budget
 
 KC_ID_PATTERN = re.compile(r"^kc_[a-z0-9_]+$")
@@ -90,6 +90,53 @@ class VisualizationCatalogInput(_Input):
         if value is not None and not KC_ID_PATTERN.fullmatch(value):
             raise ValueError("kc_id 格式不正确")
         return value
+
+
+_CATALOG_FILLERS = (
+    "有哪些可视化资源", "有哪些可视化", "可视化资源", "有什么可视化", "我想看", "帮我找",
+    "找一下", "有哪些案例", "有什么案例", "现实案例", "相关案例", "案例", "可视化", "资源", "图表", "图片", "图",
+)
+
+
+def _compact(value: str) -> str:
+    return re.sub(r"[\s，。！？、,.!?：:；;]+", "", str(value or "").lower())
+
+
+def _distribution_id(message: str) -> str:
+    text = _compact(message)
+    for item in visualization.DISTRIBUTIONS:
+        label = str(item.get("label") or "")
+        identifier = str(item.get("id") or "")
+        aliases = {label, label.replace("分布", "")}
+        if len(identifier) >= 2:
+            aliases.add(identifier)
+        aliases = {alias for alias in aliases if len(_compact(alias)) >= 2}
+        if any(_compact(alias) in text for alias in aliases):
+            return str(item.get("id") or "")
+    return ""
+
+
+def _kc_id(message: str, page_context: Mapping[str, Any], explicit: "list[str]") -> str:
+    if len(explicit) == 1:
+        return explicit[0]
+    current = page_context.get("kc_id")
+    if isinstance(current, str) and current.startswith("kc_"):
+        return current
+    text = _compact(message)
+    matches = []
+    for node in catalog.knowledge_tree().get("nodes") or []:
+        name = _compact(str(node.get("name") or ""))
+        if name and name in text:
+            matches.append((len(name), str(node.get("kc_id"))))
+    return max(matches)[1] if matches else ""
+
+
+def _clean_catalog_query(message: str) -> str:
+    cleaned = str(message or "")
+    for filler in _CATALOG_FILLERS:
+        cleaned = cleaned.replace(filler, " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ，。！？、,.!?")
+    return cleaned[:200]
 
 
 def _connection(ctx: ToolContext):
@@ -181,8 +228,10 @@ def query_case_catalog(ctx: ToolContext, args: CaseCatalogInput) -> ToolPayload:
         items: "list[dict[str, Any]]" = []
         warnings.append("personal_cases_not_available")
     else:
+        kc_id = _kc_id(args.query, ctx.page_context, args.kc_ids)
+        query_text = "" if kc_id else _clean_catalog_query(args.query)
         result = cases.case_catalog(
-            query=args.query.strip(), difficulty=args.difficulty or ""
+            query=query_text, kc_id=kc_id, difficulty=args.difficulty or ""
         )
         items = list(result.get("items") or [])
         if args.kc_ids:
@@ -252,14 +301,17 @@ def get_case(ctx: ToolContext, args: GetCaseInput) -> ToolPayload:
 
 def query_visualization_catalog(ctx: ToolContext, args: VisualizationCatalogInput) -> ToolPayload:
     conn = _connection(ctx)
+    distribution = args.distribution or _distribution_id(args.query)
+    kc_id = args.kc_id or _kc_id(args.query, ctx.page_context, [])
+    query_text = "" if distribution or kc_id else _clean_catalog_query(args.query)
     result = visualization.query_visualization_catalog(
         conn,
         ctx.user_id,
         scope=args.scope,
-        query=args.query.strip(),
+        query=query_text,
         kind=args.kind,
-        distribution=args.distribution,
-        kc_id=args.kc_id or "",
+        distribution=distribution,
+        kc_id=kc_id,
         selected_asset_id=args.asset_id or str(ctx.page_context.get("selected_asset_id") or "") or None,
         limit=args.limit,
     )
