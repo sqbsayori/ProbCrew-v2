@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.3",
+  "version": "v1.4",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/tutorState"},
@@ -116,21 +116,15 @@
       "enum": [
         "search_course_evidence",
         "get_course_map",
-        "get_course_node",
-        "get_prerequisites",
-        "lookup_formula",
+        "get_course_context",
         "get_learning_snapshot",
-        "get_mastery",
-        "get_wrong_questions",
-        "get_recent_session_summary",
-        "get_active_journey",
-        "propose_journey_update",
-        "propose_memory_update",
         "query_case_catalog",
         "get_case",
+        "query_visualization_catalog",
+        "propose_journey_update",
+        "propose_memory_update",
         "create_case_spec",
         "create_visualization_spec",
-        "query_visualization_catalog",
         "create_checkpoint_questions"
       ]
     },
@@ -518,23 +512,17 @@
     }
   },
   "x-tool-contracts": {
-    "description": "工具白名单及其 I/O 冻结。runtime 必须拒绝未列出的工具和不符合 input 的参数。",
+    "description": "12 个工具白名单及其 I/O 冻结。复合工具一次返回完整上下文，降低模型规划和工具调用次数；runtime 必须拒绝未列出的工具和不符合 input 的参数。",
     "search_course_evidence": {"input": ["query", "k?", "kc_ids?"], "output": "EvidencePack"},
     "get_course_map": {"input": ["scope?", "current_kc_id?"], "output": "CourseMap"},
-    "get_course_node": {"input": ["kc_id"], "output": "CourseNode"},
-    "get_prerequisites": {"input": ["kc_id"], "output": "PrerequisiteGraph"},
-    "lookup_formula": {"input": ["name?", "formula_id?", "kc_id?"], "output": "FormulaLookup"},
-    "get_learning_snapshot": {"input": ["scope?"], "output": "LearningSnapshot"},
-    "get_mastery": {"input": ["kc_ids?"], "output": "MasterySummary"},
-    "get_wrong_questions": {"input": ["scope?", "limit?"], "output": "WrongQuestionSummary"},
-    "get_recent_session_summary": {"input": ["session_id", "limit?"], "output": "SessionSummary"},
-    "get_active_journey": {"input": ["journey_id?"], "output": "CourseJourneySpec"},
-    "propose_journey_update": {"input": ["journey_id", "patch", "reason", "evidence_refs"], "output": "JourneyProposal"},
-    "propose_memory_update": {"input": ["memory_kind", "structured_value", "reason", "confidence"], "output": "MemoryCandidate"},
+    "get_course_context": {"input": ["kc_id"], "output": "CourseContext"},
+    "get_learning_snapshot": {"input": ["scope?", "kc_ids?", "limit?"], "output": "LearningSnapshot"},
     "query_case_catalog": {"input": ["scope", "query?", "kc_ids?", "difficulty?", "limit?"], "output": "CaseCatalogResult"},
     "get_case": {"input": ["case_id"], "output": "CaseSpec"},
-    "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
     "query_visualization_catalog": {"input": ["scope", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
+    "propose_journey_update": {"input": ["journey_id", "patch", "reason", "evidence_refs"], "output": "JourneyProposal"},
+    "propose_memory_update": {"input": ["memory_kind", "structured_value", "reason", "confidence"], "output": "MemoryCandidate"},
+    "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
     "create_visualization_spec": {"input": ["kc_ids", "goal", "template_id", "series", "display", "evidence_refs", "base_asset_id?", "overrides?"], "output": "VisualizationSpec"},
     "create_checkpoint_questions": {"input": ["kc_ids", "difficulty", "question_types", "evidence_refs"], "output": "CheckpointQuestions"}
   },
@@ -567,6 +555,13 @@
       "type": "兼容增量",
       "change": "caseSpec 复用独立 case.schema.json；新增 query_case_catalog 与 get_case 工具契约，准备学习助手复用教师案例",
       "compat": "案例正文契约扩展为带白名单交互步骤；未接入 Agent runtime 的消费方仍可忽略 case artifact"
+    },
+    {
+      "version": "v1.4",
+      "date": "2026-12-08",
+      "type": "实施前不兼容收敛",
+      "change": "工具白名单由 18 个收敛为 12 个：get_course_context 合并课程节点、前置关系和公式读取；get_learning_snapshot 合并掌握度、错题、最近会话摘要和当前 Journey；目录、提案和产物工具保留",
+      "compat": "runtime 尚未实现，无存量工具消费方；后续 B5 只接受 v1.4 的 12 个名称，已移除的细分工具不得重新注册"
     }
   ],
   "examples": [

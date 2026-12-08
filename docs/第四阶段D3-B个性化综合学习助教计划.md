@@ -174,7 +174,7 @@ D3-B 只有在以下条件全部满足时才算完成：
 
 ## 4. 工具白名单
 
-工具注册必须使用显式白名单 registry。模型只能选择已注册工具；参数由服务端 schema 再次校验。
+工具注册必须使用显式白名单 registry。模型只能选择已注册工具；参数由服务端 schema 再次校验。首版通过复合工具一次返回完整上下文，减少模型规划和工具调用次数。
 
 ### 4.1 课程与知识
 
@@ -182,21 +182,17 @@ D3-B 只有在以下条件全部满足时才算完成：
 |---|---|---|---|
 | `search_course_evidence` | `query`、可选 `k`、可选 `kc_ids` | Evidence Pack：`cite_id`、文件、页码、标题路径、正文、score | 只读；沿用生产 Adaptive 检索，不临时重编码 |
 | `get_course_map` | 可选章节/范围 | 课程总览、章节、节点与当前覆盖状态 | 只读；数据来自教材 ToC 和 DAG |
-| `get_course_node` | `kc_id` | 知识点、定义、公式、证据入口、掌握摘要 | 只读 |
-| `get_prerequisites` | `kc_id` | 前置、后继和缺口 | 只读；不得由模型补造边 |
-| `lookup_formula` | 名称、公式 ID 或概念 ID | 公式、条件、说明、证据引用 | 只读；OCR 低置信度显式标注 |
+| `get_course_context` | `kc_id` | 知识点、所属章节、定义、学习目标、前置/后继、相关公式和证据入口 | 只读；一次返回完整课程上下文，不得由模型补造边或公式 |
 
 ### 4.2 学情与计划
 
 | 工具 | 输入 | 输出 | 权限与约束 |
 |---|---|---|---|
-| `get_learning_snapshot` | 无或当前范围 | 目标、当前 Journey、薄弱点、最近活动和推荐动作 | 只读；只返回结构化摘要 |
-| `get_mastery` | 可选 `kc_ids` | 掌握度、样本量、最近更新和证据来源 | 只读 |
-| `get_wrong_questions` | 可选范围、limit | 错题摘要、错因、概念 ID、最近尝试 | 只读；不返回无必要全文 |
-| `get_recent_session_summary` | `session_id`、limit | 最近会话摘要 | 只读；不返回完整聊天 |
-| `get_active_journey` | 无或 `journey_id` | 当前 Journey、阶段、已完成节点、下一步 | 只读；必须验证所有者 |
+| `get_learning_snapshot` | 可选范围、`kc_ids`、limit | 学习目标、掌握度、错题摘要、最近会话摘要、当前 Journey、薄弱点和推荐动作 | 只读；一次聚合本人结构化摘要，不返回完整聊天 |
 | `propose_journey_update` | Journey 补丁、原因、依据 | 待确认 `JourneyProposal` | 不直接写；用户确认后才落地 |
 | `propose_memory_update` | 记忆类型、结构化值、原因、置信度 | `MemoryCandidate` | 不直接写；主观内容必须确认 |
+
+`get_learning_snapshot` 取代原先分开的 `get_mastery`、`get_wrong_questions`、`get_recent_session_summary` 和 `get_active_journey`，避免模型为同一份学情连续调用 2～4 个工具。
 
 ### 4.3 教学内容
 
@@ -217,15 +213,25 @@ D3-B 只有在以下条件全部满足时才算完成：
 - 任意 HTTP、文件系统、SQL、Shell、Python 执行。
 - 任意 JavaScript、HTML 或前端事件注入。
 
-### 4.5 工具分类与 B5 实施顺序
+### 4.5 工具收敛与 B5 实施顺序
 
-工具白名单共 **18 个**。`assistant.schema.json` 的 `toolName` 枚举与 `x-tool-contracts` 双重冻结名称和 I/O，契约测试断言两处集合完全一致。
+工具白名单由 18 个收敛为 **12 个**。`assistant.schema.json` 的 `toolName` 枚举与 `x-tool-contracts` 双重冻结名称和 I/O，契约测试断言两处集合完全一致。
 
 | 类别 | 数量 | 工具 | 允许的副作用 |
 |---|---:|---|---|
-| 只读 | 13 | `search_course_evidence`、`get_course_map`、`get_course_node`、`get_prerequisites`、`lookup_formula`、`get_learning_snapshot`、`get_mastery`、`get_wrong_questions`、`get_recent_session_summary`、`get_active_journey`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 无；不得写数据库、Journey、画像或记忆 |
+| 只读 | 7 | `search_course_evidence`、`get_course_map`、`get_course_context`、`get_learning_snapshot`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 无；不得写数据库、Journey、画像或记忆 |
 | 提案 | 2 | `propose_journey_update`、`propose_memory_update` | 只生成待确认提案或候选，不直接持久化 |
 | 产物生成 | 3 | `create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 只返回通过契约校验的结构化 Artifact，不直接写库 |
+
+主要收敛关系：
+
+```text
+get_course_node + get_prerequisites + lookup_formula
+→ get_course_context
+
+get_mastery + get_wrong_questions + get_recent_session_summary + get_active_journey
+→ get_learning_snapshot
+```
 
 所有工具登记统一的 `name / input_schema / output_schema / timeout / scope / evidence_policy`。runtime 必须拒绝未注册工具、非法参数、所有者不匹配和超时；统一返回 `ToolResult`，失败不得泄漏内部异常。
 
@@ -234,15 +240,13 @@ D3-B 只有在以下条件全部满足时才算完成：
 | 阶段 | 优先级 | 工具 | 实施目的 |
 |---|---|---|---|
 | B5.0 | P0 | 无新增业务工具 | 建立显式 registry、ToolSpec、ToolResult、参数校验、超时、错误码和审计事件 |
-| B5.1 | P0 | `search_course_evidence`、`get_course_node`、`get_prerequisites`、`lookup_formula`、`get_course_map` | 先满足课程问答、前置诊断和 Journey 规划所需的课程事实 |
-| B5.2 | P0 | `get_learning_snapshot`、`get_mastery`、`get_wrong_questions`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 接通现有掌握度、错题、教师案例和可视化资产 |
-| B5.3 | P1 | `get_recent_session_summary`、`get_active_journey` | 在 B4/B7 产生真实摘要和 Journey 后启用，之前明确返回空状态 |
-| B5.4 | P2 | `propose_journey_update`、`propose_memory_update`、`create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 接入提案、确认和结构化产物；仍不得直接写库 |
+| B5.1 | P0 | `search_course_evidence`、`get_course_map`、`get_course_context` | 一次获取课程事实、前置关系和公式，避免模型连续调用细分工具 |
+| B5.2 | P0 | `get_learning_snapshot`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 一次获取学情聚合，并接通教师案例和可视化资产 |
+| B5.3 | P2 | `propose_journey_update`、`propose_memory_update`、`create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 接入提案、确认和结构化产物；仍不得直接写库 |
 
-首轮只激活 B5.1 与 B5.2，共 11 个只读工具；其余 7 个保留契约但延迟启用。首个垂直切片只需 `search_course_evidence`、`get_course_node`、`get_prerequisites`、`lookup_formula` 和 `get_learning_snapshot` 五个工具。
+首轮只激活 B5.1 与 B5.2，共 7 个只读工具；其余 5 个保留契约但延迟启用。首个垂直切片只需 `search_course_evidence`、`get_course_context` 和 `get_learning_snapshot` 三个工具。首版 Agent 默认最多选择 3 个工具，5 次仍为硬上限。
 
 ---
-
 ## 5. 公共 API
 
 ### 5.1 `POST /api/assistant/turn`
@@ -506,7 +510,7 @@ SQLite 表结构统一由 `backend/app/core/db.py` 初始化，禁止在业务�
 定位知识点 kc_id
   → 读取教师案例库
   → 无教师案例时 search_course_evidence
-  → get_prerequisites / get_mastery
+  → get_course_context / get_learning_snapshot
   → create_case_spec
   → 校验概念、证据和案例字段
   → 展示案例卡；不更新 Journey
@@ -540,7 +544,7 @@ SQLite 表结构统一由 `backend/app/core/db.py` 初始化，禁止在业务�
 |---|---|---|
 | 打招呼/询问现状 | `get_learning_snapshot` | 简短回复目标、当前节点、主要薄弱点和建议动作；无画像时询问目标 |
 | 课程概念问题 | `search_course_evidence` + DAG/公式/学情按需 | 课程事实必须带证据；学情只作个性化背景 |
-| “我哪里薄弱” | `get_learning_snapshot`、`get_mastery`、`get_wrong_questions`、DAG | 不调用 RAG 编造课程事实 |
+| “我哪里薄弱” | `get_learning_snapshot`；需要解释前置关系时再调用 `get_course_context` | 不调用 RAG 编造课程事实 |
 | 学习计划 | 学情、DAG、ToC、Journey | 生成待确认计划 |
 | 案例讲解 | RAG、DAG、`create_case_spec` | 独立于 Journey；无证据不生成；教师案例优先 |
 | 可视化 | 概念锁定、证据、`create_visualization_spec` | 只输出白名单 spec |
@@ -731,7 +735,7 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 **完成判据**：契约测试通过；前端和后端可以据此并行开发；未修改 D3-A 行为。
 
-**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，18 个工具白名单一致，LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
+**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，工具白名单与 `x-tool-contracts` 一致（当前 v1.4 为 12 个），LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
 
 ### 优先验收轨道（D3-B1～D3-B3，可并行）
 
@@ -927,19 +931,16 @@ receive
 
 #### 4. 工具层最小能力集
 
-首个垂直切片先实现下列只读工具：
+首轮实现下列 7 个只读工具：
 
 | 工具 | 能力 |
 |---|---|
 | `search_course_evidence` | 课程 RAG，返回 `cite_id`、页码和证据片段 |
-| `get_course_node` | 读取 DAG 节点、学习目标和所属章节 |
-| `get_prerequisites` | 读取前置知识点与推荐顺序 |
-| `lookup_formula` | 读取公式、定义、适用条件和证据引用 |
-| `get_learning_snapshot` | 读取现有掌握度、作答和错题摘要 |
-| `get_wrong_questions` | 读取本人错题与错误类型 |
+| `get_course_map` | 读取课程总览、章节和节点覆盖状态 |
+| `get_course_context` | 一次读取知识点、章节、前置/后继、公式和证据入口 |
+| `get_learning_snapshot` | 一次读取目标、掌握度、错题、最近摘要和当前 Journey |
 | `query_case_catalog` / `get_case` | 查询教师案例并打开案例摘要 |
 | `query_visualization_catalog` | 查询标准或个人可视化资产 |
-| `get_active_journey` | 读取当前 Journey；无 Journey 时明确返回空状态 |
 
 首版不实现写操作。`propose_memory_update` 和 `propose_journey_update` 只生成候选或提案，必须经过用户确认后才允许持久化。
 
@@ -967,9 +968,9 @@ receive
 
 期望 Agent：
 
-1. `get_learning_snapshot` 读取现有掌握度和错题摘要。
-2. `get_course_node` + `get_prerequisites` 读取贝叶斯公式及前置关系。
-3. `search_course_evidence` + `lookup_formula` 获取课程证据和公式条件。
+1. `get_learning_snapshot` 一次读取现有掌握度、错题、最近摘要和当前 Journey。
+2. `get_course_context` 一次读取贝叶斯公式节点、前置关系和公式条件。
+3. `search_course_evidence` 获取本轮课程证据。
 4. 输出带引用的学习诊断。
 5. 提出一条 Journey 候选和下一步，不直接写入。
 6. 用户确认后，B7 才创建 Journey，B4 才保存对应画像事实。
@@ -997,12 +998,12 @@ receive
 
 ### D3-B5 · 工具层
 
-> **优先级（2026-12-08 修订）：当前 P0，先于 B4。** 先交付首个垂直切片所需的只读工具和工具 registry，再扩展到 18 个工具。
+> **优先级（2026-12-08 修订）：当前 P0，先于 B4。** 先交付首个垂直切片所需的复合只读工具和工具 registry，最终稳定在 12 个工具。
 
 **交付**：
 
-- 18 个白名单工具的 registry、schema、超时和错误码；按 P0/P1/P2 分批启用。
-- 课程检索、DAG、公式、学情、错题和 Journey 只读适配。
+- 12 个白名单工具的 registry、schema、超时和错误码；按 P0/P2 分批启用。
+- 课程检索、课程上下文和学情快照的复合只读适配。
 - proposal 工具只生成候选，不直接持久化。
 - 工具审计事件。
 
@@ -1227,7 +1228,7 @@ receive
 
 ## 18. 开工前检查清单
 
-- [x] B0 契约已冻结；10 个 examples 通过、18 个工具白名单一致。
+- [x] B0 契约已冻结；10 个 examples 通过、v1.4 的 12 个工具白名单一致。
 - [ ] D2-G2、D2-G3、D2-G7 已关闭，D3-A 正式验收已完成；该门在 D3-B 最终验收前关闭，不阻塞 B1～B3 教师优先轨道。
 - [ ] D3-B 阶段门已写入 `docs/06`。
 - [ ] `contracts/assistant.schema.json` 评审通过。

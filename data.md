@@ -47,3 +47,10 @@
 - 修改位置：`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
 - 修改原因：契约 `assistant.schema.json` 已冻结 18 个工具，但计划文档仍写 15 个，并缺少案例目录、单案例和可视化目录三个工具的能力说明；B5 尚未区分首批可读工具与后续提案/产物工具。
 - 修改内容：将白名单计数统一为 18；补齐 `query_case_catalog`、`get_case`、`query_visualization_catalog` 的输入、输出和权限；按只读 13、提案 2、产物生成 3 分类；增加 B5.0～B5.4 分批实施计划、首轮 11 个只读工具的启用边界和首个垂直切片所需 5 个工具；本次不修改 schema 字段、不新增依赖、不开始运行时实现。
+
+## 2026-12-08 22:37:19 +08:00 · Agent 工具白名单收敛
+
+- 修改位置：`contracts/assistant.schema.json`、`backend/tests/test_assistant_contract.py`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：原 18 个细分工具会让 Agent 为同一轮课程上下文或学情连续调用多个工具，增加模型规划、延迟和失败面。
+- 修改内容：契约升至 v1.4，将工具白名单收敛为 12 个；`get_course_context` 合并课程节点、前置关系和公式读取，`get_learning_snapshot` 合并掌握度、错题、最近会话摘要和当前 Journey；保留目录、提案、产物工具；首轮只启用 7 个只读工具，首个垂直切片压到 3 个工具，默认规划预算不超过 3 次工具调用；同步更新契约测试、C16 状态和 B5 计划。
+- 验证：assistant 契约测试 9 passed；后端完整回归 410 passed；官方门禁 29 / 0 / 0。
