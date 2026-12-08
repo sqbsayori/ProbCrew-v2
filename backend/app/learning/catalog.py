@@ -108,6 +108,15 @@ def find_formula_by_id(fm_id: str) -> "dict[str, Any] | None":
     return None
 
 
+def formulas_for_kc(kc_id: str, *, limit: int = 20) -> "list[dict[str, Any]]":
+    """返回关联指定知识点的公式条目；只读、稳定按 ``fm_id`` 排序。"""
+    if limit < 1:
+        return []
+    items = [item for item in _items("formula") if kc_id in item.get("kc_ids", [])]
+    items.sort(key=lambda item: str(item.get("fm_id", "")))
+    return items[:limit]
+
+
 def find_problem(item_id: str) -> "dict[str, Any] | None":
     """按 `prob_id` 取**资产条目**（含 `expected` / `solution`，只给服务端内部用）。"""
     for item in _items("problems"):

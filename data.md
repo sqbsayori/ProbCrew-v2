@@ -54,9 +54,17 @@
 - 修改原因：原 18 个细分工具会让 Agent 为同一轮课程上下文或学情连续调用多个工具，增加模型规划、延迟和失败面。
 - 修改内容：契约升至 v1.4，将工具白名单收敛为 12 个；`get_course_context` 合并课程节点、前置关系和公式读取，`get_learning_snapshot` 合并掌握度、错题、最近会话摘要和当前 Journey；保留目录、提案、产物工具；首轮只启用 7 个只读工具，首个垂直切片压到 3 个工具，默认规划预算不超过 3 次工具调用；同步更新契约测试、C16 状态和 B5 计划。
 - 验证：assistant 契约测试 9 passed；后端完整回归 410 passed；官方门禁 29 / 0 / 0。
+
 ## 2026-12-08 22:57:33 +08:00 · Agent 工具上下文投影收口
 
 - 修改位置：`contracts/assistant.schema.json`、`backend/tests/test_assistant_contract.py`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
 - 修改原因：12 个复合工具虽然减少调用次数，但单次返回内容过宽会把无关上下文带入模型；需要在契约层冻结字段投影和上下文预算。
 - 修改内容：契约升至 v1.5；`get_course_context` 增加 `include` / `max_items`，`get_learning_snapshot` 增加 `include`；新增 `x-tool-policy`，限制单工具 1,500 字、单轮合计 3,000 字、证据 3/5 条、目录 5 条、薄弱点 3 个；明确 `raw_result` 与 `ObservationPack` 分离，模型只消费投影摘要；同步测试、C16 状态和 B5 计划。
 - 验证：assistant 契约测试 10 passed；后端完整回归 411 passed；官方门禁 29 / 0 / 0。
+
+## 2026-12-08 23:40:55 +08:00 · B5.0～B5.2 Agent 只读工具层实施
+
+- 修改位置：`backend/app/tools/agent.py`、`backend/app/domain/dag.py`、`backend/app/learning/catalog.py`、`backend/app/graph/agent_tools/`、`backend/tests/test_agent_tools.py`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：Agent 需要真实、可校验、可审计的只读工具与 ObservationPack 上下文投影，先于学习画像 LangGraph 运行时落地。
+- 修改内容：新增统一 ToolSpec、ToolPayload、ObservationPack、ToolExecution、AgentToolRegistry、ObservationBudget 和审计接口；加入 DAG 纯函数遍历与按知识点读取公式；实现 7 个只读工具并对搜索概念过滤、课程上下文、学情隔离、案例摘要、可视化授权执行投影；落实固定错误码、3/8 秒超时、1,500 字单工具预算和 3,000 字单轮预算。未新增 HTTP API、未修改契约 v1.5、未接 LangGraph、未实现提案或写操作。
+- 验证：新增工具测试 14 passed；后端完整回归 425 passed；官方门禁 29 / 0 / 0。
