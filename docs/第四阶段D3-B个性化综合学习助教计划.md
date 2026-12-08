@@ -4,7 +4,7 @@
 > |---|---|
 > | 性质 | **D3-B 实施计划书**。描述目标架构、契约、工具、数据、实施顺序和验收判据；不代表相关能力已经实施。 |
 > | 当前状态 | **B0 已冻结；B1 概率可视化、B2 独立案例垂直切片和 B3 正式前端基础迁移已完成，教师演示门已于 2026-12-08 通过。B2 当前包含正式案例库、一个完整教师案例、七种交互组件验收页、服务端判分、连续浏览状态和重置；不表达开始、学习中、完成或掌握。模型生成、个人案例收藏、Journey 面板与 B4～B9 核心 Agent 能力仍待后续实施。D3-A 正式验收仍后置。** |
-> | 最近修订 | **2026-12-06：完成 B2 首版独立案例页与学习记录闭环，并接入教师案例、课程证据和 Assistant case Artifact 深链。** |
+> | 最近修订 | **2026-12-08：前端基线与教师演示门通过；实施顺序调整为“Agent 能力先行”，B5/B6 动态工具与运行时优先于 B4 画像持久化。** |
 > | 前置条件 | D3-A 正式验收已按 2026-12-04 裁定后置；B0 契约及教师优先轨道可在 D3-A 未正式关闭时推进。D3-A 正式验收仍必须在 D3-B 最终验收前完成；D2-G2/G3/G7 状态不变。 |
 > | 允许提前做的工作 | 继续 B2 独立案例，并在其完成后执行教师演示门。不得以此为由修改 D3-A 主链，也不得把 B1/B3 的基础迁移等同于 D3-B 最终验收。 |
 > | 开发工作树 | `C:\Users\lyh\Desktop\prob-v2-stage4` |
@@ -202,6 +202,9 @@ D3-B 只有在以下条件全部满足时才算完成：
 
 | 工具 | 输入 | 输出 | 权限与约束 |
 |---|---|---|---|
+| `query_case_catalog` | 范围、可选查询、知识点、难度、limit | 教师案例与个人案例目录摘要 | 只读；教师资产可公开检索，个人资产必须校验所有者 |
+| `get_case` | `case_id` | 完整 `CaseSpec` 与用户浏览摘要 | 只读；打开案例不得改变 Course Journey |
+| `query_visualization_catalog` | 范围、查询、类型、分布、概念或资产 ID、limit | 标准与个人可视化目录摘要 | 只读；个人资产遵守 `allow_personal_visualization_recall` |
 | `create_case_spec` | 知识点 ID、学习目标、证据引用、可选可视化建议 | `CaseSpec` | 独立于 Course Journey；必须有课程证据；无证据时降级为补充资料 |
 | `create_visualization_spec` | 概念 ID、目标、白名单类型、参数 | `VisualizationSpec` | 类型和参数必须通过白名单校验 |
 | `create_checkpoint_questions` | 概念 ID、难度、题型、证据引用 | 理解检查题与答案要点 | 只生成题目；不得自动写入成绩或作答 |
@@ -213,6 +216,30 @@ D3-B 只有在以下条件全部满足时才算完成：
 - 删除记忆、账户或课程数据。
 - 任意 HTTP、文件系统、SQL、Shell、Python 执行。
 - 任意 JavaScript、HTML 或前端事件注入。
+
+### 4.5 工具分类与 B5 实施顺序
+
+工具白名单共 **18 个**。`assistant.schema.json` 的 `toolName` 枚举与 `x-tool-contracts` 双重冻结名称和 I/O，契约测试断言两处集合完全一致。
+
+| 类别 | 数量 | 工具 | 允许的副作用 |
+|---|---:|---|---|
+| 只读 | 13 | `search_course_evidence`、`get_course_map`、`get_course_node`、`get_prerequisites`、`lookup_formula`、`get_learning_snapshot`、`get_mastery`、`get_wrong_questions`、`get_recent_session_summary`、`get_active_journey`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 无；不得写数据库、Journey、画像或记忆 |
+| 提案 | 2 | `propose_journey_update`、`propose_memory_update` | 只生成待确认提案或候选，不直接持久化 |
+| 产物生成 | 3 | `create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 只返回通过契约校验的结构化 Artifact，不直接写库 |
+
+所有工具登记统一的 `name / input_schema / output_schema / timeout / scope / evidence_policy`。runtime 必须拒绝未注册工具、非法参数、所有者不匹配和超时；统一返回 `ToolResult`，失败不得泄漏内部异常。
+
+**分批实施：**
+
+| 阶段 | 优先级 | 工具 | 实施目的 |
+|---|---|---|---|
+| B5.0 | P0 | 无新增业务工具 | 建立显式 registry、ToolSpec、ToolResult、参数校验、超时、错误码和审计事件 |
+| B5.1 | P0 | `search_course_evidence`、`get_course_node`、`get_prerequisites`、`lookup_formula`、`get_course_map` | 先满足课程问答、前置诊断和 Journey 规划所需的课程事实 |
+| B5.2 | P0 | `get_learning_snapshot`、`get_mastery`、`get_wrong_questions`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 接通现有掌握度、错题、教师案例和可视化资产 |
+| B5.3 | P1 | `get_recent_session_summary`、`get_active_journey` | 在 B4/B7 产生真实摘要和 Journey 后启用，之前明确返回空状态 |
+| B5.4 | P2 | `propose_journey_update`、`propose_memory_update`、`create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 接入提案、确认和结构化产物；仍不得直接写库 |
+
+首轮只激活 B5.1 与 B5.2，共 11 个只读工具；其余 7 个保留契约但延迟启用。首个垂直切片只需 `search_course_evidence`、`get_course_node`、`get_prerequisites`、`lookup_formula` 和 `get_learning_snapshot` 五个工具。
 
 ---
 
@@ -704,7 +731,7 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 **完成判据**：契约测试通过；前端和后端可以据此并行开发；未修改 D3-A 行为。
 
-**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，15 个工具白名单一致，LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
+**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，18 个工具白名单一致，LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
 
 ### 优先验收轨道（D3-B1～D3-B3，可并行）
 
@@ -831,9 +858,133 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 **验收结果（2026-12-08）**：✅ 通过（教师确认）。七种案例交互形态全部保留；案例库、案例详情、概率可视化、学习助手案例深链及无模型降级路径通过验收；案例浏览与重置不推进 Journey。自动化收口读数：前端 `30 passed`、后端 `410 passed`、官方门禁 `29/0/0`。B4～B9 可按核心 Agent 轨道继续实施。
 
+### 实施优先级修订（2026-12-08 · 能力先行）
+
+原 B4→B5→B6 的数据先行顺序调整为能力先行。没有真实工具调用、Agent 状态图和 Journey 状态机时，画像、记忆和摘要没有可靠的生产者与消费者，因此先打通能力，再持久化其真实结果。
+
+| 顺序 | 工作包 | 优先级 | 原因 |
+|---|---|---|---|
+| 1 | **B5 工具层最小能力集** | P0 | 先让 Agent 能真正读取课程证据、DAG、公式、学情、错题、案例和可视化 |
+| 2 | **B6 LangGraph Agent 运行时** | P0 | 用真实 `StateGraph`、动态规划和有界工具循环替换固定流水线；新增 `POST /api/assistant/turn` |
+| 3 | **B7 Course Journey 最小闭环** | P0 | 让目标、总览、导学、提问、检查与下一步推荐成为可操作状态机 |
+| 4 | **B4 学习画像与持久化** | P1 | 仅持久化 B5～B7 已经产生、且确有消费场景的数据 |
+| 5 | **B8 长期画像融合** | P1 | 在真实 Agent 和 Journey 上叠加个性化、候选记忆与删除权 |
+| 6 | **B9 全量页面收口与最终验收** | P0 | 最后统一页面、回归、端到端与教师验收 |
+
+**冻结的现行能力现状（2026-12-08）**：`POST /api/chat` 仍是 `route → solve → verify` 的固定流水线；`graph/runner.py` 明确未引入 `StateGraph` / checkpointer；没有 `/api/assistant/turn`，没有 Journey 状态机，也没有学习画像真实读写链。B4 表结构不得先于这些能力单独落地。
+
+### Agent 能力设计（B5 + B6 首个垂直切片）
+
+#### 1. 双路径边界
+
+- `POST /api/chat`：保留现有页面固定问答行为，改用或回退均不影响综合助手。
+- `POST /api/assistant/turn`：新的综合学习助手路径，使用 `learning_coach` 能力 profile、动态工具和受控学习上下文。
+- 新增服务端开关 `ASSISTANT_MODE=legacy|agent`，默认 `legacy`；验收通过后由明确配置切换。
+
+#### 2. 请求与输出
+
+请求至少包含：
+
+- `session_id`
+- `message`
+- `page_context`：当前页面、知识点、题目、案例或可视化资产
+- 可选 `selected_asset_id`：只代表用户主动带入的资产
+
+输出沿用既有 SSE 帧语义：
+
+```text
+run.start → plan → tool.call → tool.result → artifact | proposal | checkpoint
+→ verification.report → hitl.request | hitl.resolved → done | error
+```
+
+工具名称、参数和产物必须经过 `assistant.schema.json` 白名单校验，前端不得执行模型生成的 HTML、脚本或 SQL。
+
+#### 3. LangGraph 状态图
+
+首个版本只允许一个 Agent、一个工具循环和一个有限重规划出口：
+
+```text
+receive
+  → resolve_context
+  → plan
+  → act
+  → observe
+  → verify
+  → decide
+      ├─ 需要更多证据且预算未耗尽 → plan
+      ├─ 需要用户确认 → interrupt
+      └─ 可收口 → finalize
+```
+
+硬限制：
+
+- 单轮最多 5 次工具调用。
+- 最多 2 次重新规划。
+- 最多 6 个 Agent 回合。
+- 无证据时不得生成课程事实。
+- 工具超时、越权和非法参数必须进入 `error` 或显式降级结果。
+- 模型不可用时返回确定性学习快照、证据和下一步入口，不伪装有模型回答。
+
+#### 4. 工具层最小能力集
+
+首个垂直切片先实现下列只读工具：
+
+| 工具 | 能力 |
+|---|---|
+| `search_course_evidence` | 课程 RAG，返回 `cite_id`、页码和证据片段 |
+| `get_course_node` | 读取 DAG 节点、学习目标和所属章节 |
+| `get_prerequisites` | 读取前置知识点与推荐顺序 |
+| `lookup_formula` | 读取公式、定义、适用条件和证据引用 |
+| `get_learning_snapshot` | 读取现有掌握度、作答和错题摘要 |
+| `get_wrong_questions` | 读取本人错题与错误类型 |
+| `query_case_catalog` / `get_case` | 查询教师案例并打开案例摘要 |
+| `query_visualization_catalog` | 查询标准或个人可视化资产 |
+| `get_active_journey` | 读取当前 Journey；无 Journey 时明确返回空状态 |
+
+首版不实现写操作。`propose_memory_update` 和 `propose_journey_update` 只生成候选或提案，必须经过用户确认后才允许持久化。
+
+#### 5. TutorState 约束
+
+`TutorState` 至少保存：
+
+- 用户目标与当前意图
+- 页面上下文
+- 本轮工具调用及结果摘要
+- Evidence Pack
+- 学习快照与 Journey 摘要
+- 结构化 Artifact
+- 引用/事实校验状态
+- 工具与重规划预算
+- HITL 中断状态
+
+不保存完整聊天、密钥、令牌或任意原始 DOM。学习画像和记忆只能作为背景，不得冒充课程证据。
+
+#### 6. 首个用户可验收切片
+
+用户输入：
+
+> 我想两周内复习贝叶斯公式，先看看我目前缺什么。
+
+期望 Agent：
+
+1. `get_learning_snapshot` 读取现有掌握度和错题摘要。
+2. `get_course_node` + `get_prerequisites` 读取贝叶斯公式及前置关系。
+3. `search_course_evidence` + `lookup_formula` 获取课程证据和公式条件。
+4. 输出带引用的学习诊断。
+5. 提出一条 Journey 候选和下一步，不直接写入。
+6. 用户确认后，B7 才创建 Journey，B4 才保存对应画像事实。
+
+用户继续问：
+
+> 全概率公式和贝叶斯公式有什么区别？
+
+期望 Agent 根据意图重新选择工具，而不是重复固定流水线；回答中的课程事实必须引用本轮证据。
+
 ### 核心 Agent 轨道（D3-B4～D3-B6）
 
 ### D3-B4 · 学习画像与持久化
+
+> **优先级（2026-12-08 修订）：后移。** 仅在 B5/B6 已能产生真实学习快照、工具结果和 Journey 状态，且 B7 已定义实际写入/读取场景后实施；不得先建空表等待未来使用。
 
 **交付**：
 
@@ -846,9 +997,11 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 ### D3-B5 · 工具层
 
+> **优先级（2026-12-08 修订）：当前 P0，先于 B4。** 先交付首个垂直切片所需的只读工具和工具 registry，再扩展到 18 个工具。
+
 **交付**：
 
-- 15 个白名单工具的 registry、schema、超时和错误码。
+- 18 个白名单工具的 registry、schema、超时和错误码；按 P0/P1/P2 分批启用。
 - 课程检索、DAG、公式、学情、错题和 Journey 只读适配。
 - proposal 工具只生成候选，不直接持久化。
 - 工具审计事件。
@@ -856,6 +1009,8 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 **完成判据**：未知工具、非法参数、越权访问和超时均被拒绝；工具失败不泄漏内部异常。
 
 ### D3-B6 · LangGraph Agent 运行时
+
+> **优先级（2026-12-08 修订）：当前 P0，与 B5 同一能力主干推进。** 必须以真实 `StateGraph`、有界循环和新 SSE 端点承载动态工具选择，不再扩展固定流水线。
 
 **交付**：
 
@@ -870,6 +1025,8 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 ### D3-B7 · Course Journey
 
+> **优先级（2026-12-08 修订）：B5/B6 后立即实施最小闭环。** Journey 提案与确认先于画像持久化，确保画像写入来自真实学习流程。
+
 **交付**：
 
 - `CourseJourneySpec` 和阶段状态机。
@@ -879,6 +1036,8 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 **完成判据**：用户可以从目标开始完成一段学习旅程；案例不得成为 Journey 节点或改变阶段状态。
 
 ### D3-B8 · 长期画像融合
+
+> **优先级（2026-12-08 修订）：在 B7 和 B4 之后实施。** 只消费已验证的确定性事实、用户确认记忆和结构化会话摘要。
 
 **交付**：
 
@@ -1068,7 +1227,7 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 ## 18. 开工前检查清单
 
-- [x] B0 契约已冻结；10 个 examples 通过、15 个工具白名单一致。
+- [x] B0 契约已冻结；10 个 examples 通过、18 个工具白名单一致。
 - [ ] D2-G2、D2-G3、D2-G7 已关闭，D3-A 正式验收已完成；该门在 D3-B 最终验收前关闭，不阻塞 B1～B3 教师优先轨道。
 - [ ] D3-B 阶段门已写入 `docs/06`。
 - [ ] `contracts/assistant.schema.json` 评审通过。
