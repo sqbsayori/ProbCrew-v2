@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/events.schema.json",
   "title": "答疑事件协议（SSE Frame · 14 类）",
   "description": "答疑链路（`POST /api/chat`）的流式事件协议：**帧信封 + 14 类事件的 payload 形状**。★ `docs/02 §6.5` 把「14 类」这件事推给了本契约（「帧格式与 14 类事件由 `events.schema.json` 定义（A3）」），因此**本文件是事件词汇表的唯一权威**。★ 本文件是**重写**（`ADR-0003` 决策 1 的搬运清单里只有 `user.schema.json`）；相对旧仓有三处**必须**改名，各带依据（见 `x-rename-from-old`）。★ 帧形状与旧仓**根本不同**：旧仓是**扁平**的（`type` + `ts` + 二十多个可选字段平铺顶层），v2 是 `docs/02 §4.2` 写死的**嵌套 payload**。",
-  "version": "v1.3",
+  "version": "v1.4",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -316,7 +316,16 @@
             "solve",
             "explain",
             "lookup",
-            "visualize"
+            "visualize",
+            "greeting",
+            "course_question",
+            "learning_status",
+            "learning_plan",
+            "case",
+            "visualization",
+            "checkpoint",
+            "unrelated",
+            "clarification"
           ],
           "description": "★ 四个意图是 `docs/02 §4.2` 的路由枚举。**只有 `solve` 是「解答」** —— F2 的「步骤数 ≥ 3」只约束它，`explain` / `lookup` / `visualize` 不受约束（否则脚本会把讲解类回答当解答判）。"
         },
@@ -399,6 +408,12 @@
           "type": "string",
           "maxLength": 64
         },
+        "call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Agent 工具调用的稳定标识；旧固定流水线可省略。"
+        },
         "tool": {
           "type": "string",
           "minLength": 1,
@@ -419,6 +434,12 @@
       ],
       "description": "★ **R-Q 的落点**（`docs/02 §1.6` · `docs/03 §7②`）。旧仓把 `tool.result.ok` **硬编码为 `true`**，于是「工具失败不可见」成为一条真实的技术债（`docs/03 §9.2` 第 8 行）—— 本契约把 `ok` 设为**必填**，并在此写明它必须来自真实执行结果。",
       "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "与对应 tool.call 的 call_id 一致；旧固定流水线可省略。"
+        },
         "tool": {
           "type": "string",
           "minLength": 1,
@@ -464,7 +485,8 @@
             "formula",
             "cite",
             "animation",
-            "decomposition"
+            "decomposition",
+            "assistant_artifact"
           ],
           "description": "产出类型。★ **新增 kind 属向后兼容扩展**（只增不改）。`decomposition` 于 **v1.1** 加入（见 `x-changelog`）。"
         },
@@ -623,6 +645,10 @@
             {
               "title": "decomposition（F17 的结构化拆解）",
               "$ref": "hint.schema.json#/definitions/decomposition"
+            },
+            {
+              "title": "assistant_artifact（综合学习助手结构化产物）",
+              "$ref": "assistant.schema.json#/definitions/assistantArtifact"
             }
           ]
         }
@@ -743,7 +769,12 @@
           "type": "string",
           "enum": [
             "ok",
-            "uncertain"
+            "uncertain",
+            "partial",
+            "evidence_only",
+            "empty",
+            "unavailable",
+            "citation_rejected"
           ],
           "description": "`ok` = 正常闭合；`uncertain` = **验证重算后仍不通过**，已按 `docs/02 §4.2-4` 降级输出（此时同一次运行里必有 `uncertain: true` 的验证报告）。★ 它**不是** `failed`：`docs/02 §5.1` 的 `failed` 是编排图状态机的状态，其对外表现是 `error` 帧。"
         },
@@ -978,6 +1009,13 @@
     "description": "★ 契约变更记录（`docs/04 §6` 第 4 步：新增枚举值属兼容变更，但必须记账）。**v2 不另设 `contracts/CHANGELOG.md`** —— 记录就在契约文件里，历史由 git log 承担。",
     "entries": [
       {
+        "version": "v1.4",
+        "date": "2026-12-09",
+        "type": "兼容增量",
+        "change": "plan 增加 Agent 意图；done 增加 Agent 终态；tool.call/tool.result 增加可选 call_id；artifact 增加 assistant_artifact",
+        "why": "B6 综合 Agent 需要在不新增事件类目的前提下复用现有 SSE 骨架，并让前端区分动态工具调用和结构化助手产物。",
+        "compat": "仍为 14 类事件；只增加枚举值与可选字段，旧 /api/chat 客户端行为不变。"
+      },      {
         "version": "v1.3",
         "date": "2026-10-31",
         "type": "兼容增量",

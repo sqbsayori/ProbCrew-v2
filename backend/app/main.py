@@ -320,7 +320,11 @@ def main() -> None:
     # ★ 部署形态：坏值在函数内拒绝；一致性检查见 `docs/02 §4.2.1` 规则 2 的落点说明。
     deployment = resolve_deployment()
     assert_deployment_consistent(deployment)
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValueError as exc:
+        sys.stderr.write(f"[拒绝启动] {exc}\n")
+        raise SystemExit(REFUSE_EXIT_CODE) from exc
     try:
         validate_content_assets(settings.content_dir, settings.corpus_dir)
     except ContentAssetValidationError as exc:

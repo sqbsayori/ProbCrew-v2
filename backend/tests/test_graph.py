@@ -190,6 +190,8 @@ def test_optional_fields_are_omitted_not_nulled() -> None:
     assert "label" not in events.node_start(node="solve")
     assert "data" not in events.tool_result(tool="llm", ok=False)
     assert "final_answer" not in events.done(status="uncertain")
+    assert events.tool_call(tool="llm", call_id="call_1")["call_id"] == "call_1"
+    assert events.tool_result(tool="llm", ok=True, call_id="call_1")["call_id"] == "call_1"
     # ★ 例外：`context.resolved` 的两个键永远都在，`context` 允许且必须显式 `null`。
     resolved = events.context_resolved(context=None, reason="请求里没带上下文")
     assert set(resolved) == {"context", "reason"}
@@ -420,7 +422,10 @@ def test_verify_node_declares_the_two_sympy_tools() -> None:
 )
 def test_read_intent_reads_the_four_intents(text: str, expected: str) -> None:
     assert route.read_intent(text)[0] == expected
-    assert set(events.INTENTS) == {"solve", "explain", "lookup", "visualize"}
+    assert set(events.INTENTS) == {
+        "solve", "explain", "lookup", "visualize", "greeting", "course_question", "learning_status",
+        "learning_plan", "case", "visualization", "checkpoint", "unrelated", "clarification",
+    }
 
 
 def test_read_intent_falls_back_without_pretending() -> None:

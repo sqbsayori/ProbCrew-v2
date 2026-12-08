@@ -41,6 +41,9 @@ LOG_BACKUP_COUNT = 5
 #: **不需要入仓白名单**；但它是"库在哪"的唯一来源，散在各处就会出现"两个进程开两个库"。
 DB_FILENAME = "probcrew.sqlite"
 
+ASSISTANT_MODE_ENV = "ASSISTANT_MODE"
+ASSISTANT_MODES = frozenset({"legacy", "agent"})
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -57,6 +60,7 @@ class Settings:
     rag_source: str = "legacy"
     rag_embedding_provider: str = "bge-small-zh-v1.5"
     rag_worker_enabled: bool = True
+    assistant_mode: str = "legacy"
     rag_upload_max_bytes: int = 52_428_800
     rag_upload_max_files: int = 20
     rag_upload_total_bytes: int = 1_073_741_824
@@ -67,6 +71,15 @@ class Settings:
 def _repo_root() -> Path:
     """仓库根 = ``backend/app/core/config.py`` 上溯 3 级。"""
     return Path(__file__).resolve().parents[3]
+
+
+def resolve_assistant_mode(env: "dict[str, str] | None" = None) -> str:
+    """解析综合助手模式；缺省 legacy，坏值拒绝启动。"""
+    source = os.environ if env is None else env
+    value = source.get(ASSISTANT_MODE_ENV, "legacy").strip().lower()
+    if value not in ASSISTANT_MODES:
+        raise ValueError(f"{ASSISTANT_MODE_ENV} 必须是 legacy 或 agent")
+    return value
 
 
 def load_settings(env: "dict[str, str] | None" = None) -> Settings:
@@ -93,6 +106,7 @@ def load_settings(env: "dict[str, str] | None" = None) -> Settings:
         rag_upload_max_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_BYTES", "52428800")),
         rag_upload_max_files=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_FILES", "20")),
         rag_upload_total_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_TOTAL_BYTES", "1073741824")),
+        assistant_mode=resolve_assistant_mode(source),
     )
 
 

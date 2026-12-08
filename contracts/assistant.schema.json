@@ -3,9 +3,10 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.5",
+  "version": "v1.6",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
+    {"$ref": "#/definitions/assistantRuntimeConfig"},
     {"$ref": "#/definitions/tutorState"},
     {"$ref": "#/definitions/courseJourneySpec"},
     {"$ref": "#/definitions/caseSpec"},
@@ -65,18 +66,21 @@
     "assistantTurnRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract_type", "session_id", "message", "page_context", "endpoint_profile"],
+      "required": ["contract_type", "session_id", "message", "page_context", "endpoint"],
       "properties": {
         "contract_type": {"const": "assistant_turn_request"},
         "session_id": {"$ref": "#/definitions/identifier"},
         "message": {"type": "string", "minLength": 1, "maxLength": 4000},
         "page_context": {"$ref": "#/definitions/pageContext"},
-        "endpoint_profile": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "description": "服务端白名单端点标识；不接受任意 URL 或密钥。"
-        }
+        "endpoint": {"$ref": "chat.schema.json#/definitions/endpoint"}
+      }
+    },
+    "assistantRuntimeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {"type": "string", "enum": ["legacy", "agent"]}
       }
     },
     "tutorBudget": {
@@ -306,7 +310,7 @@
         },
         "phase": {
           "type": "string",
-          "enum": ["normalize", "authorize", "load_context", "plan", "select_tools", "execute_tool", "replan", "compose", "verify", "memory_candidate", "finalize"]
+          "enum": ["receive", "resolve_context", "plan", "act", "observe", "decide", "compose", "verify", "finalize", "interrupt", "error"]
         },
         "intent": {
           "type": "string",
@@ -594,6 +598,13 @@
       "type": "兼容增量",
       "change": "为 get_course_context 与 get_learning_snapshot 增加 include/max_items 参数；新增 x-tool-policy，冻结单工具模型摘要、搜索条数、目录条数、薄弱点数量和单轮总上下文预算",
       "compat": "工具名称和数量不变；runtime 只消费 ObservationPack，raw_result 保留于服务端、审计和前端产物"
+    },
+    {
+      "version": "v1.6",
+      "date": "2026-12-09",
+      "type": "兼容增量",
+      "change": "assistantTurnRequest 改用用户 ChatEndpoint 与 X-Model-Key；新增 assistantRuntimeConfig；TutorState.phase 对齐真实 LangGraph 节点",
+      "compat": "Agent 端点尚未发布，无存量消费方；endpoint_profile 由 endpoint 取代，工具白名单和 TutorState 其他字段不变"
     }
   ],
   "examples": [
@@ -602,7 +613,7 @@
       "session_id": "ses_demo",
       "message": "用案例解释贝叶斯公式",
       "page_context": {"route": "#/assistant", "kc_id": "kc_bayes_formula"},
-      "endpoint_profile": "default"
+      "endpoint": {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"}
     },
     {
       "contract_type": "tutor_state",

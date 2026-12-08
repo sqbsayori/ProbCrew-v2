@@ -68,3 +68,10 @@
 - 修改原因：Agent 需要真实、可校验、可审计的只读工具与 ObservationPack 上下文投影，先于学习画像 LangGraph 运行时落地。
 - 修改内容：新增统一 ToolSpec、ToolPayload、ObservationPack、ToolExecution、AgentToolRegistry、ObservationBudget 和审计接口；加入 DAG 纯函数遍历与按知识点读取公式；实现 7 个只读工具并对搜索概念过滤、课程上下文、学情隔离、案例摘要、可视化授权执行投影；落实固定错误码、3/8 秒超时、1,500 字单工具预算和 3,000 字单轮预算。未新增 HTTP API、未修改契约 v1.5、未接 LangGraph、未实现提案或写操作。
 - 验证：新增工具测试 14 passed；后端完整回归 425 passed；官方门禁 29 / 0 / 0。
+
+## 2026-12-09 01:37:30 +08:00 · B6 LangGraph Agent 运行时与前端双模式
+
+- 修改位置：`contracts/assistant.schema.json`、`contracts/events.schema.json`、`backend/app/core/config.py`、`backend/app/api/assistant.py`、`backend/app/api/model_access.py`、`backend/app/graph/assistant_graph.py`、`backend/app/graph/assistant_runner.py`、`frontend/features/assistant/index.js`、`backend/tests/test_api_assistant.py`、`docs/02-系统设计.md`、`docs/03-架构总览.md`、`docs/04-契约层说明.md`、`docs/06-开发计划与阶段门.md`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：B5 只读工具已可用，但缺少真实 Agent 入口、动态规划、有界 LangGraph 循环、引用验证和前端模式切换。
+- 修改内容：assistant 契约升至 v1.6，请求复用用户 ChatEndpoint + X-Model-Key，新增 assistantRuntimeConfig 并对齐 TutorState phase；events 契约升至 v1.4，仍保持 14 类事件，扩展 Agent 意图、done 终态、可选 call_id 和 assistant_artifact；新增 GET /api/assistant/config 与 POST /api/assistant/turn；实现 LangGraph 有界状态图、进程内 checkpointer、最近 6 轮会话、确定性规划兜底、ObservationPack 工具循环、D 级引用验证和 qa_log；前端学习助手按 legacy/agent 模式切换，agent 模式直接消费 SSE，新对话重置 session_id。路由计数更新为 41 条唯一 path / 49 个 method+path。
+- 验证：完整后端回归 433 passed；前端 node --check 通过；官方门禁 29 / 0 / 0。

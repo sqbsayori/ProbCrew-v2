@@ -147,6 +147,32 @@ class ChatRequest(BaseModel):
     endpoint: ChatEndpoint
 
 
+class AssistantPageContext(BaseModel):
+    """综合学习助手的页面上下文；字段与 assistant.schema.json 一致。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    route: Literal["#/assistant", "#/knowledge", "#/practice", "#/home", "#/visualizations"]
+    kc_id: "str | None" = Field(default=None, pattern=r"^kc_[a-z0-9_]+$", max_length=64)
+    problem_id: "str | None" = Field(default=None, pattern=r"^prob_[a-z0-9_]+$", max_length=64)
+    view: "str | None" = Field(default=None, max_length=64)
+    asset_id: "str | None" = Field(default=None, max_length=128)
+    visualization_id: "str | None" = Field(default=None, max_length=128)
+    selected_asset_id: "str | None" = Field(default=None, max_length=128)
+
+
+class AssistantTurnRequest(BaseModel):
+    """POST /api/assistant/turn：模型端点复用 ChatEndpoint，凭据只走请求头。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contract_type: Literal["assistant_turn_request"]
+    session_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
+    message: str = Field(min_length=1, max_length=4000)
+    page_context: AssistantPageContext
+    endpoint: ChatEndpoint
+
+
 class NoticeAckRequest(BaseModel):
     """`POST /api/me/notice` 的请求体：只能置位，不能清除。"""
 

@@ -34,9 +34,43 @@ const PANEL_WIDTH_MAX = 520
 const CITATION_REJECTED = '回答未通过课程引用校验，不能作为有依据的课程回答展示。'
 const FOLLOW_UP_PATTERN = /^(?:那|这个|这|它|上述|上面|前面|继续|再|还有|两者|二者|它们|其|区别|为什么|怎么|如何|能否|请再|换个说法)/
 const ASSISTANT_HISTORY_PREFIX = 'probc v2.assistant.history.v1'
+const ASSISTANT_SESSION_PREFIX = 'probc v2.assistant.session.v1'
 
 function assistantHistoryKey() {
   return `${ASSISTANT_HISTORY_PREFIX}:${user()?.user_id || 'anonymous'}`
+}
+
+function assistantSessionKey() {
+  return `${ASSISTANT_SESSION_PREFIX}:${user()?.user_id || 'anonymous'}`
+}
+
+function newAssistantSessionId() {
+  const random = globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID().replaceAll('-', '')
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+  return `ses_${random}`.slice(0, 128)
+}
+
+function loadAssistantSessionId() {
+  try {
+    const stored = localStorage.getItem(assistantSessionKey())
+    return stored && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(stored) ? stored : newAssistantSessionId()
+  } catch {
+    return newAssistantSessionId()
+  }
+}
+
+function saveAssistantSessionId(sessionId) {
+  try { localStorage.setItem(assistantSessionKey(), sessionId) } catch { /* 本页仍可使用内存会话。 */ }
+}
+
+async function fetchAssistantMode() {
+  try {
+    const body = await get('/api/assistant/config', { silent: true })
+    return body?.mode === 'agent' ? 'agent' : 'legacy'
+  } catch {
+    return 'legacy'
+  }
 }
 
 function normalizeStoredHistory(value) {
@@ -91,14 +125,26 @@ function createState() {
     },
     citationError: '',
     artifacts: [],
+    verificationOk: null,
   }
 }
 
-function recordFrame(answer, frame) {
+function recordFrame(state, frame) {
   if (!frame) return
+  const answer = state.answer
   const payload = frame.payload || {}
   if (frame.type === 'artifact') {
     const artifact = payload.payload || {}
+    if (payload.kind === 'assistant_artifact') {
+      state.artifacts = [...state.artifacts, artifact]
+      if (artifact.artifact_kind === 'evidence' && Array.isArray(artifact.payload?.items)) {
+        state.hits = artifact.payload.items.map((item) => ({
+          ...item,
+          excerpt: item.excerpt || item.quote || '',
+          snippet: item.snippet || item.quote || '',
+        }))
+      }
+    }
     if (payload.kind === 'explanation') {
       const raw = String(artifact.body || '')
       try {
@@ -130,7 +176,7 @@ function normalize(value) {
 }
 
 function validateCitations(citations, hits) {
-  const evidence = new Map(hits.map((hit) => [String(hit.cite_id || ''), normalize(hit.excerpt || hit.snippet)]))
+  const evidence = new Map(hits.map((hit) => [String(hit.cite_id || ''), normalize(hit.excerpt || hit.snippet || hit.quote)]))
   if (!Array.isArray(citations) || citations.length === 0) {
     return { ok: false, reason: '回答没有给出本轮课程引用。' }
   }
@@ -226,6 +272,7 @@ function historyFallback(status) {
 
 function historyStatus(turn) {
   if (turn.status === 'ok') return `已校验 ${turn.citations.length} 条引用`
+  if (turn.status === 'partial') return '本轮部分完成'
   if (turn.status === 'evidence_only') return '仅保留了本轮证据'
   if (turn.status === 'empty') return '本轮未找到可核对的课程证据'
   if (turn.status === 'unavailable') return '本轮课程语料暂不可用'
@@ -281,8 +328,17 @@ function renderAnswer(state) {
   if (state.phase === 'unavailable') {
     return notice({ message: '课程语料暂不可用，暂时无法检索证据或生成课程回答。', tone: 'warn' })
   }
-  if (state.phase === 'evidence_only') {
-    return notice({ message: '证据已检索，但模型端点不可用；当前只展示可核对的课程原文。', tone: 'info' })
+  if (state.phase === 'evidence_only' || state.phase === 'partial') {
+    const body = answerBody(state)
+    return el('div', {}, [
+      notice({
+        message: state.phase === 'evidence_only'
+          ? '回答已降级为仅证据模式；当前只展示可核对内容。'
+          : '本轮只完成了部分能力，请结合缺失项继续追问。',
+        tone: 'info',
+      }),
+      body,
+    ].filter(Boolean))
   }
   if (state.phase === 'citation_rejected') {
     return notice({ message: `${CITATION_REJECTED}${state.citationError ? ` ${state.citationError}` : ''}`, tone: 'danger' })
@@ -296,7 +352,7 @@ function renderAnswer(state) {
       skeleton({ lines: 3 }),
     ])
   }
-  if (state.phase !== 'ok' && state.phase !== 'generating') {
+  if (state.phase !== 'ok' && state.phase !== 'generating' && state.phase !== 'partial' && state.phase !== 'evidence_only') {
     return null
   }
   return el('div', { class: 'assistant__answer' }, [
@@ -320,6 +376,9 @@ export function renderAssistant() {
 
   let state = createState()
   let history = loadAssistantHistory()
+  let sessionId = loadAssistantSessionId()
+  saveAssistantSessionId(sessionId)
+  let modePromise = null
   let controller = null
   let runSeq = 0
 
@@ -458,6 +517,7 @@ export function renderAssistant() {
       generating: '证据已锁定，正在生成带引用回答…',
       ok: '回答完成：已完成课程引用校验',
       evidence_only: '仅证据模式：模型不可用',
+      partial: '部分完成：请查看缺失项',
       empty: '无课程证据：已拒绝生成',
       unavailable: '课程语料不可用',
       citation_rejected: '引用校验失败：不展示可信回答',
@@ -550,11 +610,104 @@ export function renderAssistant() {
     draw()
   }
 
+  const finishAgentAnswer = (token, query) => {
+    if (token !== runSeq) return
+    const status = state.answer.status || 'ok'
+    if (status === 'error') {
+      state.phase = 'error'
+      rememberCurrent('error', { answer: state.answer.error })
+      draw()
+      return
+    }
+    if (status === 'citation_rejected' || state.verificationOk === false) {
+      state.phase = 'citation_rejected'
+      remember({ query, answer: '', citations: [], hits: state.hits, artifacts: state.artifacts, status: 'citation_rejected' })
+      draw()
+      return
+    }
+    if (status === 'empty' || status === 'unavailable') {
+      state.phase = status
+      rememberCurrent(status)
+      draw()
+      return
+    }
+    const checked = state.answer.citations.length
+      ? validateCitations(state.answer.citations, state.hits)
+      : { ok: state.verificationOk !== false, reason: '' }
+    if (!checked.ok) {
+      state.phase = 'citation_rejected'
+      state.citationError = checked.reason
+      remember({ query, answer: '', citations: [], hits: state.hits, artifacts: state.artifacts, status: 'citation_rejected' })
+      draw()
+      return
+    }
+    state.phase = status === 'evidence_only' ? 'evidence_only' : status === 'partial' ? 'partial' : 'ok'
+    remember({
+      query,
+      answer: state.answer.body || state.answer.finalAnswer,
+      citations: state.answer.citations,
+      hits: state.hits,
+      artifacts: state.artifacts,
+      status: state.phase,
+    })
+    draw()
+  }
+
+  const runAgent = async (query) => {
+    const token = ++runSeq
+    input.value = ''
+    controller?.abort()
+    controller = new AbortController()
+    state = { ...createState(), phase: 'searching', query }
+    draw()
+    try {
+      const result = await stream('/api/assistant/turn', {
+        contract_type: 'assistant_turn_request',
+        session_id: sessionId,
+        message: query,
+        page_context: { route: '#/assistant' },
+        endpoint: endpoint(),
+      }, {
+        signal: controller.signal,
+        onFrame: (frame) => {
+          if (token !== runSeq) return
+          recordFrame(state, frame)
+          if (frame.type === 'verification.report') {
+            state.verificationOk = Boolean(frame.payload?.ok)
+          }
+          if (frame.type === 'plan' || frame.type === 'tool.call' || frame.type === 'tool.result') {
+            state.phase = 'generating'
+          }
+          draw()
+        },
+      })
+      if (token !== runSeq) return
+      if (result.endType === 'error' && state.answer.status !== 'error') {
+        state.answer.status = 'error'
+        state.answer.error = state.answer.error || 'Agent 回答以 error 终帧结束。'
+      }
+      finishAgentAnswer(token, query)
+    } catch (error) {
+      if (token !== runSeq || error?.name === 'AbortError') return
+      state.answer.error = `学习助手请求失败：${error?.message || '未知错误'}`
+      state.phase = 'error'
+      rememberCurrent('error', { answer: state.answer.error })
+      draw()
+    } finally {
+      if (token === runSeq) draw()
+    }
+  }
+
   const run = async (queryText) => {
     const query = String(queryText || '').trim()
     if (!query) {
       mount(answer, notice({ message: '请输入课程知识问题。', tone: 'warn' }))
       input.focus()
+      return
+    }
+    const mode = await (modePromise ||= fetchAssistantMode())
+    if (mode === 'agent' && qaAvailability(endpoint(), modelKey()).available) {
+      await runAgent(query)
       return
     }
 
@@ -610,7 +763,7 @@ export function renderAssistant() {
         signal: controller.signal,
         onFrame: (frame) => {
           if (token !== runSeq) return
-          recordFrame(state.answer, frame)
+          recordFrame(state, frame)
           draw()
         },
       })
@@ -661,6 +814,8 @@ export function renderAssistant() {
       runSeq += 1
       history = []
       clearAssistantHistory()
+      sessionId = newAssistantSessionId()
+      saveAssistantSessionId(sessionId)
       state = createState()
       input.value = ''
       if (workspace.dataset.panelOpen === 'true') closePanel()

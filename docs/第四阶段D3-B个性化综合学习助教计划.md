@@ -3,8 +3,8 @@
 > | | |
 > |---|---|
 > | 性质 | **D3-B 实施计划书**。描述目标架构、契约、工具、数据、实施顺序和验收判据；不代表相关能力已经实施。 |
-> | 当前状态 | **B0 已冻结；B1 概率可视化、B2 独立案例垂直切片、B3 正式前端基础迁移和 B5.0～B5.2 只读工具层已完成，教师演示门已于 2026-12-08 通过。B2 当前包含正式案例库、一个完整教师案例、七种交互组件验收页、服务端判分、连续浏览状态和重置；不表达开始、学习中、完成或掌握。B5 当前启用 3 个课程工具和 4 个学情资产工具；模型生成、个人案例收藏、Journey 面板与 B5.3/B6～B9 核心 Agent 能力仍待后续实施。D3-A 正式验收仍后置。** |
-> | 最近修订 | **2026-12-08：B5.0～B5.2 工具底座与 7 个只读工具完成；B5/B6 继续先于 B4 画像持久化。** |
+> | 当前状态 | **B0 已冻结；B1 概率可视化、B2 独立案例垂直切片、B3 正式前端基础迁移和 B5.0～B5.2 只读工具层已完成，教师演示门已于 2026-12-08 通过。B2 当前包含正式案例库、一个完整教师案例、七种交互组件验收页、服务端判分、连续浏览状态和重置；不表达开始、学习中、完成或掌握。B5 当前启用 3 个课程工具和 4 个学情资产工具；B6 LangGraph 综合助手、`/api/assistant/turn` SSE 与学习助手 agent 模式切换已完成。个人案例收藏、Journey 面板、长期画像与 B5.3/B7～B9 仍待后续实施。D3-A 正式验收仍后置。** |
+> | 最近修订 | **2026-12-09：B6 LangGraph Agent 运行时与前端 legacy/agent 双模式切换完成；契约升级为 assistant v1.6、events v1.4。** |
 > | 前置条件 | D3-A 正式验收已按 2026-12-04 裁定后置；B0 契约及教师优先轨道可在 D3-A 未正式关闭时推进。D3-A 正式验收仍必须在 D3-B 最终验收前完成；D2-G2/G3/G7 状态不变。 |
 > | 允许提前做的工作 | 继续 B2 独立案例，并在其完成后执行教师演示门。不得以此为由修改 D3-A 主链，也不得把 B1/B3 的基础迁移等同于 D3-B 最终验收。 |
 > | 开发工作树 | `C:\Users\lyh\Desktop\prob-v2-stage4` |
@@ -290,7 +290,11 @@ ToolResult.raw_result
     "route": "#/assistant",
     "kc_id": "kc_bayes_formula"
   },
-  "endpoint_profile": "default"
+  "endpoint": {
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "base_url": "https://api.deepseek.com/v1"
+  }
 }
 ```
 
@@ -299,7 +303,8 @@ ToolResult.raw_result
 - `session_id` 必须属于当前用户；不存在时由服务端创建并返回。
 - `message` 有长度上限；超限直接返回统一错误体。
 - `page_context` 只允许白名单字段，不接受任意 DOM 或脚本。
-- `endpoint_profile` 是服务端白名单标识；不接受任意 URL、密钥或第三方凭据。
+- `endpoint` 复用现有 `ChatEndpoint`；服务端执行同一套端点信任校验。
+- 凭据只走 `X-Model-Key`，不进入请求体、图状态或 checkpoint。
 - SSE 帧继续使用现有 `seq / type / ts / payload` 传输骨架。
 
 建议事件：
@@ -904,7 +909,7 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 | 5 | **B8 长期画像融合** | P1 | 在真实 Agent 和 Journey 上叠加个性化、候选记忆与删除权 |
 | 6 | **B9 全量页面收口与最终验收** | P0 | 最后统一页面、回归、端到端与教师验收 |
 
-**冻结的现行能力现状（2026-12-08）**：`POST /api/chat` 仍是 `route → solve → verify` 的固定流水线；`graph/runner.py` 明确未引入 `StateGraph` / checkpointer；没有 `/api/assistant/turn`，没有 Journey 状态机，也没有学习画像真实读写链。B4 表结构不得先于这些能力单独落地。
+**冻结的现行能力现状（2026-12-09）**：`POST /api/chat` 仍是原有 `route → solve → verify` 固定流水线；新的 `POST /api/assistant/turn` 使用真实 LangGraph `StateGraph`、进程内 checkpointer、7 个只读工具和前端 legacy/agent 双模式。当前仍没有 Journey 状态机和结构化学习画像读写链；B4 表结构不得先于这些能力单独落地。
 
 ### Agent 能力设计（B5 + B6 首个垂直切片）
 
@@ -1052,6 +1057,8 @@ receive
 - 引用/事实校验和 `TutorState` 输出。
 
 **完成判据**：不同意图触发不同工具集合；超过上限停止；无证据不生成课程事实；无模型可降级。
+
+**实施状态（2026-12-09）**：✅ B6 完成。新增 `GET /api/assistant/config` 与 `POST /api/assistant/turn`；`ASSISTANT_MODE` 默认 `legacy`，Agent 模式复用用户 `ChatEndpoint + X-Model-Key`。LangGraph 图已实现 `receive → resolve_context → plan → act → observe → decide → compose → verify → finalize`，使用进程内 checkpointer、最近 6 轮紧凑会话、最多 3 个计划工具、5 次工具调用和 2 次重规划。SSE 复用既有 14 类事件并最小扩展 Agent 意图、终态、`call_id` 与 `assistant_artifact`。学习助手前端已按服务端模式切换，agent 模式直接消费新 SSE，legacy 流程保持可用。验证读数：完整后端 433 passed，前端 `node --check` 通过，官方门禁 29/0/0。
 
 ### Journey 与个性化轨道（D3-B7～D3-B8）
 
@@ -1259,7 +1266,7 @@ receive
 
 ## 18. 开工前检查清单
 
-- [x] B0 契约已冻结；10 个 examples 通过、v1.5 的 12 个工具白名单与上下文预算一致。
+- [x] B0 契约已冻结；10 个 examples 通过、v1.6 的 12 个工具白名单、上下文预算和 Agent 运行时一致。
 - [ ] D2-G2、D2-G3、D2-G7 已关闭，D3-A 正式验收已完成；该门在 D3-B 最终验收前关闭，不阻塞 B1～B3 教师优先轨道。
 - [ ] D3-B 阶段门已写入 `docs/06`。
 - [ ] `contracts/assistant.schema.json` 评审通过。

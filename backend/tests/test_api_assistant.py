@@ -1,0 +1,294 @@
+"""综合助手配置、Agent SSE、引用验证与模式切换用例。"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from jsonschema import Draft7Validator
+from referencing import Registry, Resource
+
+from app.core import db
+from app.core.logging import setup_logging
+from app.identity import users
+from app.main import app
+from app.tools import ToolResult
+from app.tools.agent import AgentToolRegistry, ToolPayload, ToolSpec
+from pydantic import BaseModel, ConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CONTRACTS = REPO_ROOT / "contracts"
+PASSWORD = "pw-123456"
+
+
+def _registry() -> Registry:
+    registry = Registry()
+    for path in CONTRACTS.glob("*.schema.json"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        registry = registry.with_resource(document["$id"], Resource.from_contents(document))
+    return registry
+
+
+EVENT_SCHEMA = json.loads((CONTRACTS / "events.schema.json").read_text(encoding="utf-8"))
+EVENT_VALIDATOR = Draft7Validator(EVENT_SCHEMA, registry=_registry())
+
+
+class EmptyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SnapshotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    limit: int = 3
+
+
+class ContextInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kc_id: str
+    max_items: int = 5
+
+
+class SearchInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str
+    k: int = 3
+    kc_ids: "list[str]" = []
+
+
+def _fake_registry() -> AgentToolRegistry:
+    registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+    def handler(_ctx, args):
+        if isinstance(args, SearchInput):
+            return ToolPayload(
+                raw_result={"private": "raw-only"},
+                model_view={
+                    "status": "ok",
+                    "hits": [{
+                        "cite_id": "cite_1", "title": "课程证据",
+                        "quote": "贝叶斯公式用于由证据反推后验概率。",
+                        "page_start": 1, "page_end": 1,
+                        "heading_path": ["第一章"],
+                        "open_url": "/api/knowledge/documents/doc_demo/versions/ver_000000000001/file",
+                    }],
+                },
+                evidence_refs=("cite_1",),
+            )
+        if isinstance(args, SnapshotInput):
+            return ToolPayload({}, {"status": "ok", "total_attempts": 2, "mastery": {"topics": []}})
+        return ToolPayload({}, {"status": "ok", "node": {"kc_id": args.kc_id}})
+
+    registry.register(ToolSpec("get_learning_snapshot", SnapshotInput, handler, timeout_seconds=1))
+    registry.register(ToolSpec("get_course_context", ContextInput, handler, timeout_seconds=1))
+    registry.register(ToolSpec("search_course_evidence", SearchInput, handler, timeout_seconds=1))
+    return registry
+
+
+class FakeModel:
+    def __init__(self, *, citation_id: str = "cite_1") -> None:
+        self.calls: "list[list[dict[str, str]]]" = []
+        self.citation_id = citation_id
+
+    def __call__(self, messages, **_kwargs):
+        self.calls.append(list(messages))
+        system = messages[0]["content"]
+        if "工具规划器" in system:
+            user = json.loads(messages[1]["content"])
+            message = str(user.get("message") or "")
+            if "区别" in message:
+                tool_calls = [
+                    {"name": "get_course_context", "arguments": {"kc_id": "kc_bayes_formula"}},
+                    {"name": "search_course_evidence", "arguments": {"query": message, "k": 1}},
+                ]
+                intent = "course_question"
+            else:
+                tool_calls = [
+                    {"name": "get_learning_snapshot", "arguments": {"limit": 3}},
+                    {"name": "get_course_context", "arguments": {"kc_id": "kc_bayes_formula"}},
+                    {"name": "search_course_evidence", "arguments": {"query": message, "k": 1}},
+                ]
+                intent = "learning_plan"
+            payload = {"intent": intent, "action": "call_tools", "tool_calls": tool_calls, "reason": "测试规划"}
+        else:
+            payload = {
+                "answer": "先补条件概率与全概率公式，再复习贝叶斯公式。",
+                "citation_ids": [self.citation_id],
+                "missing": [],
+                "next_steps": ["复习条件概率"],
+            }
+        return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+
+
+@pytest.fixture()
+def assistant_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "assistant.sqlite"))
+    monkeypatch.setenv("PROBCREW_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(tmp_path / "rag-manifests"))
+    monkeypatch.setenv("PROBCREW_RAG_WORKER_ENABLED", "false")
+    monkeypatch.setenv("ASSISTANT_MODE", "agent")
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+
+    fake_model = FakeModel()
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", _fake_registry)
+    monkeypatch.setattr(assistant_graph, "call_model", fake_model)
+    setup_logging(Path(os.environ["PROBCREW_LOG_DIR"]))
+    conn = db.initialize()
+    try:
+        users.create_user(conn, username="assistant_user", password=PASSWORD, display_name="助手用户", role="student", created_by="cli")
+    finally:
+        conn.close()
+    with TestClient(app) as client:
+        token = client.post("/api/auth/login", json={"username": "assistant_user", "password": PASSWORD}).json()["token"]
+        yield client, {"Authorization": f"Bearer {token}", "X-Model-Key": "test-key"}, fake_model
+
+
+def _frames(response_text: str) -> "list[dict[str, Any]]":
+    result = []
+    for line in response_text.splitlines():
+        if not line.startswith("data: "):
+            continue
+        result.append(json.loads(line[6:]))
+    return result
+
+
+def _request(session_id: str = "ses_api") -> "dict[str, Any]":
+    return {
+        "contract_type": "assistant_turn_request",
+        "session_id": session_id,
+        "message": "我想两周内复习贝叶斯公式，先看看我目前缺什么。",
+        "page_context": {"route": "#/assistant", "kc_id": "kc_bayes_formula"},
+        "endpoint": {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"},
+    }
+
+
+def test_invalid_assistant_mode_is_rejected() -> None:
+    from app.core.config import load_settings
+    with pytest.raises(ValueError):
+        load_settings({"ASSISTANT_MODE": "unknown"})
+
+
+def test_config_and_legacy_mode_conflict(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    config = client.get("/api/assistant/config", headers=headers)
+    assert config.status_code == 200 and config.json() == {"mode": "agent"}
+    monkeypatch.setenv("ASSISTANT_MODE", "legacy")
+    assert client.get("/api/assistant/config", headers=headers).json() == {"mode": "legacy"}
+    response = client.post("/api/assistant/turn", headers=headers, json=_request())
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "conflict"
+
+
+def test_agent_turn_streams_valid_events_and_artifacts(assistant_client):
+    client, headers, _ = assistant_client
+    response = client.post("/api/assistant/turn", headers=headers, json=_request())
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    for frame in frames:
+        assert not list(EVENT_VALIDATOR.iter_errors(frame)), frame
+    types = [frame["type"] for frame in frames]
+    assert types[0] == "run.start"
+    assert types[-1] == "done"
+    assert "plan" in types
+    assert types.count("tool.call") == 3
+    assert "verification.report" in types
+    assert any(frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact" for frame in frames)
+    plan = next(frame for frame in frames if frame["type"] == "plan")
+    assert {step["node"] for step in plan["payload"]["steps"]} == {
+        "get_learning_snapshot", "get_course_context", "search_course_evidence"
+    }
+    done = frames[-1]
+    assert done["payload"]["status"] == "ok"
+    assert done["payload"]["final_answer"]
+    assert "raw-only" not in response.text
+    conn = db.initialize()
+    try:
+        row = conn.execute("SELECT answer FROM student_qa_log WHERE qa_id=?", (done["payload"].get("run_id", ""),)).fetchone()
+        if row is None:
+            row = conn.execute("SELECT answer FROM student_qa_log ORDER BY created_at DESC LIMIT 1").fetchone()
+        assert row is not None and row["answer"]
+    finally:
+        conn.close()
+
+
+def test_followup_uses_session_history_and_new_tool_plan(assistant_client):
+    client, headers, fake_model = assistant_client
+    first = client.post("/api/assistant/turn", headers=headers, json=_request("ses_follow"))
+    assert first.status_code == 200
+    second_body = _request("ses_follow")
+    second_body["message"] = "全概率公式和贝叶斯公式有什么区别？"
+    second = client.post("/api/assistant/turn", headers=headers, json=second_body)
+    assert second.status_code == 200
+    second_frames = _frames(second.text)
+    plan = next(frame for frame in second_frames if frame["type"] == "plan")
+    assert {step["node"] for step in plan["payload"]["steps"]} == {"get_course_context", "search_course_evidence"}
+    planner_calls = [call for call in fake_model.calls if "工具规划器" in call[0]["content"]]
+    assert len(planner_calls) >= 2
+    second_user = json.loads(planner_calls[-1][1]["content"])
+    assert any(item.get("role") == "assistant" for item in second_user["history"])
+
+
+def test_tool_failures_stop_at_hard_budget(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+
+    def failed_registry():
+        registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+        def fail(_ctx, _args):
+            raise RuntimeError("tool failed")
+
+        registry.register(ToolSpec("get_learning_snapshot", SnapshotInput, fail, timeout_seconds=1))
+        registry.register(ToolSpec("get_course_context", ContextInput, fail, timeout_seconds=1))
+        registry.register(ToolSpec("search_course_evidence", SearchInput, fail, timeout_seconds=1))
+        return registry
+
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", failed_registry)
+    response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_failed_tools"))
+    assert response.status_code == 200
+    frames = _frames(response.text)
+    assert sum(frame["type"] == "tool.call" for frame in frames) == 5
+    assert 2 <= sum(frame["type"] == "plan" for frame in frames) <= 3
+    assert frames[-1]["type"] == "done"
+
+
+def test_model_unavailable_returns_evidence_only(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    monkeypatch.setattr(
+        assistant_graph,
+        "call_model",
+        lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable"),
+    )
+    response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_evidence_only"))
+    assert response.status_code == 200
+    frames = _frames(response.text)
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "evidence_only"
+
+
+def test_citation_rejection_and_missing_model_key(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+    monkeypatch.setattr(assistant_graph, "call_model", FakeModel(citation_id="cite_not_allowed"))
+    rejected = client.post("/api/assistant/turn", headers=headers, json=_request("ses_rejected"))
+    assert rejected.status_code == 200
+    frames = _frames(rejected.text)
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "citation_rejected"
+    assert "final_answer" not in frames[-1]["payload"]
+
+    no_key = client.post(
+        "/api/assistant/turn",
+        headers={"Authorization": headers["Authorization"]},
+        json=_request("ses_no_key"),
+    )
+    assert no_key.status_code == 503
+    assert no_key.json()["error"]["code"] == "model_key_missing"

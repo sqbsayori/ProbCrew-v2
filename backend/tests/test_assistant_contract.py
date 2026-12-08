@@ -42,7 +42,7 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.5"
+    assert SCHEMA["version"] == "v1.6"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
@@ -86,6 +86,21 @@ def test_tool_context_projection_policy_is_bounded() -> None:
     assert tools["get_learning_snapshot"]["max_weak_points"] == 3
     assert tools["query_case_catalog"]["max_limit"] == 5
     assert tools["query_visualization_catalog"]["max_limit"] == 5
+
+
+def test_assistant_runtime_config_and_user_endpoint() -> None:
+    validator = Draft7Validator({"$ref": f"{SCHEMA['$id']}#/definitions/assistantRuntimeConfig"}, registry=REGISTRY)
+    assert not list(validator.iter_errors({"mode": "agent"}))
+    assert list(validator.iter_errors({"mode": "unknown"}))
+
+    turn = copy.deepcopy(SCHEMA["examples"][0])
+    del turn["endpoint"]
+    assert list(_validator("assistantTurnRequest").iter_errors(turn))
+    turn["endpoint"] = {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"}
+    assert not list(_validator("assistantTurnRequest").iter_errors(turn))
+    assert set(SCHEMA["definitions"]["tutorState"]["properties"]["phase"]["enum"]) >= {
+        "receive", "resolve_context", "act", "observe", "decide", "compose", "finalize"
+    }
 
 
 def test_case_spec_requires_whitelisted_steps_and_rejects_journey_fields() -> None:

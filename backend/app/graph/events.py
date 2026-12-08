@@ -149,12 +149,18 @@ def node_delta(*, node: str, text: str) -> "dict[str, Any]":
 
 
 def tool_call(
-    *, tool: str, node: "str | None" = None, args: "Mapping[str, Any] | None" = None
+    *,
+    tool: str,
+    node: "str | None" = None,
+    args: "Mapping[str, Any] | None" = None,
+    call_id: "str | None" = None,
 ) -> "dict[str, Any]":
     """``tool.call`` —— ★ ``args`` **不得放凭据**（R-M 第 ⑦ 面）；``tool`` 在注册表允许集合内。"""
     body: "dict[str, Any]" = {"tool": tool}
     if node is not None:
         body["node"] = node
+    if call_id is not None:
+        body["call_id"] = str(call_id)[:128]
     if args is not None:
         body["args"] = dict(args)
     return body
@@ -167,12 +173,15 @@ def tool_result(
     data: "Mapping[str, Any] | None" = None,
     duration_ms: "float | None" = None,
     reason: "str | None" = None,
+    call_id: "str | None" = None,
 ) -> "dict[str, Any]":
     """``tool.result`` —— ★ **R-Q ② 的落点**：``ok`` 必须来自**真实执行结果**，禁止硬编码。
 
     失败也必须发这一帧（R-Q ③：失败不得静默吞掉），契约规定失败时 ``data`` 为 ``null``。
     """
     body: "dict[str, Any]" = {"tool": tool, "ok": ok}
+    if call_id is not None:
+        body["call_id"] = str(call_id)[:128]
     if data is not None:
         body["data"] = dict(data)
     if duration_ms is not None:
