@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.4",
+  "version": "v1.5",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/tutorState"},
@@ -515,8 +515,8 @@
     "description": "12 个工具白名单及其 I/O 冻结。复合工具一次返回完整上下文，降低模型规划和工具调用次数；runtime 必须拒绝未列出的工具和不符合 input 的参数。",
     "search_course_evidence": {"input": ["query", "k?", "kc_ids?"], "output": "EvidencePack"},
     "get_course_map": {"input": ["scope?", "current_kc_id?"], "output": "CourseMap"},
-    "get_course_context": {"input": ["kc_id"], "output": "CourseContext"},
-    "get_learning_snapshot": {"input": ["scope?", "kc_ids?", "limit?"], "output": "LearningSnapshot"},
+    "get_course_context": {"input": ["kc_id", "include?", "max_items?"], "output": "CourseContext"},
+    "get_learning_snapshot": {"input": ["scope?", "kc_ids?", "include?", "limit?"], "output": "LearningSnapshot"},
     "query_case_catalog": {"input": ["scope", "query?", "kc_ids?", "difficulty?", "limit?"], "output": "CaseCatalogResult"},
     "get_case": {"input": ["case_id"], "output": "CaseSpec"},
     "query_visualization_catalog": {"input": ["scope", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
@@ -525,6 +525,30 @@
     "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
     "create_visualization_spec": {"input": ["kc_ids", "goal", "template_id", "series", "display", "evidence_refs", "base_asset_id?", "overrides?"], "output": "VisualizationSpec"},
     "create_checkpoint_questions": {"input": ["kc_ids", "difficulty", "question_types", "evidence_refs"], "output": "CheckpointQuestions"}
+  },
+  "x-tool-policy": {
+    "description": "工具上下文预算。raw_result 仅供服务端校验、前端产物和审计；模型只消费经 ObservationPack 投影后的摘要。",
+    "turn_max_model_context_chars": 3000,
+    "default_tool_max_model_context_chars": 1500,
+    "tools": {
+      "search_course_evidence": {"default_k": 3, "max_k": 5, "max_model_context_chars": 1500},
+      "get_course_map": {"max_model_context_chars": 1500},
+      "get_course_context": {
+        "include_values": ["node", "prerequisites", "formulas", "evidence_entry"],
+        "default_include": ["node", "prerequisites", "formulas"],
+        "max_items": 5,
+        "max_model_context_chars": 1500
+      },
+      "get_learning_snapshot": {
+        "include_values": ["mastery", "wrong_questions", "journey", "recent_summary"],
+        "default_include": ["mastery", "wrong_questions", "journey"],
+        "max_weak_points": 3,
+        "max_model_context_chars": 1500
+      },
+      "query_case_catalog": {"default_limit": 5, "max_limit": 5, "max_model_context_chars": 1500},
+      "get_case": {"max_model_context_chars": 3000},
+      "query_visualization_catalog": {"default_limit": 5, "max_limit": 5, "max_model_context_chars": 1500}
+    }
   },
   "x-invariants": {
     "description": "draft-07 无法表达的跨字段/运行期规则，由契约测试和 Agent runtime 共同执行。",
@@ -538,7 +562,8 @@
       "TutorState.tool_calls 最多 5 条，budget.replans_used 最多 2，budget.turns_used 最多 6",
       "个人资产检索必须遵守 allow_personal_visualization_recall；关闭时只有用户主动带入的 selected_asset_id 可被使用",
       "assistant_artifact.payload 必须与 artifact_kind 绑定：evidence/table 使用专用形状，case/visualization 必须分别符合 CaseSpec/VisualizationSpec",
-      "assistant_table.payload.rows[].cells 数量必须等于 columns 数量；前端不得执行单元格中的 HTML 或脚本"
+      "assistant_table.payload.rows[].cells 数量必须等于 columns 数量；前端不得执行单元格中的 HTML 或脚本",
+      "模型每轮只消费 ObservationPack 投影后的工具摘要，不得超过 x-tool-policy.turn_max_model_context_chars；raw_result 不得全量进入下一次模型提示词"
     ]
   },
   "x-changelog": [
@@ -562,6 +587,13 @@
       "type": "实施前不兼容收敛",
       "change": "工具白名单由 18 个收敛为 12 个：get_course_context 合并课程节点、前置关系和公式读取；get_learning_snapshot 合并掌握度、错题、最近会话摘要和当前 Journey；目录、提案和产物工具保留",
       "compat": "runtime 尚未实现，无存量工具消费方；后续 B5 只接受 v1.4 的 12 个名称，已移除的细分工具不得重新注册"
+    },
+    {
+      "version": "v1.5",
+      "date": "2026-12-08",
+      "type": "兼容增量",
+      "change": "为 get_course_context 与 get_learning_snapshot 增加 include/max_items 参数；新增 x-tool-policy，冻结单工具模型摘要、搜索条数、目录条数、薄弱点数量和单轮总上下文预算",
+      "compat": "工具名称和数量不变；runtime 只消费 ObservationPack，raw_result 保留于服务端、审计和前端产物"
     }
   ],
   "examples": [

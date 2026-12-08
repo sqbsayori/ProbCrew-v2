@@ -182,13 +182,13 @@ D3-B 只有在以下条件全部满足时才算完成：
 |---|---|---|---|
 | `search_course_evidence` | `query`、可选 `k`、可选 `kc_ids` | Evidence Pack：`cite_id`、文件、页码、标题路径、正文、score | 只读；沿用生产 Adaptive 检索，不临时重编码 |
 | `get_course_map` | 可选章节/范围 | 课程总览、章节、节点与当前覆盖状态 | 只读；数据来自教材 ToC 和 DAG |
-| `get_course_context` | `kc_id` | 知识点、所属章节、定义、学习目标、前置/后继、相关公式和证据入口 | 只读；一次返回完整课程上下文，不得由模型补造边或公式 |
+| `get_course_context` | `kc_id`、可选 `include`、可选 `max_items` | 知识点、所属章节、定义、学习目标、前置/后继、相关公式和证据入口 | 只读；按 `include` 投影，只返回当前问题所需字段；不得由模型补造边或公式 |
 
 ### 4.2 学情与计划
 
 | 工具 | 输入 | 输出 | 权限与约束 |
 |---|---|---|---|
-| `get_learning_snapshot` | 可选范围、`kc_ids`、limit | 学习目标、掌握度、错题摘要、最近会话摘要、当前 Journey、薄弱点和推荐动作 | 只读；一次聚合本人结构化摘要，不返回完整聊天 |
+| `get_learning_snapshot` | 可选范围、`kc_ids`、`include`、limit | 学习目标、掌握度、错题摘要、最近会话摘要、当前 Journey、薄弱点和推荐动作 | 只读；按 `include` 投影，只返回当前问题所需摘要，不返回完整聊天 |
 | `propose_journey_update` | Journey 补丁、原因、依据 | 待确认 `JourneyProposal` | 不直接写；用户确认后才落地 |
 | `propose_memory_update` | 记忆类型、结构化值、原因、置信度 | `MemoryCandidate` | 不直接写；主观内容必须确认 |
 
@@ -239,12 +239,41 @@ get_mastery + get_wrong_questions + get_recent_session_summary + get_active_jour
 
 | 阶段 | 优先级 | 工具 | 实施目的 |
 |---|---|---|---|
-| B5.0 | P0 | 无新增业务工具 | 建立显式 registry、ToolSpec、ToolResult、参数校验、超时、错误码和审计事件 |
+| B5.0 | P0 | 无新增业务工具 | 建立显式 registry、ToolSpec、ToolResult、ObservationPack 投影、参数校验、超时、错误码和审计事件 |
 | B5.1 | P0 | `search_course_evidence`、`get_course_map`、`get_course_context` | 一次获取课程事实、前置关系和公式，避免模型连续调用细分工具 |
 | B5.2 | P0 | `get_learning_snapshot`、`query_case_catalog`、`get_case`、`query_visualization_catalog` | 一次获取学情聚合，并接通教师案例和可视化资产 |
 | B5.3 | P2 | `propose_journey_update`、`propose_memory_update`、`create_case_spec`、`create_visualization_spec`、`create_checkpoint_questions` | 接入提案、确认和结构化产物；仍不得直接写库 |
 
 首轮只激活 B5.1 与 B5.2，共 7 个只读工具；其余 5 个保留契约但延迟启用。首个垂直切片只需 `search_course_evidence`、`get_course_context` 和 `get_learning_snapshot` 三个工具。首版 Agent 默认最多选择 3 个工具，5 次仍为硬上限。
+
+### 4.6 上下文投影与预算
+
+工具原始结果与模型可见上下文必须分开：
+
+```text
+ToolResult.raw_result
+→ 参数/权限校验
+→ 字段投影
+→ 去重、排序、截断
+→ ObservationPack
+→ 模型规划或回答
+```
+
+- `raw_result` 只用于服务端校验、前端 Artifact 和审计。
+- 模型只消费 `ObservationPack`，不得把原始工具结果全量塞入下一轮提示词。
+- `get_course_context` 的 `include` 只允许 `node`、`prerequisites`、`formulas`、`evidence_entry`。
+- `get_learning_snapshot` 的 `include` 只允许 `mastery`、`wrong_questions`、`journey`、`recent_summary`。
+- 模型可以请求字段，但不能绕过服务端字段白名单和长度上限。
+
+| 预算项 | 首版上限 |
+|---|---:|
+| 单工具模型摘要 | 1,500 字 |
+| 单轮所有工具摘要合计 | 3,000 字 |
+| 课程证据默认/最大条数 | 3 / 5 |
+| 课程上下文单项最大条数 | 5 |
+| 学情快照薄弱点 | 3 |
+| 案例和可视化目录默认/最大条数 | 5 / 5 |
+| 完整案例正文 | 仅在用户明确打开案例时提供 |
 
 ---
 ## 5. 公共 API
@@ -735,7 +764,7 @@ B3 先发布设计令牌、共享容器和组件插槽，随后 B1、B2、B3 的
 
 **完成判据**：契约测试通过；前端和后端可以据此并行开发；未修改 D3-A 行为。
 
-**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，工具白名单与 `x-tool-contracts` 一致（当前 v1.4 为 12 个），LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
+**实施状态（2026-12-04）**：✅ 完成。已新增 `contracts/assistant.schema.json` v1.0，冻结 `TutorState`、`CourseJourneySpec`、`CaseSpec`、`VisualizationSpec`、`LearningProfile`、`MemoryCandidate`、工具调用和产物形状；10 个契约 examples 自校验通过，工具白名单与 `x-tool-contracts` 一致（当前 v1.5 为 12 个），LangGraph `1.2.11` 和 `StateGraph` 导入预检通过。
 
 ### 优先验收轨道（D3-B1～D3-B3，可并行）
 
@@ -1003,11 +1032,11 @@ receive
 **交付**：
 
 - 12 个白名单工具的 registry、schema、超时和错误码；按 P0/P2 分批启用。
-- 课程检索、课程上下文和学情快照的复合只读适配。
+- 课程检索、课程上下文和学情快照的复合只读适配，以及 `raw_result → ObservationPack` 投影。
 - proposal 工具只生成候选，不直接持久化。
 - 工具审计事件。
 
-**完成判据**：未知工具、非法参数、越权访问和超时均被拒绝；工具失败不泄漏内部异常。
+**完成判据**：未知工具、非法参数、越权访问和超时均被拒绝；工具失败不泄漏内部异常；单工具摘要不超过 1,500 字，单轮工具摘要合计不超过 3,000 字。
 
 ### D3-B6 · LangGraph Agent 运行时
 
@@ -1228,7 +1257,7 @@ receive
 
 ## 18. 开工前检查清单
 
-- [x] B0 契约已冻结；10 个 examples 通过、v1.4 的 12 个工具白名单一致。
+- [x] B0 契约已冻结；10 个 examples 通过、v1.5 的 12 个工具白名单与上下文预算一致。
 - [ ] D2-G2、D2-G3、D2-G7 已关闭，D3-A 正式验收已完成；该门在 D3-B 最终验收前关闭，不阻塞 B1～B3 教师优先轨道。
 - [ ] D3-B 阶段门已写入 `docs/06`。
 - [ ] `contracts/assistant.schema.json` 评审通过。

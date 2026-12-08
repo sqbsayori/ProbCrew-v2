@@ -42,7 +42,7 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.4"
+    assert SCHEMA["version"] == "v1.5"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
@@ -68,11 +68,24 @@ def test_tool_whitelist_and_tool_io_are_identical() -> None:
         "get_active_journey",
     }
     assert removed.isdisjoint(names)
-    assert tools["get_course_context"]["input"] == ["kc_id"]
-    assert tools["get_learning_snapshot"]["input"] == ["scope?", "kc_ids?", "limit?"]
+    assert tools["get_course_context"]["input"] == ["kc_id", "include?", "max_items?"]
+    assert tools["get_learning_snapshot"]["input"] == ["scope?", "kc_ids?", "include?", "limit?"]
 
     assert set(names) == declared
     assert all(tools[name]["input"] and tools[name]["output"] for name in names)
+
+
+def test_tool_context_projection_policy_is_bounded() -> None:
+    policy = SCHEMA["x-tool-policy"]
+    tools = policy["tools"]
+    assert policy["turn_max_model_context_chars"] == 3000
+    assert policy["default_tool_max_model_context_chars"] == 1500
+    assert tools["search_course_evidence"]["default_k"] == 3
+    assert tools["search_course_evidence"]["max_k"] == 5
+    assert tools["get_course_context"]["max_items"] == 5
+    assert tools["get_learning_snapshot"]["max_weak_points"] == 3
+    assert tools["query_case_catalog"]["max_limit"] == 5
+    assert tools["query_visualization_catalog"]["max_limit"] == 5
 
 
 def test_case_spec_requires_whitelisted_steps_and_rejects_journey_fields() -> None:
