@@ -1,0 +1,220 @@
+{
+  "suite": "rag-d2-s1-challenge",
+  "corpus": "lecturenote",
+  "cases": [
+    {
+      "case_id": "rag_c_direct_01",
+      "category": "direct_definition",
+      "query": "概率空间中的可测结构是什么",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-n001"
+      ]
+    },
+    {
+      "case_id": "rag_c_direct_02",
+      "category": "direct_definition",
+      "query": "边缘分布的核心定义",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001"
+      ]
+    },
+    {
+      "case_id": "rag_c_direct_03",
+      "category": "direct_definition",
+      "query": "条件期望作为随机变量怎么理解",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-n001"
+      ]
+    },
+    {
+      "case_id": "rag_c_direct_04",
+      "category": "direct_definition",
+      "query": "非负整数值随机变量的概率母函数",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e010"
+      ]
+    },
+    {
+      "case_id": "rag_c_theorem_01",
+      "category": "formula_or_theorem",
+      "query": "单调事件列的概率怎样收敛",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n002"
+      ]
+    },
+    {
+      "case_id": "rag_c_theorem_02",
+      "category": "formula_or_theorem",
+      "query": "概率为零或一的事件独立性质",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-n001"
+      ]
+    },
+    {
+      "case_id": "rag_c_theorem_03",
+      "category": "formula_or_theorem",
+      "query": "协方差为零时方差怎样拆分",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-e010"
+      ]
+    },
+    {
+      "case_id": "rag_c_theorem_04",
+      "category": "formula_or_theorem",
+      "query": "独立变量和的特征函数相乘",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e012",
+        "probnote-c06-e013"
+      ]
+    },
+    {
+      "case_id": "rag_c_paraphrase_01",
+      "category": "paraphrase_alias",
+      "query": "用后验概率解释三门换门",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e010"
+      ]
+    },
+    {
+      "case_id": "rag_c_paraphrase_02",
+      "category": "paraphrase_alias",
+      "query": "边缘分布能否还原联合分布",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001"
+      ]
+    },
+    {
+      "case_id": "rag_c_paraphrase_03",
+      "category": "paraphrase_alias",
+      "query": "条件密度由联合密度归一化",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e005"
+      ]
+    },
+    {
+      "case_id": "rag_c_paraphrase_04",
+      "category": "paraphrase_alias",
+      "query": "几乎处处收敛与依概率收敛哪个更强",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c07-n001",
+        "probnote-c07-n002"
+      ]
+    },
+    {
+      "case_id": "rag_c_exercise_01",
+      "category": "exercise_application",
+      "query": "方格纸上硬币和网格相交的概率",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-e001"
+      ]
+    },
+    {
+      "case_id": "rag_c_exercise_02",
+      "category": "exercise_application",
+      "query": "两个骰子已知至少一个为三点",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c02-e002"
+      ]
+    },
+    {
+      "case_id": "rag_c_exercise_03",
+      "category": "exercise_application",
+      "query": "七个 USB 至少五个正常的可用时间",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-e008"
+      ]
+    },
+    {
+      "case_id": "rag_c_exercise_04",
+      "category": "exercise_application",
+      "query": "圆周随机点横坐标的概率密度",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c03-e012"
+      ]
+    },
+    {
+      "case_id": "rag_c_multi_01",
+      "category": "multi_concept",
+      "query": "概率连续性和无穷并交",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c01-n001",
+        "probnote-c01-n002"
+      ]
+    },
+    {
+      "case_id": "rag_c_multi_02",
+      "category": "multi_concept",
+      "query": "联合边缘与条件密度",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c04-n001",
+        "probnote-c06-e005"
+      ]
+    },
+    {
+      "case_id": "rag_c_multi_03",
+      "category": "multi_concept",
+      "query": "方差协方差和独立性的联系",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c05-n003",
+        "probnote-c05-e015"
+      ]
+    },
+    {
+      "case_id": "rag_c_multi_04",
+      "category": "multi_concept",
+      "query": "条件期望和重期望",
+      "answerable": true,
+      "gold_cite_ids": [
+        "probnote-c06-n001",
+        "probnote-c06-e004"
+      ]
+    },
+    {
+      "case_id": "rag_c_unanswerable_01",
+      "category": "unanswerable",
+      "query": "拉普拉斯变换的收敛域",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_c_unanswerable_02",
+      "category": "unanswerable",
+      "query": "期权定价中的 Greeks",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_c_unanswerable_03",
+      "category": "unanswerable",
+      "query": "供应链库存优化模型",
+      "answerable": false,
+      "gold_cite_ids": []
+    },
+    {
+      "case_id": "rag_c_unanswerable_04",
+      "category": "unanswerable",
+      "query": "PCR 引物设计原则",
+      "answerable": false,
+      "gold_cite_ids": []
+    }
+  ]
+}

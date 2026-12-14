@@ -372,7 +372,7 @@ def test_admin_delete_user_reuses_delete_result_and_audits_delete_user(client):
     result = response.json()
     _validate(result, f"{USER}#/definitions/deleteResult")
     assert result["status"] == "deleted"
-    assert result["deleted_rows"] == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
+    assert result["deleted_rows"] == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
     assert result["tokens_deleted"] == 1
     assert result["audit_rows_retained"] >= 1
 

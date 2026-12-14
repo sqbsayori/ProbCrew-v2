@@ -52,16 +52,28 @@ def setup_logging(
     directory.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger(AUDIT_LOGGER_NAME)
     logger.setLevel(logging.INFO)
-    if not logger.handlers:
+    target = (directory / "audit.log").resolve()
+    handlers = list(logger.handlers)
+    already_target = bool(handlers) and all(
+        isinstance(handler, logging.FileHandler)
+        and Path(handler.baseFilename).resolve() == target
+        for handler in handlers
+    )
+    if not already_target:
+        # 测试和进程内重配置会把日志目录从旧临时目录切到新目录；沿用旧 handler
+        # 会让新目录始终没有 audit.log（CI 的 Linux 临时目录顺序尤其容易触发）。
+        for handler in handlers:
+            logger.removeHandler(handler)
+            handler.close()
         handler = logging.handlers.RotatingFileHandler(
-            directory / "audit.log",
+            target,
             maxBytes=max_bytes,
             backupCount=backup_count,
             encoding="utf-8",
         )
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         logger.addHandler(handler)
-        logger.propagate = False
+    logger.propagate = False
     global _configured
     _configured = True
     return logger

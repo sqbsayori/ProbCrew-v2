@@ -18,19 +18,30 @@ from typing import Iterator
 from fastapi import Depends, Header
 
 from app.core import db
+from app.core.config import load_settings
 from app.core.errors import AppError
 from app.identity.auth import (
     AuthContext,
     assert_password_changed,
     resolve_bearer,
 )
+from app.rag import repository as rag_repository
 
-__all__ = ["content_rev_best_effort", "current_context", "get_conn", "password_gate", "require_admin"]
+__all__ = ["content_rev_best_effort", "current_context", "get_conn", "get_rag_conn", "password_gate", "require_admin"]
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:
     """请求级连接（**唯一的建库入口**在 `core/db.py`，这里只是它的请求面）。"""
     connection = db.initialize()
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def get_rag_conn() -> Iterator[sqlite3.Connection]:
+    """请求级 RAG 索引连接；与学生主库分开，避免误把 chunk 写进业务库。"""
+    connection = rag_repository.initialize(load_settings())
     try:
         yield connection
     finally:

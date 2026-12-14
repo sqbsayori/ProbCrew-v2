@@ -358,6 +358,7 @@ chapter: {chapter}
 license: {license_name}
 source_url: https://example.invalid/{cite_id}
 fetched_at: 2026-10-10
+source_kind: {source_kind}
 ---
 
 {body}
@@ -374,6 +375,7 @@ def write_section(
     cite_id: "str | None" = None,
     title: str = "第 1 章 古典概型",
     license_name: str = "CC0-1.0",
+    source_kind: str = "note",
 ) -> Path:
     """按 `docs/02 §1.3` 的落点与形状写一节语料 —— ★ 语料**不入仓**，所以用例自己造。"""
     path = root / slug / f"ch{chapter:02d}" / f"sec{section:02d}.md"
@@ -384,6 +386,7 @@ def write_section(
             title=title,
             chapter=chapter,
             license_name=license_name,
+            source_kind=source_kind,
             body=body,
         ),
         encoding="utf-8",
@@ -410,8 +413,27 @@ def test_retrieval_hits_carry_a_cite_id(tmp_path: Path) -> None:
     assert [hit["cite_id"] for hit in hits] == ["probstats-03-01"]
     assert hits[0]["chapter"] == 3
     assert hits[0]["title"] == "第 3 章 条件概率"
+    assert hits[0]["section"] == "第 3 章 条件概率"
+    assert hits[0]["source_url"].startswith("https://example.invalid/")
+    assert hits[0]["content"] == "条件概率描述已知证据时事件发生的可能性。"
+    assert hits[0]["score"] > 0
     assert "条件概率描述" in hits[0]["snippet"]
     assert "cite_id" not in hits[0]["snippet"]  # ★ snippet 只见正文，front matter 不进去
+    assert hits[0]["source_kind"] == "note"
+    assert hits[0]["license"] == "CC0-1.0"
+
+
+def test_knowledge_profile_prefers_note_when_texts_are_equal(tmp_path: Path) -> None:
+    body = "重期望公式说明条件数学期望的复合结构。"
+    write_section(tmp_path, slug="note", chapter=2, section=1, body=body, source_kind="note")
+    write_section(tmp_path, slug="exercise", chapter=2, section=1, body=body, source_kind="exercise")
+
+    result = retrieval.search(
+        "重期望公式", corpus_dir=tmp_path, mode="bm25", profile="knowledge"
+    )
+
+    assert result.ok is True
+    assert result.value["hits"][0]["cite_id"] == "note-02-01"
 
 
 def test_retrieval_breaks_ties_by_cite_id(tmp_path: Path) -> None:
@@ -475,6 +497,118 @@ def test_retrieval_degrades_when_nothing_matches(tmp_path: Path) -> None:
 
     assert result.ok is False
     assert result.reason == CITE_UNAVAILABLE
+
+
+def test_retrieval_rejects_a_single_bigram_false_positive(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="corpus", chapter=3, section=1, body="可测变换与随机变量函数。")
+
+    result = retrieval.search("傅里叶变换", corpus_dir=tmp_path)
+
+    assert result.ok is False
+    assert result.reason == CITE_UNAVAILABLE
+
+
+def test_retrieval_rewrites_known_lecture_aliases(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="notes",
+        chapter=2,
+        section=1,
+        body="Bayes 公式把先验与证据连接起来；大数律讨论频率稳定性。",
+    )
+
+    bayes = retrieval.search("贝叶斯公式", corpus_dir=tmp_path)
+    law = retrieval.search("大数定律", corpus_dir=tmp_path)
+
+    assert bayes.ok is True and bayes.value["hits"][0]["cite_id"] == "notes-02-01"
+    assert law.ok is True and law.value["hits"][0]["cite_id"] == "notes-02-01"
+
+
+def test_query_rewrite_preserves_chinese_and_appends_symbol_aliases() -> None:
+    rewritten = retrieval.rewrite_query("协方差为零时随机变量和差的方差")
+
+    assert "协方差" in rewritten
+    assert "方差" in rewritten
+    assert "Cov" in rewritten
+    assert "Var" in rewritten
+    assert "协Var" not in rewritten
+
+
+def test_query_rewrite_expands_full_book_aliases() -> None:
+    assert "边缘分布" in retrieval.rewrite_query("已知联合分布如何求其中一个变量的分布")
+    assert "bootstrap" in retrieval.rewrite_query("不假定总体分布，用重采样估计统计量")
+    assert "自回归滑动平均模型" in retrieval.rewrite_query("教材哪一节讲 ARMA 模型")
+    assert "方差" in retrieval.rewrite_query("随机变量偏离均值的平方的期望")
+
+
+def test_strong_concept_rule_can_bypass_coverage_but_generic_variance_cannot(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="notes",
+        chapter=5,
+        section=1,
+        body=r"若 $\operatorname{Cov}(X,Y)=0$, 则 $\operatorname{Var}(X\pm Y)=\operatorname{Var}(X)+\operatorname{Var}(Y)$.",
+    )
+
+    concept = retrieval.search("协方差为零时随机变量和差的方差", corpus_dir=tmp_path)
+    generic = retrieval.search("蒙特卡洛积分方差缩减", corpus_dir=tmp_path)
+
+    assert concept.ok is True
+    assert concept.value["hits"][0]["cite_id"] == "notes-05-01"
+    assert generic.ok is False
+    assert generic.reason == CITE_UNAVAILABLE
+
+
+def test_adjacent_chunks_share_weak_retrieval_context(tmp_path: Path) -> None:
+    write_section(
+        tmp_path,
+        slug="question",
+        chapter=3,
+        section=1,
+        body="设点随机落在半径为 R 的圆周上，求落点横坐标的概率密度。",
+        title="第3章笔记",
+    )
+    write_section(
+        tmp_path,
+        slug="answer",
+        chapter=3,
+        section=1,
+        body="由上一步得到 f(x) 的最终表达式。",
+        title="第3章笔记",
+    )
+
+    result = retrieval.search("圆周上的随机点横坐标", corpus_dir=tmp_path, limit=5)
+    cite_ids = [hit["cite_id"] for hit in result.value["hits"]]
+
+    assert "question-03-01" in cite_ids
+    assert "answer-03-01" in cite_ids
+
+
+def test_dense_and_hybrid_modes_return_evidence_with_mode_metadata(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=2, section=1, body="Bayes 公式与后验概率。")
+    dense = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="dense")
+    hybrid = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="hybrid")
+    assert dense.ok is True and dense.value["retrieval_mode"] == "dense"
+    assert hybrid.ok is True and hybrid.value["retrieval_mode"] == "hybrid"
+    assert hybrid.value["embedding_model"] == retrieval.EMBEDDING_MODEL
+    assert hybrid.value["embedding_provider"] == "hash"
+    assert hybrid.value["hits"][0]["content"].startswith("Bayes 公式")
+    adaptive = retrieval.search("贝叶斯公式", corpus_dir=tmp_path, mode="adaptive")
+    assert adaptive.ok is True and adaptive.value["retrieval_mode"] == "adaptive"
+
+
+def test_retrieval_rejects_an_unknown_mode(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=1, section=1, body="条件概率。")
+    result = retrieval.search("条件概率", corpus_dir=tmp_path, mode="neural")
+    assert result.ok is False
+    assert result.reason == PARSE_ERROR
+
+
+def test_retrieval_rejects_an_unknown_embedding_provider(tmp_path: Path) -> None:
+    write_section(tmp_path, slug="notes", chapter=1, section=1, body="条件概率。")
+    result = retrieval.search("条件概率", corpus_dir=tmp_path, embedding_provider="unknown")
+    assert result.ok is False
+    assert result.reason == PARSE_ERROR
 
 
 def test_retrieval_default_corpus_dir_is_derived_from_the_module() -> None:

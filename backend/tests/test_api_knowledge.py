@@ -33,8 +33,13 @@ VALIDATOR = Draft7Validator(KNOWLEDGE, registry=_registry())
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, course_corpus):
     monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "knowledge.sqlite"))
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
+    monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(tmp_path / "docs"))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(tmp_path / "manifests"))
+    monkeypatch.setenv("PROBCREW_RAG_WORKER_ENABLED", "1")
+    monkeypatch.setenv("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")
     with TestClient(app) as test_client:
         yield test_client
 
@@ -64,7 +69,7 @@ def test_tree_is_authenticated_contract_shaped_and_acyclic(client):
     assert response.status_code == 200, response.text
     body = response.json()
     VALIDATOR.validate(body)
-    assert body["counts"]["nodes"] == len(body["nodes"]) == 81
+    assert body["counts"]["nodes"] == len(body["nodes"]) == 83
     assert body["counts"]["chapters"] == 7
     ids = {node["kc_id"] for node in body["nodes"]}
     assert all(set(node["depends_on"]) <= ids for node in body["nodes"])
@@ -135,6 +140,47 @@ def test_formula_query_validation_and_manifest_recompute(client):
     assert too_long.status_code == 400
     manifest = json.loads((CONTENT / "MANIFEST.json").read_text(encoding="utf-8"))
     assert catalog.content_rev() == manifest["content_rev"]
+
+
+def test_knowledge_search_works_without_model_key_and_returns_traceable_sources(client):
+    assert client.get("/api/knowledge/search", params={"query": "贝叶斯公式"}).status_code == 401
+    token = _seed_and_login(client)
+    response = client.get(
+        "/api/knowledge/search",
+        params={"query": "协方差为零时随机变量和差的方差", "limit": 3},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    VALIDATOR.validate(body)
+    assert body["status"] == "ok"
+    assert body["retrieval_profile"] == "knowledge"
+    assert 1 <= len(body["hits"]) <= 3
+    first = body["hits"][0]
+    assert {"source_kind", "license", "source_url", "source_rev", "snippet", "excerpt"} <= set(first)
+    assert first["license"] == "CC-BY-4.0"
+
+
+def test_knowledge_search_reports_empty_and_unavailable(client, monkeypatch, tmp_path):
+    token = _seed_and_login(client)
+    empty = client.get(
+        "/api/knowledge/search",
+        params={"query": "傅里叶变换的定义"},
+        headers=_auth(token),
+    )
+    assert empty.status_code == 200
+    VALIDATOR.validate(empty.json())
+    assert empty.json()["status"] == "empty" and empty.json()["hits"] == []
+
+    monkeypatch.setattr("app.rag.repository.primary_source", lambda *args, **kwargs: "local")
+    unavailable = client.get(
+        "/api/knowledge/search",
+        params={"query": "贝叶斯公式"},
+        headers=_auth(token),
+    )
+    assert unavailable.status_code == 200
+    VALIDATOR.validate(unavailable.json())
+    assert unavailable.json()["status"] == "unavailable"
 
 
 def test_all_content_kc_ids_are_covered_by_dag():

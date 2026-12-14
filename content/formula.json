@@ -1,6 +1,6 @@
 {
   "asset": "formula",
-  "rev": "formula-2026.10.10.1",
+  "rev": "formula-2026.12.04.1",
   "title": "概率论公式与定理库",
   "items": [
     {
@@ -302,6 +302,55 @@
       "latex": "\\pi P=\\pi,\\quad \\sum_i \\pi_i=1",
       "kc_ids": ["kc_stationary_distribution"],
       "conditions": "不可约、非周期的有限马尔可夫链有唯一平稳分布，且它是极限分布。"
+    },
+    {
+      "fm_id": "fm_bernoulli",
+      "name": "0-1 分布",
+      "latex": "P(X=k)=p^k(1-p)^{1-k},\\quad k=0,1;\\quad E(X)=p,\\ D(X)=p(1-p)",
+      "kc_ids": ["kc_discrete_pmf"],
+      "conditions": "一次伯努利试验中，成功记 1、失败记 0，且成功概率为 p。"
+    },
+    {
+      "fm_id": "fm_negative_binomial",
+      "name": "负二项分布",
+      "latex": "P(X=k)=\\binom{k+r-1}{k}(1-p)^k p^r,\\quad k=0,1,\\dots;\\quad E(X)=\\frac{r(1-p)}{p}",
+      "kc_ids": ["kc_negative_binomial_distribution"],
+      "conditions": "X 表示取得 r 次成功前经历的失败次数，每次成功概率为 p。"
+    },
+    {
+      "fm_id": "fm_hypergeometric",
+      "name": "超几何分布",
+      "latex": "P(X=k)=\\frac{\\binom{K}{k}\\binom{N-K}{n-k}}{\\binom{N}{n}},\\quad E(X)=n\\frac{K}{N}",
+      "kc_ids": ["kc_hypergeometric_distribution"],
+      "conditions": "从含 K 个成功元素的 N 个总体中不放回抽取 n 个，X 为成功元素个数。"
+    },
+    {
+      "fm_id": "fm_normal_density",
+      "name": "正态分布密度",
+      "latex": "f(x)=\\frac{1}{\\sqrt{2\\pi}\\sigma}e^{-(x-\\mu)^2/(2\\sigma^2)},\\quad E(X)=\\mu,\\ D(X)=\\sigma^2",
+      "kc_ids": ["kc_normal_distribution"],
+      "conditions": "σ>0；正态曲线关于 μ 对称，σ 决定离散程度。"
+    },
+    {
+      "fm_id": "fm_chi_square_distribution",
+      "name": "卡方分布",
+      "latex": "f(x)=\\frac{1}{2^{n/2}\\Gamma(n/2)}x^{n/2-1}e^{-x/2},\\quad x>0;\\quad E(X)=n,\\ D(X)=2n",
+      "kc_ids": ["kc_chi_square_distribution"],
+      "conditions": "自由度 n>0；n 个独立标准正态变量的平方和服从 χ²(n)。"
+    },
+    {
+      "fm_id": "fm_t_distribution",
+      "name": "t 分布",
+      "latex": "f(t)=\\frac{\\Gamma((n+1)/2)}{\\sqrt{n\\pi}\\,\\Gamma(n/2)}\\left(1+\\frac{t^2}{n}\\right)^{-(n+1)/2}",
+      "kc_ids": ["kc_t_distribution"],
+      "conditions": "自由度 n>0；n 越大越接近标准正态分布，尾部较厚。"
+    },
+    {
+      "fm_id": "fm_f_distribution",
+      "name": "F 分布",
+      "latex": "F=\\frac{U/m}{V/n}\\sim F(m,n)",
+      "kc_ids": ["kc_f_distribution"],
+      "conditions": "U~χ²(m)、V~χ²(n) 且相互独立；m,n 分别为分子和分母自由度。"
     }
   ]
 }

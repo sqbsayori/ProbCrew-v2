@@ -1,0 +1,11 @@
+{
+  "id": "cases",
+  "dir": "cases",
+  "title": "案例库",
+  "icon": "📚",
+  "route": "cases",
+  "group": "学习",
+  "order": 22,
+  "class": "product",
+  "subtitle": "生活情境中的可交互知识点案例"
+}

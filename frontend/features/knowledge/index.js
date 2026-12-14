@@ -10,24 +10,20 @@
  * ★ **不造假数据**（N2）：真实端点不可用时用**契约 `examples`** 当假数据，并在页面上写明
  * "接口尚未实现" —— 两者必须一眼分得开。
  */
-import { el, mount } from '../../core/dom.js'
-import { register } from '../../core/router.js'
-import { get } from '../../core/api.js'
-import { card, emptyState, notice } from '../../components/index.js'
+import { el, mount, txt } from '../../core/dom.js'
+import { navigate, register } from '../../core/router.js'
+import { get, stream } from '../../core/api.js'
+import { endpoint, modelKey } from '../../core/auth.js'
+import { card, createAnswerState, emptyState, evidenceCard, notice, recordAnswerFrame, renderAnswerResult } from '../../components/index.js'
 import katex from '../../vendor/katex/katex.mjs'
+import { knowledgeLabel, resolveKnowledgeQuery, searchKnowledgeNodes } from '../../core/knowledge.js'
+import { qaAvailability } from '../../core/model.js'
 
 if (!document.querySelector('link[data-knowledge-style]')) {
   document.head.append(el('link', {
     rel: 'stylesheet',
     href: '/features/knowledge/styles.css',
     dataset: { knowledgeStyle: 'true' },
-  }))
-}
-if (!document.querySelector('link[data-katex-style]')) {
-  document.head.append(el('link', {
-    rel: 'stylesheet',
-    href: '/vendor/katex/katex.min.css',
-    dataset: { katexStyle: 'true' },
   }))
 }
 
@@ -154,12 +150,135 @@ async function paint(body, { kc, view }) {
   if (view !== 'graph') {
     blocks.push(notice({ message: `视图 ${view} 尚未实现 —— 本页只实现 graph`, tone: 'warn' }))
   }
-  blocks.push(formulaSearch(kc))
+  blocks.push(courseKnowledgeRag(tree))
+  blocks.push(formulaSearch(kc, tree))
+  blocks.push(knowledgeSearch(tree))
   blocks.push(await traceBlock(tree, kc))
   mount(body, ...blocks)
 }
 
-function formulaSearch(kc) {
+function courseKnowledgeRag(tree) {
+  const input = el('input', {
+    class: 'knowledge__input', type: 'search', maxlength: 2000,
+    placeholder: '输入概念、公式或定理问题，例如：条件期望的重期望公式',
+    'aria-label': '课程知识检索',
+  })
+  const result = el('div', { class: 'knowledge__rag-result', role: 'status', 'aria-live': 'polite' })
+  const explanation = el('div', { class: 'knowledge__answer', 'aria-live': 'polite' })
+  const submit = el('button', { class: 'button button--primary', type: 'submit', text: '检索课程证据' })
+  const form = el('form', { class: 'knowledge__form' }, [input, submit])
+  let hits = []
+  let conceptRoute = { detected: [], dependencies: [], route_cite_ids: [], unmapped: [] }
+  let answer = createAnswerState()
+  let abort = null
+
+  const drawAnswer = () => {
+    mount(explanation, renderAnswerResult(answer, { processTitle: '讲解过程' }))
+  }
+
+  const explain = async () => {
+    const availability = qaAvailability(endpoint(), modelKey())
+    if (!hits.length || !availability.available) return
+    abort?.abort()
+    abort = new AbortController()
+    answer = createAnswerState()
+    answer.status = 'running'
+    drawAnswer()
+    const selected = hits.slice(0, 3)
+    const contextText = selected
+      .map((hit) => `[${hit.cite_id}] ${hit.title}\n${hit.excerpt}`)
+      .join('\n\n')
+      .slice(0, 4000)
+    try {
+      await stream('/api/chat', {
+        query: `请仅根据选中的课程证据解释：${input.value.trim()}`,
+        context: { text: contextText, refs: selected.map((hit) => ({ kind: 'corpus', id: hit.cite_id })) },
+        endpoint: endpoint(),
+      }, {
+        signal: abort.signal,
+        modelKey: true,
+        onFrame: (frame) => { recordAnswerFrame(answer, frame); drawAnswer() },
+      })
+    } catch (error) {
+      if (error?.name !== 'AbortError') answer.error = `生成讲解失败：${error?.message || '未知错误'}`
+      answer.status = 'error'
+      drawAnswer()
+    }
+  }
+
+  const drawResult = () => {
+    const availability = qaAvailability(endpoint(), modelKey())
+    if (!hits.length) {
+      mount(result, emptyState({ title: '暂未检索', hint: '输入知识问题后展示课程证据与来源。' }))
+      return
+    }
+    const action = el('button', {
+      class: 'button button--primary', type: 'button', disabled: !availability.available || answer.status === 'running',
+      text: answer.status === 'running' ? '讲解生成中…' : '生成基于这些证据的讲解', onclick: explain,
+    })
+    const settings = !availability.available
+      ? el('a', { class: 'button', href: '#/settings?tab=model', text: '配置模型后生成讲解' })
+      : null
+    mount(result, ...[
+      el('div', { class: 'knowledge__rag-meta' }, [
+        el('span', { text: `检索到 ${hits.length} 条课程证据` }), action, settings,
+      ].filter(Boolean)),
+      conceptRoute.detected.length
+        ? notice({
+          message: `涉及知识点：${conceptRoute.detected.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}${conceptRoute.dependencies.length ? `；已补入前置概念：${conceptRoute.dependencies.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}` : ''}`,
+          tone: 'info',
+        })
+        : null,
+      conceptRoute.unmapped.length
+        ? notice({
+          message: `当前知识点尚无课程证据映射：${conceptRoute.unmapped.map((id) => knowledgeLabel(tree.nodes, id)).join('、')}`,
+          tone: 'warn',
+        })
+        : null,
+      !availability.available ? notice({ message: availability.message, tone: 'info' }) : null,
+      el('div', { class: 'knowledge__evidence-list' }, hits.map((hit) => evidenceCard(hit, { collapsed: false }))),
+    ].filter(Boolean))
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const queryText = input.value.trim()
+    if (!queryText) {
+      mount(result, notice({ message: '请输入知识问题。', tone: 'warn' }))
+      return
+    }
+    submit.disabled = true
+    mount(result, el('p', { class: 'knowledge__note', text: '正在检索课程证据…' }))
+    try {
+      const params = new URLSearchParams({ query: queryText, limit: '5' })
+      const body = await get(`/api/knowledge/search?${params.toString()}`)
+      hits = Array.isArray(body?.hits) ? body.hits : []
+      conceptRoute = body?.concepts || { detected: [], dependencies: [], route_cite_ids: [], unmapped: [] }
+      answer = createAnswerState()
+      mount(explanation)
+      if (!hits.length) {
+        const message = body?.status === 'unavailable' ? '课程语料暂不可用，暂时无法展示证据。' : '没有找到可核对的课程证据。'
+        mount(result, notice({ message, tone: 'warn' }))
+        return
+      }
+      drawResult()
+    } catch (error) {
+      mount(result, notice({ message: `知识检索失败：${error?.message || '未知错误'}`, tone: 'danger' }))
+    } finally {
+      submit.disabled = false
+    }
+  })
+
+  drawResult()
+  return card({ title: '课程知识检索 RAG', body: el('div', { class: 'knowledge__formula' }, [
+    form,
+    el('p', { class: 'knowledge__note', text: '证据检索不需要模型凭据；配置模型后可基于前三条证据生成讲解。' }),
+    result,
+    explanation,
+  ]) })
+}
+
+function formulaSearch(kc, tree) {
   const input = el('input', {
     class: 'knowledge__input',
     type: 'search',
@@ -188,7 +307,10 @@ function formulaSearch(kc) {
       const message = error?.code === 'not_found'
         ? `${DEGRADE.F18}（${name}${kc ? ` · ${kc}` : ''}）`
         : `公式检索暂不可用：${error?.message || '未知错误'}`
-      mount(result, notice({ message, tone: error?.code === 'not_found' ? 'warn' : 'danger' }))
+      const candidates = searchKnowledgeNodes(tree.nodes, name).slice(0, 8)
+      mount(result,
+        notice({ message, tone: error?.code === 'not_found' ? 'warn' : 'danger' }),
+        candidates.length ? candidateList(candidates) : notice({ message: `未识别输入“${name}”。`, tone: 'warn' }))
     } finally {
       submit.disabled = false
     }
@@ -206,10 +328,74 @@ function formulaEntry(item) {
   return el('article', { class: 'knowledge__formula-entry' }, [
     el('h3', { text: item?.name || item?.fm_id || '公式' }),
     formula,
-    el('p', {}, [el('strong', { text: '适用条件：' }), el('span', { text: item?.conditions || '—' })]),
-    item?.counterexample ? el('p', {}, [el('strong', { text: '反例：' }), el('span', { text: item.counterexample })]) : null,
+    el('p', {}, [el('strong', { text: '适用条件：' }), inlineMath(item?.conditions || '—')]),
+    item?.counterexample ? el('p', {}, [el('strong', { text: '反例：' }), inlineMath(item.counterexample)]) : null,
     el('p', { class: 'knowledge__note', text: `知识点：${(item?.kc_ids || []).join('、') || '—'} · ${item?.fm_id || '—'}` }),
   ].filter(Boolean))
+}
+
+/** 把 $...$ 数学片段交给 KaTeX，其余文本保持纯文本节点。 */
+function inlineMath(value) {
+  const wrapper = el('span', { class: 'knowledge__inline-math' })
+  const pattern = /(\$[^$]+\$)/g
+  const text = String(value || '')
+  let cursor = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > cursor) wrapper.append(txt(text.slice(cursor, match.index)))
+    const math = el('span')
+    katex.render(match[0].slice(1, -1), math, { throwOnError: false })
+    wrapper.append(math)
+    cursor = match.index + match[0].length
+  }
+  if (cursor < text.length) wrapper.append(txt(text.slice(cursor)))
+  return wrapper
+}
+
+function candidateList(nodes) {
+  return el('div', { class: 'knowledge__candidates' }, [
+    el('p', { class: 'knowledge__note', text: '可能对应的知识点：' }),
+    el('ul', { class: 'knowledge__list' }, nodes.map((node) => el('li', {}, [
+      el('a', {
+        class: 'knowledge__chip',
+        href: `#/knowledge?kc=${encodeURIComponent(node.kc_id)}`,
+        text: `${node.name}（${node.kc_id}）`,
+      }),
+    ]))),
+  ])
+}
+
+function knowledgeSearch(tree) {
+  const input = el('input', {
+    class: 'knowledge__input',
+    type: 'search',
+    placeholder: '输入中文知识点，例如“贝叶斯”或“条件”',
+    maxlength: 64,
+    'aria-label': '知识点名称',
+  })
+  const result = el('div', { class: 'knowledge__formula-result', role: 'status', 'aria-live': 'polite' })
+  const form = el('form', { class: 'knowledge__form' }, [
+    input,
+    el('button', { class: 'button button--primary', type: 'submit', text: '查找知识点' }),
+  ])
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const query = input.value.trim()
+    if (!query) {
+      mount(result, notice({ message: '请输入知识点名称。', tone: 'warn' }))
+      return
+    }
+    const resolved = resolveKnowledgeQuery(tree.nodes, query)
+    if (!resolved.selected) {
+      mount(result, notice({ message: `未识别输入“${query}”。`, tone: 'warn' }))
+      return
+    }
+    navigate(`#/knowledge?kc=${encodeURIComponent(resolved.selected.kc_id)}`)
+  })
+  return card({ title: '知识点中文检索', body: el('div', { class: 'knowledge__formula' }, [
+    form,
+    el('p', { class: 'knowledge__note', text: '支持名称、简称和部分名称；提交后使用稳定 kc_id 上溯。' }),
+    result,
+  ]) })
 }
 
 function sourceLine(tree) {
@@ -223,7 +409,15 @@ function sourceLine(tree) {
 
 /** F9 的展示：全量 + 计数；空集与缺环都**显式**说话（不得静默）。 */
 async function traceBlock(tree, kc) {
-  const origin = await resolveStarts(kc)
+  let origin
+  if (kc) {
+    const resolved = resolveKnowledgeQuery(tree.nodes, kc)
+    origin = resolved.selected
+      ? { ids: [resolved.selected.kc_id], label: `${resolved.selected.name}（${resolved.selected.kc_id}）`, note: '' }
+      : { ids: [], label: kc, note: `未识别输入“${kc}”，不能当作“没有前置知识”。` }
+  } else {
+    origin = await resolveStarts(kc)
+  }
   const traced = tracePrerequisites(tree.nodes, origin.ids)
   const countLine = el('p', {
     class: 'knowledge__count',
@@ -271,7 +465,7 @@ async function resolveStarts(kc) {
 }
 
 function label(nodes, kcId) {
-  return nodes.find((node) => node.kc_id === kcId)?.name ?? kcId
+  return knowledgeLabel(nodes, kcId)
 }
 
 register('#/knowledge', render)

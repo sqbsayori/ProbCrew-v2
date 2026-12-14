@@ -1,11 +1,12 @@
 /**
- * 管理页（W1 · 教师侧）—— `#/admin?tab=students|users|audit&user=usr_xxx`
+ * 管理页（教师侧）—— `#/admin?tab=students|users|rag|audit&user=usr_xxx`
  * ==========================================================================
- * 三个标签对应三个端点（`docs/02 §6.1` 的管理行 · `contracts/user.schema.json` 的
+ * 四个标签对应账号、审计与 RAG 资料端点（`docs/02 §6.1` · `contracts/user.schema.json` 的
  * `adminStudentRow` / `adminUserRow` / `auditRow`）：
  *
  * - **学生数据**（数据视图）：逐人的作答计数 / 掌握度 / 最近 20 条作答 —— **不含**任何跨学生聚合；
  * - **账号管理**：状态 / 锁定 / 活跃令牌 + 导入 / 重置密码 / 删除；
+ * - **RAG 资料**：上传、解析/索引进度、发布、重建、软删除和主来源切换；
  * - **审计**：谁在何时看了 / 改了谁的数据（看审计本身也会留一条 `view_audit`）。
  *
  * ★ **权限不在这里判**：`role()` 只决定**显示什么**，真正的闸门在服务端
@@ -33,6 +34,7 @@ if (!document.querySelector('link[data-admin-style]')) {
 const TABS = Object.freeze([
   { id: 'students', label: '学生数据' },
   { id: 'users', label: '账号管理' },
+  { id: 'rag', label: 'RAG 资料' },
   { id: 'audit', label: '审计' },
 ])
 
@@ -40,6 +42,8 @@ const TABS = Object.freeze([
 const AUDIT_ACTIONS = Object.freeze([
   'view_students', 'view_users', 'view_audit', 'import_users',
   'update_user', 'reset_password', 'delete_user', 'delete_own_data',
+  'upload_rag_document', 'view_rag_documents', 'publish_rag_document',
+  'reindex_rag_document', 'delete_rag_document', 'switch_rag_source',
 ])
 
 const PAGE_LIMIT = 50
@@ -99,7 +103,7 @@ function buildHeader(subtitle) {
 
 function draw() {
   if (!mainEl || !state) return
-  const nodes = [buildHeader('教师侧 · 学生数据 / 账号管理 / 审计（数据逐人，不产出跨学生派生指标）'), buildTabs(state.tab)]
+  const nodes = [buildHeader('教师侧 · 学生数据 / 账号 / RAG 资料 / 审计'), buildTabs(state.tab)]
   if (state.error) nodes.push(notice({ message: state.error, tone: 'danger' }))
   if (state.flash) nodes.push(notice({ message: state.flash, tone: 'success' }))
   for (const block of state.blocks) nodes.push(block)
@@ -188,6 +192,7 @@ let pendingFlash = ''
 async function refresh() {
   state.flash = pendingFlash
   pendingFlash = ''
+  state.error = ''
   await load(state.tab, lastRoute)
   draw()
 }
@@ -341,8 +346,114 @@ function buildUsersTab() {
 }
 
 
+// ---- ③ RAG 资料 ---------------------------------------------------------------
 
-// ---- ③ 审计 -------------------------------------------------------------------
+function ragSourceSelect() {
+  const select = el('select', { class: 'admin-input', 'aria-label': '知识检索主来源' }, [
+    ...['legacy', 'local', 'hybrid'].map((source) => el('option', {
+      value: source, text: source, selected: state.primarySource === source ? 'selected' : null,
+    })),
+  ])
+  const button = el('button', {
+    class: 'button', type: 'button', text: '切换主来源',
+    onclick: async () => {
+      try {
+        await post('/api/admin/rag/primary-source', { source: select.value }, { silent: true })
+        pendingFlash = `知识检索主来源已切换为 ${select.value}`
+        await refresh()
+      } catch (error) {
+        state.error = error?.message ?? '切换失败'
+        draw()
+      }
+    },
+  })
+  return el('div', { class: 'admin-form' }, [
+    el('span', { class: 'admin-muted', text: `当前：${state.primarySource} · worker ${state.ragWorker?.running ? '运行中' : '未启动'}` }),
+    select, button,
+  ])
+}
+
+function ragUploadCard() {
+  const files = el('input', { class: 'admin-input', type: 'file', multiple: true, accept: '.pdf,.docx,.md,.markdown,.txt,.json' })
+  const rights = el('input', { type: 'checkbox' })
+  const submit = el('button', { class: 'button button--primary', type: 'submit', text: '上传并排队索引' })
+  const form = el('form', { class: 'admin-form' }, [files, el('label', { class: 'admin-muted' }, [rights, el('span', { text: ' 已确认拥有资料使用权' })]), submit])
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (!files.files.length || !rights.checked) {
+      state.error = '请选择文件并确认资料使用权'
+      draw()
+      return
+    }
+    const data = new FormData()
+    for (const file of files.files) data.append('files', file)
+    data.append('rights_confirmed', 'true')
+    submit.disabled = true
+    try {
+      const result = await post('/api/admin/rag/documents', data, { silent: true })
+      pendingFlash = `已登记 ${result.count} 个文件；索引完成后需手动发布`
+      await refresh()
+    } catch (error) {
+      state.error = error?.message ?? '上传失败'
+      draw()
+    } finally {
+      submit.disabled = false
+    }
+  })
+  return card({ title: '上传课程资料（单文件 ≤ 50MB · 单批 ≤ 20 个）', body: form })
+}
+
+async function ragAction(row, action) {
+  try {
+    if (action === 'publish') {
+      await patch(`/api/admin/rag/documents/${row.document_id}`, { version_id: row.current_version_id, published: true }, { silent: true })
+      pendingFlash = `已发布 ${row.display_name}`
+    } else if (action === 'unpublish') {
+      await patch(`/api/admin/rag/documents/${row.document_id}`, { published: false }, { silent: true })
+      pendingFlash = `已下线 ${row.display_name}`
+    } else if (action === 'reindex') {
+      await post(`/api/admin/rag/documents/${row.document_id}/reindex`, null, { silent: true })
+      pendingFlash = `已排队重建 ${row.display_name}`
+    } else if (action === 'delete') {
+      if (!window.confirm(`确定软删除 ${row.display_name}？会退出检索，但历史原文保留。`)) return
+      await del(`/api/admin/rag/documents/${row.document_id}`, { silent: true })
+      pendingFlash = `已软删除 ${row.display_name}`
+    }
+    await refresh()
+  } catch (error) {
+    state.error = error?.message ?? '操作失败'
+    draw()
+  }
+}
+
+function buildRagTab() {
+  const rows = table({
+    columns: [
+      { key: 'display_name', label: '文件', render: (row) => el('div', {}, [el('strong', { text: row.display_name }), el('div', { class: 'admin-muted', text: row.relative_path })]) },
+      { key: 'status', label: '状态', render: (row) => `${row.status}${row.job_stage ? ` · ${row.job_stage} ${row.job_progress ?? 0}%` : ''}` },
+      { key: 'published_version_id', label: '发布版本', render: (row) => row.published_version_id ? shortId(row.published_version_id) : '未发布' },
+      { key: 'content_hash', label: '内容哈希', render: (row) => String(row.content_hash ?? '').slice(0, 12) || '—' },
+      { key: 'actions', label: '操作', render: (row) => el('div', { class: 'admin-actions' }, [
+        row.status === 'ready' && row.current_version_id !== row.published_version_id
+          ? el('button', { class: 'button', type: 'button', text: '发布当前版本', onclick: () => ragAction(row, 'publish') }) : null,
+        row.published_version_id ? el('button', { class: 'button', type: 'button', text: '下线', onclick: () => ragAction(row, 'unpublish') }) : null,
+        el('button', { class: 'button', type: 'button', text: '重建', onclick: () => ragAction(row, 'reindex') }),
+        el('button', { class: 'button', type: 'button', text: '软删除', onclick: () => ragAction(row, 'delete') }),
+      ].filter(Boolean)) },
+    ],
+    rows: state.ragDocs,
+    empty: '还没有上传或扫描的 RAG 资料',
+  })
+  return [
+    card({ title: '检索主来源', body: ragSourceSelect() }),
+    ragUploadCard(),
+    card({ title: `资料（${state.ragDocs.length}）`, body: rows }),
+  ]
+}
+
+
+
+// ---- ④ 审计 -------------------------------------------------------------------
 
 function buildAuditTab() {
   const filter = el('select', { class: 'admin-input', 'aria-label': '按动作筛选' }, [
@@ -391,6 +502,12 @@ async function load(tab, route) {
     const page = await get(`/api/admin/users?limit=${PAGE_LIMIT}`, { silent: true })
     state.users = Array.isArray(page?.items) ? page.items : []
     blocks.push(...buildUsersTab())
+  } else if (tab === 'rag') {
+    const page = await get('/api/admin/rag/documents?scope=local', { silent: true })
+    state.ragDocs = Array.isArray(page?.items) ? page.items : []
+    state.primarySource = page?.primary_source ?? 'legacy'
+    state.ragWorker = page?.worker ?? null
+    blocks.push(...buildRagTab())
   } else {
     const query = new URLSearchParams({ limit: String(PAGE_LIMIT) })
     if (route.query.action) query.set('action', route.query.action)
@@ -411,6 +528,9 @@ function blankState(tab) {
     students: [],
     users: [],
     audit: [],
+    ragDocs: [],
+    primarySource: 'legacy',
+    ragWorker: null,
     auditAction: '',
     selected: null,
   }

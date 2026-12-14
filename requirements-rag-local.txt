@@ -1,0 +1,5 @@
+# 本地文档 RAG 解析、索引与管理上传的正式可选依赖。
+-r requirements-rag-neural.txt
+numpy==2.4.0
+pypdf==6.18.1
+python-docx==1.2.0

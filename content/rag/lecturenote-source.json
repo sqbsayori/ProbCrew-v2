@@ -1,0 +1,15 @@
+{
+  "source_id": "probnote",
+  "title": "概率论笔记",
+  "repo_url": "https://github.com/ayhe123/probabilityTheory-lecturenote",
+  "pinned_revision": "e5b7e1047970c290256fdea2957a278aad89ef7f",
+  "source_file": "lecturenote.tex",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "included": ["第1–7章笔记", "第1–7章习题与答案"],
+  "excluded": ["simulation"],
+  "chunking": "semantic_exercise_units",
+  "chunk_count": 111,
+  "ingest_script": "scripts/ingest_lecturenote.py",
+  "attribution": "ayhe123 · probabilityTheory-lecturenote · 修改形式：LaTeX 转为 RAG Markdown 分块"
+}

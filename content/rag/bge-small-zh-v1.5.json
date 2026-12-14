@@ -1,0 +1,13 @@
+{
+  "provider": "bge-small-zh-v1.5",
+  "model_id": "BAAI/bge-small-zh-v1.5",
+  "revision": "7999e1d3359715c523056ef9478215996d62a620",
+  "license": "MIT",
+  "license_url": "https://huggingface.co/BAAI/bge-small-zh-v1.5",
+  "dimension": 512,
+  "runtime": "sentence-transformers, CPU",
+  "local_dir": "backend/data/models/bge-small-zh-v1.5",
+  "git_tracked": false,
+  "fetch_script": "scripts/fetch_embedding_model.py",
+  "decision": "experimental_provider_not_default"
+}

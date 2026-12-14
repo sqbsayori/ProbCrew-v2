@@ -22,8 +22,9 @@ from __future__ import annotations
 import mimetypes
 import os
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Mapping
+from typing import AsyncIterator, Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -37,6 +38,8 @@ from app.core.errors import AppError, HTTP_STATUS_BY_CODE, error_envelope
 from app.core.logging import setup_logging
 from app.graph.runner import resolve_hitl_timeout
 from app.learning.asset_validation import ContentAssetValidationError, validate_content_assets
+from app.rag import indexer as rag_indexer
+from app.rag import worker as rag_worker
 
 __all__ = [
     "CONCURRENCY_ENV",
@@ -54,6 +57,7 @@ __all__ = [
     "assert_single_worker",
     "describe_deployment",
     "http_exception_handler",
+    "lifespan",
     "loopback_endpoint_allowed",
     "main",
     "resolve_concurrency",
@@ -201,6 +205,19 @@ def describe_deployment(deployment: str) -> str:
     )
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> "AsyncIterator[None]":
+    """生产进程启动离线索引迁移与单后台 RAG worker；测试可显式关闭。"""
+    settings = load_settings()
+    if settings.rag_worker_enabled:
+        rag_indexer.ensure_legacy_index(settings)
+        rag_worker.start(settings)
+    try:
+        yield
+    finally:
+        rag_worker.stop()
+
+
 # ---- 应用对象 ---------------------------------------------------------------
 
 app = FastAPI(
@@ -209,6 +226,7 @@ app = FastAPI(
         "同源静态托管 + 单 worker 启动检测 + 统一错误体；"
         "业务端点自 W1 起由 `app.api.router` 提供（身份闭环：login / logout / password / me）。"
     ),
+    lifespan=lifespan,
 )
 
 
@@ -302,7 +320,11 @@ def main() -> None:
     # ★ 部署形态：坏值在函数内拒绝；一致性检查见 `docs/02 §4.2.1` 规则 2 的落点说明。
     deployment = resolve_deployment()
     assert_deployment_consistent(deployment)
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValueError as exc:
+        sys.stderr.write(f"[拒绝启动] {exc}\n")
+        raise SystemExit(REFUSE_EXIT_CODE) from exc
     try:
         validate_content_assets(settings.content_dir, settings.corpus_dir)
     except ContentAssetValidationError as exc:

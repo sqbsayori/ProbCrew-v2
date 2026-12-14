@@ -1,0 +1,213 @@
+{
+  "contract_type": "case_spec",
+  "case_id": "case_bayes_screening",
+  "version": "2.0.0",
+  "title": "贝叶斯公式",
+  "display_label": "患病检测",
+  "hook_question": "检测阳性，就一定患病吗？",
+  "summary": "从一次校园快检的选择出发，用具体人数理解检测灵敏度、基础患病率和后验概率的区别。",
+  "case_type": "micro_case",
+  "attributes": ["真实生活案例", "建模思辨案例"],
+  "difficulty": "intro",
+  "estimated_minutes": 9,
+  "concept_ids": ["kc_bayes_formula", "kc_total_probability", "kc_conditional_probability"],
+  "prerequisite_ids": ["kc_conditional_probability", "kc_total_probability"],
+  "learning_goal": "能够用人数和贝叶斯公式解释检测阳性后的真实患病概率，并区分检测灵敏度与后验概率。",
+  "learning_objectives": [
+    "能够解释 P(阳性|流感) 与 P(流感|阳性) 的条件方向差异。",
+    "能够用 1000 人分组或贝叶斯公式计算后验概率。",
+    "能够说明基础患病率变化为什么会改变同一个阳性结果的可信度。"
+  ],
+  "real_world_context": "冬季校园里流感较多。小林发烧后做了一次抗原检测，结果是阳性。他听说检测准确率有 90%，立刻认为自己肯定患了流感；校医却先问起最近校园里的流感流行程度。",
+  "assumptions": [
+    "下列比例为教学模拟数据，用于理解贝叶斯推断，不构成现实医疗建议。",
+    "假设校园中 10% 的人患流感，检测灵敏度为 90%，未患病者出现假阳性的概率为 5%。",
+    "讨论复测时先假设两次检测条件独立；现实中该假设可能不成立。"
+  ],
+  "problem": "在检测结果为阳性的条件下，小林真正患流感的概率是多少？为什么它不是直接等于检测灵敏度 90%？",
+  "evidence_query": "贝叶斯公式 全概率公式 条件概率 检测",
+  "formula_ids": ["fm_conditional_probability", "fm_total_probability", "fm_bayes"],
+  "source_status": "teacher_curated",
+  "renderer_version": "v1",
+  "steps": [
+    {
+      "step_id": "understand",
+      "title": "理解分析",
+      "blocks": [
+        {
+          "type": "narrative",
+          "style": "lead",
+          "text": "冬季校园里流感较多。小林发烧后做了一次抗原检测，结果是阳性。他听说检测准确率有 90%，立刻认为自己肯定患了流感；校医却先问起最近校园里的流感流行程度。\n\n需要解决的问题是：在检测结果为阳性的条件下，小林真正患流感的概率是多少？为什么它不是直接等于检测灵敏度 90%？"
+        },
+        {
+          "type": "prediction_choice",
+          "block_id": "prediction_initial",
+          "prompt": "先凭直觉判断：检测阳性后，小林真正患流感的概率大约是多少？",
+          "options": [
+            {"option_id": "about_25", "label": "约 25%"},
+            {"option_id": "about_50", "label": "约 50%"},
+            {"option_id": "about_67", "label": "约 67%"},
+            {"option_id": "about_90", "label": "约 90%"}
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "step_id": "model",
+      "title": "条件模型",
+      "blocks": [
+        {
+          "type": "narrative",
+          "style": "text",
+          "text": "“90%”描述的是：真正患流感的人里，有多少会被检测为阳性。它并没有直接回答：检测阳性的人里，有多少真正患病。先把条件方向理清，再把概率换成一个 1000 人的具体模型。"
+        },
+        {
+          "type": "step_check",
+          "block_id": "check_direction",
+          "checkpoint_id": "check_direction",
+          "prompt": "检测灵敏度 90% 对应哪一个条件概率？",
+          "options": [
+            {"option_id": "positive_given_flu", "label": "P(阳性 | 流感)"},
+            {"option_id": "flu_given_positive", "label": "P(流感 | 阳性)"},
+            {"option_id": "same", "label": "两者完全相同"}
+          ],
+          "correct_option_id": "positive_given_flu",
+          "feedback_correct": "正确。90% 是患流感者被检出的概率，方向是“流感 → 阳性”。",
+          "feedback_incorrect": "再读一遍条件方向：90% 说的是患流感的人中检测阳性的比例。",
+          "explanation": "$P(阳性\\mid 流感)=0.90$，但题目要求的是方向相反的 $P(流感\\mid 阳性)$。",
+          "required": true
+        },
+        {
+          "type": "narrative",
+          "style": "text",
+          "text": "把校园里的人缩小成 1000 名学生的模型：先按是否患流感分组，再看每组中检测为阳性的人数。"
+        },
+        {
+          "type": "probability_tree",
+          "block_id": "tree_baseline",
+          "title": "1000 人的检测结果",
+          "population": 1000,
+          "prevalence": 0.1,
+          "sensitivity": 0.9,
+          "false_positive_rate": 0.05
+        }
+      ]
+    },
+    {
+      "step_id": "knowledge",
+      "title": "知识公式",
+      "blocks": [
+        {
+          "type": "narrative",
+          "style": "text",
+          "text": "定义事件 A 为患流感，事件 B 为检测阳性。人数过程揭示了后验概率的来源；把“患者 / 未患病者”看成一个划分，就可以把刚才的过程写成贝叶斯公式。"
+        },
+        {
+          "type": "formula_reveal",
+          "block_id": "formula_bayes",
+          "title": "从条件概率到贝叶斯公式",
+          "formula_id": "fm_bayes",
+          "prompt": "先注意分子的方向，再看分母如何汇总所有可能来源。"
+        }
+      ]
+    },
+    {
+      "step_id": "review",
+      "title": "回顾测验",
+      "blocks": [
+        {
+          "type": "step_check",
+          "block_id": "check_positive_group",
+          "checkpoint_id": "check_positive_group",
+          "prompt": "135 名阳性者中，真正患流感的有多少人？",
+          "options": [
+            {"option_id": "n90", "label": "约 90 人"},
+            {"option_id": "n45", "label": "约 45 人"},
+            {"option_id": "n135", "label": "135 人全部"}
+          ],
+          "correct_option_id": "n90",
+          "feedback_correct": "正确。90 名真阳性除以 135 名阳性者，得到约 66.7%。",
+          "feedback_incorrect": "阳性者由“患者中的阳性”和“未患病者的假阳性”两部分组成。",
+          "explanation": "患者 100 人中约 90 人阳性；未患病 900 人中约 45 人假阳性。",
+          "required": true
+        },
+        {
+          "type": "misconception_feedback",
+          "block_id": "misconception_sensitivity",
+          "checkpoint_id": "misconception_sensitivity",
+          "prompt": "下面哪一种说法最准确？",
+          "options": [
+            {"option_id": "sensitivity_is_posterior", "label": "灵敏度是 90%，所以阳性后患病概率就是 90%。"},
+            {"option_id": "prior_irrelevant", "label": "只要检测足够准，人群患病率就不重要。"},
+            {"option_id": "posterior_combines", "label": "后验概率同时取决于先验、灵敏度和假阳性率。"}
+          ],
+          "correct_option_id": "posterior_combines",
+          "feedback_correct": "正确。检测证据和先验信息共同决定后验。",
+          "feedback_incorrect": "这个说法忽略了先验信息，或把灵敏度与后验概率混为一谈。",
+          "explanation": "低基础患病率会带来大量假阳性，即使检测灵敏度很高，后验概率也可能不高。",
+          "required": true
+        }
+      ]
+    },
+    {
+      "step_id": "transfer",
+      "title": "迁移拓展",
+      "blocks": [
+        {
+          "type": "narrative",
+          "style": "text",
+          "text": "检测灵敏度和假阳性率暂时不变，只改变人群中真正患病的比例，观察同一个阳性结果的可信度如何变化。"
+        },
+        {
+          "type": "parameter_explorer",
+          "block_id": "explore_prior",
+          "title": "先验如何改变后验",
+          "defaults": {"prevalence": 0.1, "sensitivity": 0.9, "false_positive_rate": 0.05},
+          "ranges": {
+            "prevalence": {"min": 0.01, "max": 0.3, "step": 0.01},
+            "sensitivity": {"min": 0.7, "max": 0.99, "step": 0.01},
+            "false_positive_rate": {"min": 0.01, "max": 0.2, "step": 0.01}
+          }
+        },
+        {
+          "type": "distribution_demo",
+          "block_id": "demo_sampling",
+          "title": "重复抽样观察",
+          "population": 1000,
+          "repetitions": 24,
+          "seed": 20261206,
+          "prevalence": 0.1,
+          "sensitivity": 0.9,
+          "false_positive_rate": 0.05
+        },
+        {
+          "type": "step_check",
+          "block_id": "check_transfer",
+          "checkpoint_id": "check_transfer",
+          "prompt": "同一种检测，在流感高发的宿舍和暑假的校园里，阳性后患流感的概率通常哪一个更高？",
+          "options": [
+            {"option_id": "dormitory", "label": "流感高发的宿舍"},
+            {"option_id": "summer", "label": "暑假的校园"},
+            {"option_id": "same", "label": "一定相同"}
+          ],
+          "correct_option_id": "dormitory",
+          "feedback_correct": "正确。流行程度较高时先验概率更高，阳性证据更容易指向患病。",
+          "feedback_incorrect": "先比较两种场景中的基础患病率，再考虑检测结果。",
+          "explanation": "检测相同但先验不同，因此后验不同；这正是贝叶斯更新的核心。",
+          "required": true
+        },
+        {
+          "type": "narrative",
+          "style": "conclusion",
+          "text": "贝叶斯公式不是说“越流行的病越容易被检测出来”，而是提醒我们：同一个阳性证据，在不同先验背景下会有不同的可信程度。"
+        }
+      ]
+    }
+  ],
+  "conclusion": "检测灵敏度描述“患病者被检出”的概率；贝叶斯公式把检测证据与基础患病率结合起来，得到真正需要的后验概率。",
+  "references": [
+    "教材中的条件概率、全概率公式和贝叶斯公式条目",
+    "检测数据为教师案例教学模拟"
+  ]
+}

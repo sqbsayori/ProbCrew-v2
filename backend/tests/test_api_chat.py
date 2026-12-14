@@ -53,8 +53,13 @@ HINT = json.loads((CONTRACTS / "hint.schema.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, course_corpus):
     monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "w3.sqlite"))
+    monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
+    monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(tmp_path / "docs"))
+    monkeypatch.setenv("PROBCREW_RAG_MANIFESTS_DIR", str(tmp_path / "manifests"))
+    monkeypatch.setenv("PROBCREW_RAG_WORKER_ENABLED", "1")
+    monkeypatch.setenv("PROBCREW_RAG_EMBEDDING_PROVIDER", "hash")
     with TestClient(app) as test_client:
         yield test_client
 
@@ -252,7 +257,7 @@ def test_chat_without_a_key_is_503_and_writes_no_qa_row(client):
     [
         ("problem", "prob_bayes_0012"),
         ("kc", "kc_bayes_formula"),
-        ("corpus", "src_demo_001"),
+        ("corpus", "probnote-c03-n001"),
     ],
 )
 def test_f1_context_text_reaches_the_model_payload(client, monkeypatch, kind, ref_id):
@@ -277,6 +282,27 @@ def test_f1_context_text_reaches_the_model_payload(client, monkeypatch, kind, re
     assert resolved["type"] == "context.resolved"
     assert resolved["payload"]["context"]["text"] == marker
     assert resolved["payload"]["reason"] is None
+    if kind == "corpus":
+        assert "probnote-c03-n001" in transport.bodies[-1]
+
+
+def test_unknown_corpus_ref_is_rejected_before_stream(client, monkeypatch):
+    _seed()
+    transport = FakeTransport()
+    monkeypatch.setattr(llm, "_TRANSPORT", transport)
+    token = _token(client)
+    response = client.post(
+        "/api/chat",
+        json={
+            "query": "解释这个知识点",
+            "context": {"text": "测试", "refs": [{"kind": "corpus", "id": "probnote-missing"}]},
+            "endpoint": REMOTE,
+        },
+        headers=_auth(token),
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_argument"
+    assert transport.requests == 0
 
 
 def test_f1_missing_context_still_degrades_explicitly(client, monkeypatch):
@@ -291,6 +317,49 @@ def test_f1_missing_context_still_degrades_explicitly(client, monkeypatch):
     resolved = _frames(response.text)[1]
     assert resolved["payload"]["context"] is None
     assert resolved["payload"]["reason"]
+
+
+def test_chat_injects_course_evidence_and_emits_valid_citations(client, monkeypatch, tmp_path):
+    corpus = tmp_path / "corpus"
+    chapter = corpus / "notes" / "ch02"
+    chapter.mkdir(parents=True)
+    (chapter / "sec01.md").write_text(
+        "---\n"
+        "cite_id: course-02-01\n"
+        "title: 第2章 Bayes 公式\nchapter: 2\nlicense: CC-BY-4.0\n"
+        "source_url: https://example.invalid/course-02-01\nfetched_at: 2026-11-21\n"
+        "section: 第2章笔记\nsource_rev: test-rev\n"
+        "---\n\n完整证据：Bayes 公式描述后验概率。\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PROBCREW_CORPUS_DIR", str(corpus))
+    answer = {
+        "title": "Bayes 公式",
+        "answer": "后验概率",
+        "expression": "1/2",
+        "citations": [{"cite_id": "course-02-01", "quote": "Bayes 公式描述后验概率。"}],
+        "steps": [
+            {"explanation": "识别先验", "formula": "P(A)"},
+            {"explanation": "结合证据", "formula": "P(B|A)"},
+            {"explanation": "得到后验", "formula": "P(A|B)"},
+        ],
+    }
+    transport = FakeTransport(solve_text=json.dumps(answer, ensure_ascii=False))
+    monkeypatch.setattr(llm, "_TRANSPORT", transport)
+    _seed()
+    token = _token(client)
+    response = client.post(
+        "/api/chat",
+        json={"query": "贝叶斯公式是什么", "endpoint": REMOTE},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200
+    frames = _frames(response.text)
+    assert "完整证据" in transport.bodies[1]
+    cite = next(frame for frame in frames if frame["type"] == "artifact" and frame["payload"]["kind"] == "cite")
+    assert cite["payload"]["payload"]["items"][0]["cite_id"] == "course-02-01"
+    solution = next(frame for frame in frames if frame["type"] == "artifact" and frame["payload"]["kind"] == "solution")
+    assert solution["payload"]["payload"]["cite_id"] == "course-02-01"
 
 
 def test_hitl_endpoint_validates_contract_owner_and_state(client, monkeypatch):

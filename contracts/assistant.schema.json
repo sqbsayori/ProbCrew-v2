@@ -1,0 +1,860 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://probcrew.local/contracts/assistant.schema.json",
+  "title": "个性化综合学习助教契约",
+  "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
+  "version": "v1.9",
+  "oneOf": [
+    {"$ref": "#/definitions/assistantTurnRequest"},
+    {"$ref": "#/definitions/assistantRuntimeConfig"},
+    {"$ref": "#/definitions/tutorState"},
+    {"$ref": "#/definitions/courseJourneySpec"},
+    {"$ref": "#/definitions/caseSpec"},
+    {"$ref": "#/definitions/visualizationSpec"},
+    {"$ref": "#/definitions/learningProfile"},
+    {"$ref": "#/definitions/learningProfilePatch"},
+    {"$ref": "#/definitions/memoryCandidate"},
+    {"$ref": "#/definitions/toolCall"},
+    {"$ref": "#/definitions/assistantArtifact"}
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "kcId": {
+      "type": "string",
+      "pattern": "^kc_[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "citeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {"$ref": "#/definitions/citeId"}
+    },
+    "pageContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["route"],
+      "properties": {
+        "route": {
+          "type": "string",
+          "enum": ["#/assistant", "#/knowledge", "#/practice", "#/home", "#/visualizations"]
+        },
+        "kc_id": {"$ref": "#/definitions/kcId"},
+        "problem_id": {
+          "type": "string",
+          "pattern": "^prob_[a-z0-9_]+$",
+          "maxLength": 64
+        },
+        "view": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "asset_id": {"$ref": "#/definitions/identifier"},
+        "visualization_id": {"$ref": "#/definitions/identifier"},
+        "selected_asset_id": {"$ref": "#/definitions/identifier"}
+      }
+    },
+    "assistantTurnRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "session_id", "message", "page_context"],
+      "properties": {
+        "contract_type": {"const": "assistant_turn_request"},
+        "session_id": {"$ref": "#/definitions/identifier"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "page_context": {"$ref": "#/definitions/pageContext"},
+        "endpoint": {"$ref": "chat.schema.json#/definitions/endpoint"}
+      }
+    },
+    "assistantRuntimeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "planner_mode"],
+      "properties": {
+        "mode": {"type": "string", "enum": ["legacy", "agent"]},
+        "planner_mode": {"type": "string", "enum": ["strict", "guided", "adaptive"]}
+      }
+    },
+    "tutorBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_calls_used", "replans_used", "turns_used"],
+      "properties": {
+        "tool_calls_used": {"type": "integer", "minimum": 0, "maximum": 5},
+        "replans_used": {"type": "integer", "minimum": 0, "maximum": 2},
+        "turns_used": {"type": "integer", "minimum": 0, "maximum": 6}
+      }
+    },
+    "toolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "call_id", "name", "arguments", "status"],
+      "properties": {
+        "contract_type": {"const": "tool_call"},
+        "call_id": {"$ref": "#/definitions/identifier"},
+        "name": {"$ref": "#/definitions/toolName"},
+        "arguments": {
+          "type": "object",
+          "maxProperties": 20,
+          "description": "参数形状由 x-tool-contracts 对应工具的 input 定义约束。"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "ok", "failed", "rejected"]
+        },
+        "result": {"type": "object"},
+        "error_code": {"type": "string", "minLength": 1, "maxLength": 64},
+        "duration_ms": {"type": "number", "minimum": 0}
+      }
+    },
+    "toolName": {
+      "type": "string",
+      "enum": [
+        "search_course_evidence",
+        "get_course_map",
+        "get_course_context",
+        "get_learning_snapshot",
+        "query_case_catalog",
+        "get_case",
+        "query_visualization_catalog",
+        "propose_journey_update",
+        "propose_memory_update",
+        "create_case_spec",
+        "create_visualization_spec",
+        "create_checkpoint_questions"
+      ]
+    },
+    "assistantEvidenceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cite_id", "title", "quote"],
+      "properties": {
+        "cite_id": {"$ref": "#/definitions/citeId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "source_kind": {"type": "string", "enum": ["note", "exercise", "document"]},
+        "quote": {"type": "string", "minLength": 1, "maxLength": 1200},
+        "page_start": {"type": ["integer", "null"], "minimum": 1},
+        "page_end": {"type": ["integer", "null"], "minimum": 1},
+        "pdf_page_start": {"type": ["integer", "null"], "minimum": 1},
+        "pdf_page_end": {"type": ["integer", "null"], "minimum": 1},
+        "heading_path": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {"type": "string", "maxLength": 200}
+        },
+        "open_url": {"type": "string", "maxLength": 2048}
+      }
+    },
+    "assistantEvidencePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {"$ref": "#/definitions/assistantEvidenceItem"}
+        }
+      }
+    },
+    "assistantTableColumn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 80},
+        "align": {"type": "string", "enum": ["left", "center", "right"]}
+      }
+    },
+    "assistantTableRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cells"],
+      "properties": {
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"type": "string", "maxLength": 500}
+        }
+      }
+    },
+    "assistantTablePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "columns", "rows"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "caption": {"type": "string", "maxLength": 300},
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/definitions/assistantTableColumn"}
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {"$ref": "#/definitions/assistantTableRow"}
+        },
+        "evidence_refs": {"$ref": "#/definitions/evidenceRefs"}
+      }
+    },
+    "assistantArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "artifact_id", "artifact_kind", "payload"],
+      "properties": {
+        "contract_type": {"const": "assistant_artifact"},
+        "artifact_id": {"$ref": "#/definitions/identifier"},
+        "artifact_kind": {
+          "type": "string",
+          "enum": ["evidence", "case", "visualization", "table", "checkpoint", "journey_update", "memory_candidate", "tool_result"]
+        },
+        "payload": {"type": "object"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"artifact_kind": {"const": "evidence"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/assistantEvidencePayload"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "case"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/caseSpec"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "visualization"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/visualizationSpec"}}}
+        },
+        {
+          "if": {"properties": {"artifact_kind": {"const": "table"}}, "required": ["artifact_kind"]},
+          "then": {"properties": {"payload": {"$ref": "#/definitions/assistantTablePayload"}}}
+        }
+      ]
+    },
+    "verificationState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "citation_ids", "reasons"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["unchecked", "passed", "rejected", "partial"]
+        },
+        "citation_ids": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {"$ref": "#/definitions/citeId"}
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {"type": "string", "maxLength": 300}
+        }
+      }
+    },
+    "interruptState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interrupt_id", "kind", "options"],
+      "properties": {
+        "interrupt_id": {"$ref": "#/definitions/identifier"},
+        "kind": {
+          "type": "string",
+          "enum": ["confirm_memory", "confirm_journey", "confirm_case"]
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"type": "string", "minLength": 1, "maxLength": 64}
+        },
+        "draft": {"type": "string", "maxLength": 8000}
+      }
+    },
+    "tutorState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_type",
+        "session_id",
+        "turn_id",
+        "status",
+        "phase",
+        "intent",
+        "budget",
+        "page_context",
+        "evidence_refs",
+        "tool_calls",
+        "artifacts",
+        "missing",
+        "verification"
+      ],
+      "properties": {
+        "contract_type": {"const": "tutor_state"},
+        "session_id": {"$ref": "#/definitions/identifier"},
+        "turn_id": {"$ref": "#/definitions/identifier"},
+        "status": {
+          "type": "string",
+          "enum": ["ok", "partial", "needs_confirmation", "evidence_only", "empty", "unavailable", "citation_rejected", "error"]
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["receive", "resolve_context", "plan", "act", "observe", "decide", "compose", "verify", "finalize", "interrupt", "error"]
+        },
+        "intent": {
+          "type": "string",
+          "enum": ["greeting", "course_question", "learning_status", "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification"]
+        },
+        "secondary_intents": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["greeting", "course_question", "learning_status", "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification"]
+          }
+        },
+        "budget": {"$ref": "#/definitions/tutorBudget"},
+        "page_context": {"$ref": "#/definitions/pageContext"},
+        "evidence_refs": {"$ref": "#/definitions/evidenceRefs"},
+        "tool_calls": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {"$ref": "#/definitions/toolCall"}
+        },
+        "artifacts": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {"$ref": "#/definitions/assistantArtifact"}
+        },
+        "missing": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {"type": "string", "minLength": 1, "maxLength": 300}
+        },
+        "verification": {"$ref": "#/definitions/verificationState"},
+        "interrupt": {"$ref": "#/definitions/interruptState"}
+      }
+    },
+    "journeyStageType": {
+      "type": "string",
+      "enum": ["goal_setup", "course_overview", "chapter_guide", "concept_explanation", "targeted_qa", "visualization", "checkpoint", "profile_update", "next_step"]
+    },
+    "journeyStage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "status"],
+      "properties": {
+        "stage": {"$ref": "#/definitions/journeyStageType"},
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "completed", "skipped"]
+        },
+        "evidence_refs": {"$ref": "#/definitions/evidenceRefs"}
+      }
+    },
+    "courseJourneySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "journey_id", "user_id", "learning_goal", "current_stage", "stages", "recommended_next", "concept_ids", "evidence_refs", "revision"],
+      "properties": {
+        "contract_type": {"const": "course_journey_spec"},
+        "journey_id": {"$ref": "#/definitions/identifier"},
+        "user_id": {"$ref": "#/definitions/identifier"},
+        "learning_goal": {"type": "string", "minLength": 1, "maxLength": 500},
+        "current_stage": {"$ref": "#/definitions/journeyStageType"},
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {"$ref": "#/definitions/journeyStage"}
+        },
+        "recommended_next": {
+          "oneOf": [
+            {"$ref": "#/definitions/journeyStageType"},
+            {"type": "null"}
+          ]
+        },
+        "concept_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {"$ref": "#/definitions/kcId"}
+        },
+        "evidence_refs": {"$ref": "#/definitions/evidenceRefs"},
+        "revision": {"type": "integer", "minimum": 0}
+      }
+    },
+    "caseSpec": {
+      "$ref": "https://probcrew.local/contracts/case.schema.json#/definitions/caseDefinition"
+    },
+    "visualizationSpec": {
+      "$ref": "https://probcrew.local/contracts/visualization.schema.json#/definitions/visualizationSpec"
+    },
+    "memoryItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory_id", "memory_kind", "value", "updated_at"],
+      "properties": {
+        "memory_id": {"$ref": "#/definitions/identifier"},
+        "memory_kind": {
+          "type": "string",
+          "enum": ["goal", "preference", "weak_concept", "completed_chapter", "session_summary", "deterministic_result"]
+        },
+        "value": {"type": "object"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "memoryCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "candidate_id", "memory_kind", "structured_value", "reason", "source_turn", "confidence", "requires_confirmation", "status"],
+      "properties": {
+        "contract_type": {"const": "memory_candidate"},
+        "candidate_id": {"$ref": "#/definitions/identifier"},
+        "memory_kind": {
+          "type": "string",
+          "enum": ["goal", "preference", "weak_concept", "completed_chapter", "session_summary", "deterministic_result"]
+        },
+        "structured_value": {"type": "object"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "source_turn": {"$ref": "#/definitions/identifier"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "requires_confirmation": {"type": "boolean"},
+        "status": {"type": "string", "enum": ["proposed", "confirmed", "rejected", "deleted"]}
+      }
+    },
+    "learningProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "user_id", "learning_goal", "preferences", "current_journey_id", "mastery_summary", "weak_concepts", "confirmed_memories", "pending_candidates", "revision", "updated_at"],
+      "properties": {
+        "contract_type": {"const": "learning_profile"},
+        "user_id": {"$ref": "#/definitions/identifier"},
+        "learning_goal": {"type": ["string", "null"], "maxLength": 500},
+        "preferences": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preferred_explanation": {"type": "string", "enum": ["example", "formal", "visual"]},
+            "pace": {"type": "string", "enum": ["slow", "normal", "fast"]}
+          }
+        },
+        "current_journey_id": {
+          "oneOf": [
+            {"$ref": "#/definitions/identifier"},
+            {"type": "null"}
+          ]
+        },
+        "mastery_summary": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kc_id", "mastery", "samples"],
+            "properties": {
+              "kc_id": {"$ref": "#/definitions/kcId"},
+              "mastery": {"type": "number", "minimum": 0, "maximum": 1},
+              "samples": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "weak_concepts": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {"$ref": "#/definitions/kcId"}
+        },
+        "confirmed_memories": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {"$ref": "#/definitions/memoryItem"}
+        },
+        "pending_candidates": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {"$ref": "#/definitions/memoryCandidate"}
+        },
+        "revision": {"type": "integer", "minimum": 0},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "learningProfilePatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type"],
+      "minProperties": 2,
+      "properties": {
+        "contract_type": {"const": "learning_profile_patch"},
+        "learning_goal": {"type": ["string", "null"], "maxLength": 500},
+        "preferences": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preferred_explanation": {"type": "string", "enum": ["example", "formal", "visual"]},
+            "pace": {"type": "string", "enum": ["slow", "normal", "fast"]}
+          }
+        },
+        "confirm_candidate_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {"$ref": "#/definitions/identifier"}
+        },
+        "reject_candidate_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {"$ref": "#/definitions/identifier"}
+        },
+        "delete_memory_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {"$ref": "#/definitions/identifier"}
+        }
+      }
+    }
+  },
+  "x-tool-contracts": {
+    "description": "12 个工具白名单及其 I/O 冻结。复合工具一次返回完整上下文，降低模型规划和工具调用次数；runtime 必须拒绝未列出的工具和不符合 input 的参数。",
+    "search_course_evidence": {"input": ["query", "k?", "kc_ids?"], "output": "EvidencePack"},
+    "get_course_map": {"input": ["scope?", "current_kc_id?"], "output": "CourseMap"},
+    "get_course_context": {"input": ["kc_id", "include?", "max_items?"], "output": "CourseContext"},
+    "get_learning_snapshot": {"input": ["scope?", "kc_ids?", "include?", "limit?"], "output": "LearningSnapshot"},
+    "query_case_catalog": {"input": ["scope", "query?", "kc_ids?", "difficulty?", "limit?"], "output": "CaseCatalogResult"},
+    "get_case": {"input": ["case_id"], "output": "CaseSpec"},
+    "query_visualization_catalog": {"input": ["scope", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
+    "propose_journey_update": {"input": ["journey_id", "patch", "reason", "evidence_refs"], "output": "JourneyProposal"},
+    "propose_memory_update": {"input": ["memory_kind", "structured_value", "reason", "confidence"], "output": "MemoryCandidate"},
+    "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
+    "create_visualization_spec": {"input": ["kc_ids", "goal", "template_id", "series", "display", "evidence_refs", "base_asset_id?", "overrides?"], "output": "VisualizationSpec"},
+    "create_checkpoint_questions": {"input": ["kc_ids", "difficulty", "question_types", "evidence_refs"], "output": "CheckpointQuestions"}
+  },
+  "x-tool-policy": {
+    "description": "工具上下文预算。raw_result 仅供服务端校验、前端产物和审计；模型只消费经 ObservationPack 投影后的摘要。",
+    "turn_max_model_context_chars": 3000,
+    "default_tool_max_model_context_chars": 1500,
+    "tools": {
+      "search_course_evidence": {"default_k": 3, "max_k": 5, "max_model_context_chars": 1500},
+      "get_course_map": {"max_model_context_chars": 1500},
+      "get_course_context": {
+        "include_values": ["node", "prerequisites", "formulas", "evidence_entry"],
+        "default_include": ["node", "prerequisites", "formulas"],
+        "max_items": 5,
+        "max_model_context_chars": 1500
+      },
+      "get_learning_snapshot": {
+        "include_values": ["mastery", "wrong_questions", "journey", "recent_summary"],
+        "default_include": ["mastery", "wrong_questions", "journey"],
+        "max_weak_points": 3,
+        "max_model_context_chars": 1500
+      },
+      "query_case_catalog": {"default_limit": 5, "max_limit": 5, "max_model_context_chars": 1500},
+      "get_case": {"max_model_context_chars": 3000},
+      "query_visualization_catalog": {"default_limit": 5, "max_limit": 5, "max_model_context_chars": 1500}
+    }
+  },
+  "x-invariants": {
+    "description": "draft-07 无法表达的跨字段/运行期规则，由契约测试和 Agent runtime 共同执行。",
+    "rules": [
+      "tool_call.name 必须属于 toolName 枚举且存在于 x-tool-contracts",
+      "教师案例由版本化只读资产提供；模型候选案例必须引用本轮 Evidence Pack 并保存为 case_spec",
+      "visualization_spec.kind 只允许四种白名单；分布、参数、序列和采样预算必须匹配 visualization.schema.json 的约束",
+      "case_spec 不包含 Journey 更新字段，案例打开/关闭/追问不得改变 Course Journey",
+      "learning_profile 不得包含完整聊天历史、密钥、令牌或任意原始页面 DOM",
+      "memory_candidate 的模型推断必须 requires_confirmation=true，用户删除后不得从摘要恢复",
+      "TutorState.tool_calls 最多 5 条，budget.replans_used 最多 2，budget.turns_used 最多 6",
+      "个人资产检索必须遵守 allow_personal_visualization_recall；关闭时只有用户主动带入的 selected_asset_id 可被使用",
+      "assistant_artifact.payload 必须与 artifact_kind 绑定：evidence/table 使用专用形状，case/visualization 必须分别符合 CaseSpec/VisualizationSpec",
+      "assistant_table.payload.rows[].cells 数量必须等于 columns 数量；前端不得执行单元格中的 HTML 或脚本",
+      "模型每轮只消费 ObservationPack 投影后的工具摘要，不得超过 x-tool-policy.turn_max_model_context_chars；raw_result 不得全量进入下一次模型提示词"
+    ]
+  },
+  "x-changelog": [
+    {
+      "version": "v1.9",
+      "date": "2026-12-14",
+      "type": "兼容增量",
+      "change": "TutorState 与 secondary_intents 增加 conversation 意图",
+      "compat": "仅新增意图枚举值；旧客户端可忽略，课程事实校验不适用于口语化对话。"
+    },
+    {
+      "version": "v1.2",
+      "date": "2026-12-06",
+      "type": "兼容增量",
+      "change": "assistantArtifact 新增 evidence 与 table 两种 kind及专用 payload，case/visualization 绑定既有 spec 形状",
+      "compat": "只扩充 assistant_artifact 的允许形状，不新增端点、事件类型或工具；旧消费方遇到未知 Artifact 必须忽略"
+    },
+    {
+      "version": "v1.3",
+      "date": "2026-12-06",
+      "type": "兼容增量",
+      "change": "caseSpec 复用独立 case.schema.json；新增 query_case_catalog 与 get_case 工具契约，准备学习助手复用教师案例",
+      "compat": "案例正文契约扩展为带白名单交互步骤；未接入 Agent runtime 的消费方仍可忽略 case artifact"
+    },
+    {
+      "version": "v1.4",
+      "date": "2026-12-08",
+      "type": "实施前不兼容收敛",
+      "change": "工具白名单由 18 个收敛为 12 个：get_course_context 合并课程节点、前置关系和公式读取；get_learning_snapshot 合并掌握度、错题、最近会话摘要和当前 Journey；目录、提案和产物工具保留",
+      "compat": "runtime 尚未实现，无存量工具消费方；后续 B5 只接受 v1.4 的 12 个名称，已移除的细分工具不得重新注册"
+    },
+    {
+      "version": "v1.5",
+      "date": "2026-12-08",
+      "type": "兼容增量",
+      "change": "为 get_course_context 与 get_learning_snapshot 增加 include/max_items 参数；新增 x-tool-policy，冻结单工具模型摘要、搜索条数、目录条数、薄弱点数量和单轮总上下文预算",
+      "compat": "工具名称和数量不变；runtime 只消费 ObservationPack，raw_result 保留于服务端、审计和前端产物"
+    },
+    {
+      "version": "v1.7",
+      "date": "2026-12-09",
+      "type": "兼容增量",
+      "change": "assistantTurnRequest 改用用户 ChatEndpoint 与 X-Model-Key；新增 assistantRuntimeConfig；TutorState.phase 对齐真实 LangGraph 节点",
+      "compat": "Agent 端点尚未发布，无存量消费方；endpoint_profile 由 endpoint 取代，工具白名单和 TutorState 其他字段不变"
+    },
+    {
+      "version": "v1.7",
+      "date": "2026-12-09",
+      "type": "兼容增量",
+      "change": "assistantTurnRequest.endpoint 改为可选；省略时运行确定性工具与 Artifact 检索，不调用模型、不读取 X-Model-Key",
+      "compat": "带 endpoint 的既有请求保持有效；无模型请求新增，TutorState、工具白名单和 Artifact 形状不变"
+    },
+    {
+      "version": "v1.9",
+      "date": "2026-12-14",
+      "type": "兼容增量",
+      "change": "assistantRuntimeConfig 增加 planner_mode；TutorState 增加可选 secondary_intents",
+      "compat": "请求形状、工具白名单和 Artifact 不变；旧客户端可忽略新增配置字段和子意图"
+    }
+  ],
+  "examples": [
+    {
+      "contract_type": "assistant_turn_request",
+      "session_id": "ses_demo",
+      "message": "用案例解释贝叶斯公式",
+      "page_context": {"route": "#/assistant", "kc_id": "kc_bayes_formula"},
+      "endpoint": {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"}
+    },
+    {
+      "contract_type": "tutor_state",
+      "session_id": "ses_demo",
+      "turn_id": "turn_demo",
+      "status": "ok",
+      "phase": "finalize",
+      "intent": "case",
+      "budget": {"tool_calls_used": 2, "replans_used": 0, "turns_used": 1},
+      "page_context": {"route": "#/assistant", "kc_id": "kc_bayes_formula"},
+      "evidence_refs": ["local-demo-c0001"],
+      "tool_calls": [],
+      "artifacts": [],
+      "missing": [],
+      "verification": {"status": "passed", "citation_ids": ["local-demo-c0001"], "reasons": []}
+    },
+    {
+      "contract_type": "course_journey_spec",
+      "journey_id": "journey_demo",
+      "user_id": "usr_demo",
+      "learning_goal": "掌握贝叶斯公式",
+      "current_stage": "concept_explanation",
+      "stages": [
+        {"stage": "goal_setup", "status": "completed", "evidence_refs": []},
+        {"stage": "course_overview", "status": "completed", "evidence_refs": []},
+        {"stage": "chapter_guide", "status": "active", "evidence_refs": ["local-demo-c0001"]}
+      ],
+      "recommended_next": "concept_explanation",
+      "concept_ids": ["kc_bayes_formula"],
+      "evidence_refs": ["local-demo-c0001"],
+      "revision": 1
+    },
+    {
+      "contract_type": "case_spec",
+      "case_id": "case_demo",
+      "version": "1.0.0",
+      "title": "贝叶斯公式",
+      "display_label": "患病检测",
+      "hook_question": "检测阳性，就一定患病吗？",
+      "summary": "用现实检测情境理解后验概率。",
+      "case_type": "micro_case",
+      "attributes": ["真实生活案例"],
+      "difficulty": "intro",
+      "estimated_minutes": 5,
+      "concept_ids": ["kc_bayes_formula"],
+      "prerequisite_ids": ["kc_conditional_probability"],
+      "learning_goal": "理解先验、似然和后验",
+      "learning_objectives": ["能够解释先验与后验的区别"],
+      "real_world_context": "校园检测结果需要结合基础患病率解释。",
+      "assumptions": ["检测比例为教学模拟"],
+      "problem": "已知先验和检测灵敏度，估计阳性后的患病概率。",
+      "evidence_query": "贝叶斯公式 条件概率",
+      "formula_ids": ["fm_bayes"],
+      "steps": [
+        {"step_id": "overview", "title": "先观察", "blocks": [
+          {"type": "narrative", "style": "lead", "text": "先别急着套公式，看看阳性结果由哪些人组成。"}
+        ]}
+      ],
+      "conclusion": "后验由先验与似然共同决定。",
+      "references": ["教师案例教学模拟"],
+      "source_status": "teacher_curated",
+      "renderer_version": "v1"
+    },
+    {
+      "contract_type": "visualization_spec",
+      "visualization_id": "viz_bayes_demo",
+      "kind": "bayes_update",
+      "title": "贝叶斯后验更新",
+      "concept_ids": ["kc_bayes_formula"],
+      "parameters": {
+        "hypotheses": [
+          {"label": "患病", "prior": 0.01, "likelihood": 0.95},
+          {"label": "未患病", "prior": 0.99, "likelihood": 0.05}
+        ]
+      },
+      "evidence_refs": ["local-demo-c0001"],
+      "explanation_points": ["先验低不代表后验一定低", "检测误差会改变后验"],
+      "renderer_version": "v1"
+    },
+    {
+      "contract_type": "learning_profile",
+      "user_id": "usr_demo",
+      "learning_goal": "掌握概率论基础",
+      "preferences": {"preferred_explanation": "example", "pace": "normal"},
+      "current_journey_id": "journey_demo",
+      "mastery_summary": [{"kc_id": "kc_bayes_formula", "mastery": 0.5, "samples": 2}],
+      "weak_concepts": ["kc_bayes_formula"],
+      "confirmed_memories": [],
+      "pending_candidates": [],
+      "revision": 1,
+      "updated_at": "2026-12-04T00:00:00Z"
+    },
+    {
+      "contract_type": "learning_profile_patch",
+      "learning_goal": "掌握条件概率和贝叶斯公式"
+    },
+    {
+      "contract_type": "memory_candidate",
+      "candidate_id": "mem_demo",
+      "memory_kind": "preference",
+      "structured_value": {"preferred_explanation": "example"},
+      "reason": "用户明确表示更喜欢现实案例",
+      "source_turn": "turn_demo",
+      "confidence": 0.95,
+      "requires_confirmation": true,
+      "status": "proposed"
+    },
+    {
+      "contract_type": "tool_call",
+      "call_id": "call_demo",
+      "name": "search_course_evidence",
+      "arguments": {"query": "贝叶斯公式", "k": 5},
+      "status": "ok",
+      "result": {"hit_count": 3},
+      "duration_ms": 12.5
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_evidence_demo",
+      "artifact_kind": "evidence",
+      "payload": {
+        "title": "RAG · 课程证据",
+        "items": [
+          {
+            "cite_id": "local-demo-c0001",
+            "title": "概率论与数理统计",
+            "source_kind": "document",
+            "quote": "先验概率与检测似然共同决定后验概率。",
+            "page_start": 18,
+            "page_end": 19,
+            "heading_path": ["第一章 概率论的基本概念", "§5 条件概率"],
+            "open_url": "/api/knowledge/documents/doc_demo/open"
+          }
+        ]
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_case_demo",
+      "artifact_kind": "case",
+      "payload": {
+        "contract_type": "case_spec",
+        "case_id": "case_demo",
+        "version": "1.0.0",
+        "title": "贝叶斯公式",
+        "display_label": "患病检测",
+        "hook_question": "检测阳性，就一定患病吗？",
+        "summary": "用现实检测情境理解后验概率。",
+        "case_type": "micro_case",
+        "attributes": ["真实生活案例"],
+        "difficulty": "intro",
+        "estimated_minutes": 5,
+        "concept_ids": ["kc_bayes_formula"],
+        "prerequisite_ids": ["kc_conditional_probability"],
+        "learning_goal": "理解先验、似然和后验",
+        "learning_objectives": ["能够解释先验与后验的区别"],
+        "real_world_context": "校园检测结果需要结合基础患病率解释。",
+        "assumptions": ["检测比例为教学模拟"],
+        "problem": "已知先验和检测灵敏度，估计阳性后的患病概率。",
+        "evidence_query": "贝叶斯公式 条件概率",
+        "formula_ids": ["fm_bayes"],
+        "steps": [
+          {"step_id": "overview", "title": "先观察", "blocks": [
+            {"type": "narrative", "style": "lead", "text": "先别急着套公式，看看阳性结果由哪些人组成。"}
+          ]}
+        ],
+        "conclusion": "后验由先验与似然共同决定。",
+        "references": ["教师案例教学模拟"],
+        "source_status": "teacher_curated",
+        "renderer_version": "v1"
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_visualization_demo",
+      "artifact_kind": "visualization",
+      "payload": {
+        "contract_type": "visualization_spec",
+        "visualization_id": "viz_bayes_demo",
+        "kind": "bayes_update",
+        "title": "贝叶斯后验更新",
+        "concept_ids": ["kc_bayes_formula"],
+        "parameters": {
+          "hypotheses": [
+            {"label": "患病", "prior": 0.01, "likelihood": 0.95},
+            {"label": "未患病", "prior": 0.99, "likelihood": 0.05}
+          ]
+        },
+        "evidence_refs": ["local-demo-c0001"],
+        "explanation_points": ["先验低不代表后验一定低", "检测误差会改变后验"],
+        "renderer_version": "v1"
+      }
+    },
+    {
+      "contract_type": "assistant_artifact",
+      "artifact_id": "artifact_table_demo",
+      "artifact_kind": "table",
+      "payload": {
+        "title": "先验与后验对比",
+        "caption": "示意数据",
+        "columns": [
+          {"label": "指标", "align": "left"},
+          {"label": "概率", "align": "right"}
+        ],
+        "rows": [
+          {"cells": ["患病先验", "1.0%"]},
+          {"cells": ["阳性后患病", "16.1%"]}
+        ],
+        "evidence_refs": ["local-demo-c0001"]
+      }
+    }
+  ]
+}

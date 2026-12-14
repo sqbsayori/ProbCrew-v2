@@ -34,12 +34,19 @@ __all__ = [
     "ChatContextRef",
     "ChatEndpoint",
     "ChatRequest",
+    "CaseCheckpointAttempt",
+    "CaseBrowseStateUpdate",
     "GradeRequest",
     "HintRequest",
     "HitlResolvedRequest",
     "LoginRequest",
     "NoticeAckRequest",
     "PasswordChangeRequest",
+    "PrimarySourceRequest",
+    "RagDocumentPatch",
+    "VisualizationPreferencePatch",
+    "VisualizationSaveRequest",
+    "VisualizationUpdateRequest",
 ]
 
 
@@ -128,6 +135,7 @@ class ChatEndpoint(BaseModel):
     provider: Literal["deepseek", "qwen", "glm", "custom"]
     model: str = Field(min_length=1, max_length=128)
     base_url: str = Field(min_length=1, max_length=2048)
+    context_window: "int | None" = Field(default=None, ge=4096, le=1048576)
 
 
 class ChatRequest(BaseModel):
@@ -138,6 +146,32 @@ class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     context: "ChatContext | None" = None
     endpoint: ChatEndpoint
+
+
+class AssistantPageContext(BaseModel):
+    """综合学习助手的页面上下文；字段与 assistant.schema.json 一致。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    route: Literal["#/assistant", "#/knowledge", "#/practice", "#/home", "#/visualizations"]
+    kc_id: "str | None" = Field(default=None, pattern=r"^kc_[a-z0-9_]+$", max_length=64)
+    problem_id: "str | None" = Field(default=None, pattern=r"^prob_[a-z0-9_]+$", max_length=64)
+    view: "str | None" = Field(default=None, max_length=64)
+    asset_id: "str | None" = Field(default=None, max_length=128)
+    visualization_id: "str | None" = Field(default=None, max_length=128)
+    selected_asset_id: "str | None" = Field(default=None, max_length=128)
+
+
+class AssistantTurnRequest(BaseModel):
+    """POST /api/assistant/turn：模型端点复用 ChatEndpoint，凭据只走请求头。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contract_type: Literal["assistant_turn_request"]
+    session_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
+    message: str = Field(min_length=1, max_length=4000)
+    page_context: AssistantPageContext
+    endpoint: ChatEndpoint | None = None
 
 
 class NoticeAckRequest(BaseModel):
@@ -201,3 +235,75 @@ class AdminUserPatch(BaseModel):
             and self.password is None
             and not self.unlock
         )
+
+
+class RagDocumentPatch(BaseModel):
+    """发布或下线一个已索引版本。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: "str | None" = Field(default=None, pattern=r"^ver_[0-9a-f]{12}$", max_length=64)
+    published: bool
+
+
+class PrimarySourceRequest(BaseModel):
+    """切换知识检索主来源。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["legacy", "local", "hybrid"]
+
+
+class VisualizationSaveRequest(BaseModel):
+    """保存个人可视化资产；spec 的语义校验由 learning 层完成。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    spec: dict
+    title: "str | None" = Field(default=None, max_length=120)
+    summary: str = Field(default="", max_length=500)
+    tags: "list[str]" = Field(default_factory=list, max_length=10)
+    source_kind: Literal["agent_generated", "page_saved"] = "page_saved"
+    source_session_id: "str | None" = Field(default=None, max_length=64)
+    source_turn_id: "str | None" = Field(default=None, max_length=64)
+    source_prompt_summary: "str | None" = Field(default=None, max_length=200)
+    parent_asset_id: "str | None" = Field(default=None, max_length=128)
+
+
+class VisualizationUpdateRequest(BaseModel):
+    """覆盖更新本人资产；revision 冲突必须显式报 409。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1)
+    spec: "dict | None" = None
+    title: "str | None" = Field(default=None, max_length=120)
+    summary: "str | None" = Field(default=None, max_length=500)
+    tags: "list[str] | None" = Field(default=None, max_length=10)
+
+
+class VisualizationPreferencePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_personal_visualization_recall: bool
+
+
+class CaseBrowseStateUpdate(BaseModel):
+    """保存案例当前位置与已浏览部分；不表达是否完成或掌握。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_step_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
+    visited_step_ids: "list[str]" = Field(default_factory=list, max_length=20)
+    prediction_choice: "str | None" = Field(default=None, max_length=64)
+    parameter_snapshot: dict = Field(default_factory=dict)
+    hint_count: int = Field(default=0, ge=0, le=1000)
+
+
+class CaseCheckpointAttempt(BaseModel):
+    """提交案例检查题；正确选项和反馈只在服务端保存。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
+    hint_used: bool = False

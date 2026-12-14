@@ -1,0 +1,11 @@
+{
+  "id": "assistant",
+  "dir": "assistant",
+  "title": "学习助手",
+  "icon": "💬",
+  "route": "assistant",
+  "group": "学习",
+  "order": 20,
+  "class": "product",
+  "subtitle": "基于课程证据的综合问答（D3-A）"
+}

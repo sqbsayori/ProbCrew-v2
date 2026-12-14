@@ -43,7 +43,7 @@ ERROR_CONTRACT = json.loads((CONTRACTS_DIR / "error.schema.json").read_text(enco
 
 
 def _contract_registry() -> Registry:
-    """把 ``contracts/`` 下的 14 份 schema 都挂进 registry —— 跨文件 ``$ref`` 要靠它解析。
+    """把 ``contracts/`` 下的全部 16 份 schema 挂进 registry —— 跨文件 ``$ref`` 要靠它解析。
 
     只按 ``$id`` 建表，不碰文件内容 —— 契约怎么改，这里就跟着怎么变（**不抄形状**）。
     """
@@ -190,6 +190,8 @@ def test_optional_fields_are_omitted_not_nulled() -> None:
     assert "label" not in events.node_start(node="solve")
     assert "data" not in events.tool_result(tool="llm", ok=False)
     assert "final_answer" not in events.done(status="uncertain")
+    assert events.tool_call(tool="llm", call_id="call_1")["call_id"] == "call_1"
+    assert events.tool_result(tool="llm", ok=True, call_id="call_1")["call_id"] == "call_1"
     # ★ 例外：`context.resolved` 的两个键永远都在，`context` 允许且必须显式 `null`。
     resolved = events.context_resolved(context=None, reason="请求里没带上下文")
     assert set(resolved) == {"context", "reason"}
@@ -420,7 +422,10 @@ def test_verify_node_declares_the_two_sympy_tools() -> None:
 )
 def test_read_intent_reads_the_four_intents(text: str, expected: str) -> None:
     assert route.read_intent(text)[0] == expected
-    assert set(events.INTENTS) == {"solve", "explain", "lookup", "visualize"}
+    assert set(events.INTENTS) == {
+        "solve", "explain", "lookup", "visualize", "greeting", "course_question", "learning_status",
+        "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification",
+    }
 
 
 def test_read_intent_falls_back_without_pretending() -> None:
@@ -436,6 +441,48 @@ def test_parse_solution_requires_non_empty_steps() -> None:
     parsed = solve.parse_solution(fenced)
     assert parsed is not None
     assert len(parsed["steps"]) == 3 and parsed["answer"] == "0.25"
+
+
+def test_parse_solution_reads_cite_ids() -> None:
+    payload = dict(SOLUTION)
+    payload["cite_ids"] = ["probnote-c07-e005", 7]
+    payload["citations"] = [{"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"}]
+    parsed = solve.parse_solution(json.dumps(payload, ensure_ascii=False))
+    assert parsed is not None
+    assert parsed["cite_ids"] == ["probnote-c07-e005", "7"]
+    assert parsed["citations"][0]["quote"] == "大数律讨论频率稳定性。"
+
+
+def test_evidence_prompt_uses_content_and_validate_filters_unknown_ids() -> None:
+    from app.tools import ToolResult
+
+    found = ToolResult(
+        ok=True,
+        value={
+            "hits": [
+                {
+                    "cite_id": "probnote-c07-e005",
+                    "title": "第7章习题 · 片段 1",
+                    "section": "第7章习题",
+                    "snippet": "大数律讨论频率稳定性。",
+                    "content": "完整证据：大数律讨论频率稳定性。",
+                }
+            ]
+        },
+    )
+    hits = solve.evidence_hits(found)
+    prompt = solve.evidence_prompt(hits)
+    assert "完整证据" in prompt and "probnote-c07-e005" in prompt
+    assert solve.validate_cite_ids(
+        ["probnote-c07-e005", "model-invented", "probnote-c07-e005"], hits
+    ) == ["probnote-c07-e005"]
+    assert solve.validate_citations(
+        [
+            {"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"},
+            {"cite_id": "probnote-c07-e005", "quote": "模型改写的不存在句子"},
+        ],
+        hits,
+    ) == [{"cite_id": "probnote-c07-e005", "quote": "大数律讨论频率稳定性。"}]
 
 
 def test_full_run_streams_the_pipeline_and_keeps_one_steps_object(

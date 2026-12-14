@@ -10,12 +10,11 @@
 - ``wrong_page`` / ``progress``：错题本（C6 + C2）与进度（C8）的读回面；
 - ``count_hints`` / ``next_attempt_no``：**服务端派生值**，从不读请求体（`docs/02 §4.3-⑥`）。
 
-★ **四张 per-user 表**（`docs/02 §3.1`）：``student_qa_log`` · ``student_hint_log`` ·
-``student_attempt`` · ``student_mastery``。★ ``student_audit`` **不在此列** —— 它天然跨用户，
+★ **per-user 表**（`docs/02 §3.1`）：问答、提示、作答、掌握度、偏好、可视化资产、
+案例进度和案例检查尝试。★ ``student_audit`` **不在此列** —— 它天然跨用户，
 且已裁定**删除时保留**（`docs/02 §3.1`；契约里对应 `deleteResult.audit_rows_retained`）。
 
-**键名口径**：对外一律用契约的短键（``qa_log`` / ``hint_log`` / ``attempt`` / ``mastery``），
-不把 ``student_`` 前缀漏到响应里 —— `deleteResult.deleted_rows` 的键是这四个。
+**键名口径**：对外一律用契约的短键，不把 ``student_`` 前缀漏到响应里。
 """
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ import json
 import sqlite3
 import time
 import uuid
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 from app.core.errors import AppError
 from app.domain.normalize import normalize
@@ -38,6 +37,8 @@ __all__ = [
     "count_user_rows",
     "delete_user_data",
     "finish_qa",
+    "load_assistant_session",
+    "save_assistant_session",
     "has_attempt",
     "latest_attempt_id",
     "latest_qa",
@@ -53,13 +54,28 @@ __all__ = [
 ]
 
 #: 契约 `deleteResult.deleted_rows` 的键（顺序即输出顺序，便于逐条对账）。
-COUNTER_TABLES: tuple[str, ...] = ("qa_log", "hint_log", "attempt", "mastery")
+COUNTER_TABLES: tuple[str, ...] = (
+    "qa_log",
+    "hint_log",
+    "attempt",
+    "mastery",
+    "preference",
+    "visualization_asset",
+    "case_progress",
+    "case_attempt",
+    "assistant_session",
+)
 
 _TABLE_BY_KEY: dict[str, str] = {
     "qa_log": "student_qa_log",
     "hint_log": "student_hint_log",
     "attempt": "student_attempt",
     "mastery": "student_mastery",
+    "preference": "student_preference",
+    "visualization_asset": "student_visualization_asset",
+    "case_progress": "student_case_progress",
+    "case_attempt": "student_case_attempt",
+    "assistant_session": "student_assistant_session",
 }
 
 
@@ -478,6 +494,58 @@ def finish_qa(conn: sqlite3.Connection, qa_id: str, answer: "str | None") -> Non
     )
     conn.commit()
 
+
+
+# --------------------------------------------------------------------------- #
+# B6.7 学习助手会话摘要与最近消息
+# --------------------------------------------------------------------------- #
+def load_assistant_session(conn: sqlite3.Connection, *, user_id: str, session_id: str) -> "dict[str, Any]":
+    row = conn.execute(
+        "SELECT summary_json, recent_messages_json, summary_version, last_turn_id, updated_at"
+        " FROM student_assistant_session WHERE user_id=? AND session_id=?",
+        (user_id, session_id),
+    ).fetchone()
+    if row is None:
+        return {"summary": {}, "recent_messages": [], "summary_version": 1, "last_turn_id": None, "updated_at": None}
+    try:
+        summary = json.loads(row["summary_json"] or "{}")
+    except json.JSONDecodeError:
+        summary = {}
+    try:
+        recent_messages = json.loads(row["recent_messages_json"] or "[]")
+    except json.JSONDecodeError:
+        recent_messages = []
+    return {
+        "summary": summary if isinstance(summary, dict) else {},
+        "recent_messages": recent_messages if isinstance(recent_messages, list) else [],
+        "summary_version": int(row["summary_version"] or 1),
+        "last_turn_id": row["last_turn_id"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def save_assistant_session(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str,
+    session_id: str,
+    summary: Mapping[str, Any],
+    recent_messages: Sequence[Mapping[str, Any]],
+    last_turn_id: "str | None",
+) -> None:
+    now = time.time()
+    summary_json = json.dumps(dict(summary), ensure_ascii=False, sort_keys=True)
+    messages_json = json.dumps([dict(item) for item in recent_messages[-24:]], ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO student_assistant_session"
+        " (user_id, session_id, summary_json, recent_messages_json, summary_version, last_turn_id, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, 1, ?, ?, ?)"
+        " ON CONFLICT(user_id, session_id) DO UPDATE SET"
+        " summary_json=excluded.summary_json, recent_messages_json=excluded.recent_messages_json,"
+        " summary_version=excluded.summary_version, last_turn_id=excluded.last_turn_id, updated_at=excluded.updated_at",
+        (user_id, session_id, summary_json, messages_json, last_turn_id, now, now),
+    )
+    conn.commit()
 
 def latest_qa(conn: sqlite3.Connection, user_id: str) -> "dict[str, Any] | None":
     """最近一次问答流水（告知页的"当前去向"来源）。"""

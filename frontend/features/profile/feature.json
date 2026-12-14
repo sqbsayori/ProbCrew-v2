@@ -1,0 +1,11 @@
+{
+  "id": "profile",
+  "dir": "profile",
+  "title": "个人主页",
+  "icon": "P",
+  "route": "profile",
+  "group": "账户",
+  "order": 90,
+  "class": "product",
+  "subtitle": "账号与学习概览"
+}

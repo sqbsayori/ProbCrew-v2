@@ -110,6 +110,7 @@ class GraphState(TypedDict, total=False):
     steps: "list[Any]"                    # 解答步骤（★ 与解答事件的 payload.steps **同一个对象**）
     artifact_kind: str                    # solution / explanation …
     cite_id: "str | None"                 # 教材出处；无命中必须为 None（F10 不得编造章节号）
+    cite_ids: "list[str]"                # 模型实际使用且通过本轮证据校验的出处
     verification: "Mapping[str, Any]"     # 最近一次 verify 的报告（快照要用）
     recompute_attempt: int                # 0 = 首解；1 = 重算（上限 1 次，docs/02 §4.2-4）
     strategy_hint: str                    # 重算时给求解的"换一条策略"提示

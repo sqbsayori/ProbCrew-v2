@@ -23,7 +23,16 @@ from app.core.config import load_settings
 from app.core.errors import AppError
 from app.learning import paging
 
-__all__ = ["content_rev", "find_formula", "find_problem", "hint_content", "knowledge_tree", "problems_page", "stem_of"]
+__all__ = [
+    "content_rev",
+    "find_formula",
+    "find_formula_by_id",
+    "find_problem",
+    "hint_content",
+    "knowledge_tree",
+    "problems_page",
+    "stem_of",
+]
 
 #: `contracts/problem.schema.json` 的**全部**字段（`additionalProperties: false`）。
 _VIEW_FIELDS: tuple[str, ...] = ("prob_id", "stem", "kc_ids", "pt_id", "answer_kind", "difficulty")
@@ -89,6 +98,23 @@ def find_formula(name: str, kc: "str | None" = None) -> "dict[str, Any] | None":
             continue
         return item
     return None
+
+
+def find_formula_by_id(fm_id: str) -> "dict[str, Any] | None":
+    """按稳定 ``fm_id`` 取公式；可视化目录通过它复用课程公式单一来源。"""
+    for item in _items("formula"):
+        if item.get("fm_id") == fm_id:
+            return item
+    return None
+
+
+def formulas_for_kc(kc_id: str, *, limit: int = 20) -> "list[dict[str, Any]]":
+    """返回关联指定知识点的公式条目；只读、稳定按 ``fm_id`` 排序。"""
+    if limit < 1:
+        return []
+    items = [item for item in _items("formula") if kc_id in item.get("kc_ids", [])]
+    items.sort(key=lambda item: str(item.get("fm_id", "")))
+    return items[:limit]
 
 
 def find_problem(item_id: str) -> "dict[str, Any] | None":

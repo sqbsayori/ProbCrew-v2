@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/chat.schema.json",
   "title": "答疑与模型端点（Chat · API 视图）",
   "description": "`POST /api/chat` 的请求体、`GET /api/model/providers` 与 `POST /api/model/ping` 的响应，以及**端点信任边界**（`ADR-0005 §4`）在契约层的落点。★ **响应体不在这里**：答疑的回答走 **SSE 事件流**（`events.schema.json` 的 14 类），因为 `EventSource` 不能带自定义头、而凭据必须走请求头 ⇒ 只能 `POST + fetch 流`（`docs/02 §4.2.1`）。★ **凭据只有一个入口**：请求头 `X-Model-Key`。**它不进本文件的任何字段** —— 那是 R-M 第 ⑦ 面「凭据不得出现在 body 或 query」的结构化形式（本契约里**没有**放凭据的地方）。",
-  "version": "v1.0",
+  "version": "v1.1",
   "oneOf": [
     {
       "title": "答疑请求（POST /api/chat）",
@@ -107,6 +107,12 @@
           "minLength": 1,
           "maxLength": 128,
           "description": "模型名。★ 它会拼进上游请求的 body，因此**不得含控制字符**（`x-invariants`）。"
+        },
+        "context_window": {
+          "type": "integer",
+          "minimum": 4096,
+          "maximum": 1048576,
+          "description": "用户声明的模型上下文窗口；只用于本地预算，不进入上游请求载荷。"
         },
         "base_url": {
           "type": "string",

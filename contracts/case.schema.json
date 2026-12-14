@@ -1,0 +1,321 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://probcrew.local/contracts/case.schema.json",
+  "title": "独立案例、交互步骤与浏览状态契约",
+  "description": "教师案例是版本化只读资产；案例交互只允许白名单块。列表和详情接口不得向客户端发送正确选项、答案反馈或判分说明，检查题由服务端判分。",
+  "version": "v1.0",
+  "oneOf": [
+    {"$ref": "#/definitions/caseDefinition"},
+    {"$ref": "#/definitions/caseCatalogItem"},
+    {"$ref": "#/definitions/caseBrowseState"},
+    {"$ref": "#/definitions/caseBrowseStateUpdate"},
+    {"$ref": "#/definitions/caseCheckpointAttemptRequest"},
+    {"$ref": "#/definitions/caseCheckpointAttemptResult"}
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "kcId": {"type": "string", "pattern": "^kc_[a-z0-9_]+$", "maxLength": 64},
+    "stepId": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["option_id", "label"],
+      "properties": {
+        "option_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "label": {"type": "string", "minLength": 1, "maxLength": 500}
+      }
+    },
+    "narrativeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "style", "text"],
+      "properties": {
+        "type": {"const": "narrative"},
+        "style": {"enum": ["lead", "text", "note", "conclusion"]},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000}
+      }
+    },
+    "predictionBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "prompt", "options"],
+      "properties": {
+        "type": {"const": "prediction_choice"},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "options": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/definitions/option"}},
+        "required": {"type": "boolean"}
+      }
+    },
+    "probabilityTreeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "title", "population", "prevalence", "sensitivity", "false_positive_rate"],
+      "properties": {
+        "type": {"const": "probability_tree"},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "population": {"type": "integer", "minimum": 100, "maximum": 100000},
+        "prevalence": {"type": "number", "minimum": 0.000001, "maximum": 0.999999},
+        "sensitivity": {"type": "number", "minimum": 0.000001, "maximum": 1},
+        "false_positive_rate": {"type": "number", "minimum": 0, "maximum": 0.999999}
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "step"],
+      "properties": {
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "step": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "parameterExplorerBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "title", "defaults", "ranges"],
+      "properties": {
+        "type": {"const": "parameter_explorer"},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["prevalence", "sensitivity", "false_positive_rate"],
+          "properties": {
+            "prevalence": {"type": "number", "minimum": 0.000001, "maximum": 0.999999},
+            "sensitivity": {"type": "number", "minimum": 0.000001, "maximum": 1},
+            "false_positive_rate": {"type": "number", "minimum": 0, "maximum": 0.999999}
+          }
+        },
+        "ranges": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["prevalence", "sensitivity", "false_positive_rate"],
+          "properties": {
+            "prevalence": {"$ref": "#/definitions/range"},
+            "sensitivity": {"$ref": "#/definitions/range"},
+            "false_positive_rate": {"$ref": "#/definitions/range"}
+          }
+        }
+      }
+    },
+    "formulaRevealBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "title", "formula_id", "prompt"],
+      "properties": {
+        "type": {"const": "formula_reveal"},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "formula_id": {"type": "string", "pattern": "^fm_[a-z0-9_]+$", "maxLength": 64},
+        "formula_name": {"type": "string", "maxLength": 120},
+        "latex": {"type": "string", "maxLength": 4000},
+        "conditions": {"type": "string", "maxLength": 2000},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 1000}
+      }
+    },
+    "distributionDemoBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "title", "population", "repetitions", "seed", "prevalence", "sensitivity", "false_positive_rate"],
+      "properties": {
+        "type": {"const": "distribution_demo"},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "population": {"type": "integer", "minimum": 100, "maximum": 100000},
+        "repetitions": {"type": "integer", "minimum": 1, "maximum": 100},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "prevalence": {"type": "number", "minimum": 0.000001, "maximum": 0.999999},
+        "sensitivity": {"type": "number", "minimum": 0.000001, "maximum": 1},
+        "false_positive_rate": {"type": "number", "minimum": 0, "maximum": 0.999999}
+      }
+    },
+    "stepCheckBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "block_id", "checkpoint_id", "prompt", "options", "correct_option_id", "feedback_correct", "feedback_incorrect", "explanation"],
+      "properties": {
+        "type": {"enum": ["step_check", "misconception_feedback"]},
+        "block_id": {"$ref": "#/definitions/stepId"},
+        "checkpoint_id": {"$ref": "#/definitions/stepId"},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "options": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/definitions/option"}},
+        "correct_option_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "feedback_correct": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "feedback_incorrect": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "explanation": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "required": {"type": "boolean"}
+      }
+    },
+    "caseStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step_id", "title", "blocks"],
+      "properties": {
+        "step_id": {"$ref": "#/definitions/stepId"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "oneOf": [
+              {"$ref": "#/definitions/narrativeBlock"},
+              {"$ref": "#/definitions/predictionBlock"},
+              {"$ref": "#/definitions/probabilityTreeBlock"},
+              {"$ref": "#/definitions/parameterExplorerBlock"},
+              {"$ref": "#/definitions/formulaRevealBlock"},
+              {"$ref": "#/definitions/distributionDemoBlock"},
+              {"$ref": "#/definitions/stepCheckBlock"}
+            ]
+          }
+        }
+      }
+    },
+    "caseDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_type", "case_id", "version", "title", "display_label", "hook_question", "summary",
+        "case_type", "attributes", "difficulty", "estimated_minutes", "concept_ids",
+        "prerequisite_ids", "learning_goal", "learning_objectives", "real_world_context",
+        "assumptions", "problem", "evidence_query", "formula_ids", "steps", "conclusion",
+        "references", "source_status", "renderer_version"
+      ],
+      "properties": {
+        "contract_type": {"const": "case_spec"},
+        "case_id": {"$ref": "#/definitions/identifier"},
+        "version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "title": {"type": "string", "minLength": 1, "maxLength": 60},
+        "display_label": {"type": "string", "minLength": 1, "maxLength": 24},
+        "hook_question": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 500},
+        "case_type": {"enum": ["micro_case", "modelling_case", "project_case"]},
+        "attributes": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 64}},
+        "difficulty": {"enum": ["intro", "intermediate", "advanced"]},
+        "estimated_minutes": {"type": "integer", "minimum": 1, "maximum": 180},
+        "concept_ids": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/definitions/kcId"}},
+        "prerequisite_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/definitions/kcId"}},
+        "learning_goal": {"type": "string", "minLength": 1, "maxLength": 500},
+        "learning_objectives": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string", "maxLength": 500}},
+        "real_world_context": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "assumptions": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "maxLength": 500}},
+        "problem": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "evidence_query": {"type": "string", "minLength": 1, "maxLength": 200},
+        "formula_ids": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^fm_[a-z0-9_]+$", "maxLength": 64}},
+        "steps": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/definitions/caseStep"}},
+        "conclusion": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "references": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 500}},
+        "source_status": {"enum": ["teacher_curated", "model_candidate"]},
+        "renderer_version": {"type": "string", "minLength": 1, "maxLength": 32}
+      }
+    },
+    "caseBrowseState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["case_id", "case_version", "current_step_id", "visited_step_ids", "prediction_choice", "parameter_snapshot", "hint_count", "started_at", "updated_at"],
+      "properties": {
+        "case_id": {"$ref": "#/definitions/identifier"},
+        "case_version": {"type": "string", "maxLength": 64},
+        "current_step_id": {"$ref": "#/definitions/stepId"},
+        "visited_step_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/definitions/stepId"}},
+        "prediction_choice": {"type": ["string", "null"], "maxLength": 64},
+        "parameter_snapshot": {"type": "object", "maxProperties": 20, "additionalProperties": {"type": ["number", "string", "boolean", "null"]}},
+        "hint_count": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "started_at": {"type": ["number", "null"]},
+        "updated_at": {"type": ["number", "null"]}
+      }
+    },
+    "caseCatalogItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["case_id", "title", "display_label", "hook_question", "summary", "difficulty", "estimated_minutes", "step_count", "concept_ids", "attributes"],
+      "properties": {
+        "case_id": {"$ref": "#/definitions/identifier"},
+        "title": {"type": "string", "maxLength": 60},
+        "display_label": {"type": "string", "maxLength": 24},
+        "hook_question": {"type": "string", "maxLength": 120},
+        "summary": {"type": "string", "maxLength": 500},
+        "difficulty": {"enum": ["intro", "intermediate", "advanced"]},
+        "estimated_minutes": {"type": "integer", "minimum": 1, "maximum": 180},
+        "step_count": {"type": "integer", "minimum": 1, "maximum": 20},
+        "concept_ids": {"type": "array", "items": {"$ref": "#/definitions/kcId"}},
+        "attributes": {"type": "array", "items": {"type": "string", "maxLength": 64}}
+      }
+    },
+    "caseBrowseStateUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current_step_id", "visited_step_ids", "hint_count"],
+      "properties": {
+        "current_step_id": {"$ref": "#/definitions/stepId"},
+        "visited_step_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "#/definitions/stepId"}},
+        "prediction_choice": {"type": ["string", "null"], "maxLength": 64},
+        "parameter_snapshot": {"type": "object", "maxProperties": 20, "additionalProperties": {"type": ["number", "string", "boolean", "null"]}},
+        "hint_count": {"type": "integer", "minimum": 0, "maximum": 1000}
+      }
+    },
+    "caseCheckpointAttemptRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer_id", "hint_used"],
+      "properties": {
+        "answer_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "hint_used": {"type": "boolean"}
+      }
+    },
+    "caseCheckpointAttemptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt_id", "case_id", "case_version", "checkpoint_id", "correct", "feedback", "explanation"],
+      "properties": {
+        "attempt_id": {"type": "string", "pattern": "^caseatt_[0-9a-f]{16}$", "maxLength": 64},
+        "case_id": {"$ref": "#/definitions/identifier"},
+        "case_version": {"type": "string", "maxLength": 64},
+        "checkpoint_id": {"$ref": "#/definitions/stepId"},
+        "answer_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
+        "correct": {"type": "boolean"},
+        "hint_used": {"type": "boolean"},
+        "feedback": {"type": "string", "maxLength": 1000},
+        "explanation": {"type": "string", "maxLength": 2000},
+        "created_at": {"type": "number"}
+      }
+    }
+  },
+  "x-invariants": {
+    "rules": [
+      "case_definition 的 steps[].step_id 与 block_id 在同一案例内唯一。",
+      "checkpoint_id 在每个案例内唯一，并且每个正确答案只存在服务端案例资产中。",
+      "客户端 GET 接口必须移除 correct_option_id、feedback_correct、feedback_incorrect 和 explanation。",
+      "案例浏览状态和检查尝试均只按 Authorization 中的 user_id 读写；不存在 user_id 请求参数。",
+      "visited_step_ids 必须是当前案例步骤序列的连续前缀，未知、重复、乱序和越级 ID 必须由服务端清洗。",
+      "浏览状态不包含开始、学习中、已完成或掌握语义；重置删除浏览状态与本案例检查尝试，以清空当前选项、反馈和步骤完成依据。",
+      "浏览、重置或追问案例不得更新 journey_plan 或 journey_stage。"
+    ]
+  },
+  "examples": [
+    {
+      "current_step_id": "model",
+      "visited_step_ids": ["understand"],
+      "prediction_choice": "about_67",
+      "parameter_snapshot": {"prevalence": 0.1},
+      "hint_count": 0
+    },
+    {
+      "attempt_id": "caseatt_0123456789abcdef",
+      "case_id": "case_bayes_screening",
+      "case_version": "1.0.0",
+      "checkpoint_id": "check_direction",
+      "correct": true,
+      "feedback": "正确。90% 是患流感者被检出的概率。",
+      "explanation": "P(阳性|流感)=0.90，不等于 P(流感|阳性)。"
+    }
+  ]
+}

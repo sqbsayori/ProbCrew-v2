@@ -1,0 +1,223 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://probcrew.local/contracts/visualization.schema.json",
+  "title": "概率可视化与个人可视化资产契约",
+  "description": "独立概率可视化页、确定性 VisualizationSpec、标准资产、个人资产和用户检索偏好的数据形状。模型只能组合白名单模板和参数。",
+  "version": "v1.0",
+  "oneOf": [
+    {"$ref": "#/definitions/visualizationSpec"},
+    {"$ref": "#/definitions/catalogItem"},
+    {"$ref": "#/definitions/personalVisualizationAsset"},
+    {"$ref": "#/definitions/saveVisualizationRequest"},
+    {"$ref": "#/definitions/updateVisualizationRequest"},
+    {"$ref": "#/definitions/visualizationPreference"}
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "kcId": {"type": "string", "pattern": "^kc_[a-z0-9_]+$", "maxLength": 64},
+    "distributionId": {
+      "type": "string",
+      "enum": ["bernoulli", "binomial", "negative_binomial", "geometric", "hypergeometric", "poisson", "uniform", "exponential", "normal", "chi_square", "student_t", "f"]
+    },
+    "bayesHypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "prior", "likelihood"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 64},
+        "prior": {"type": "number", "minimum": 0, "maximum": 1},
+        "likelihood": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "bayesUpdateParameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hypotheses"],
+      "properties": {
+        "hypotheses": {"type": "array", "minItems": 2, "maxItems": 20, "items": {"$ref": "#/definitions/bayesHypothesis"}}
+      }
+    },
+    "samplingParameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distribution_parameters", "sample_size", "repetitions", "seed"],
+      "properties": {
+        "base_distribution": {"$ref": "#/definitions/distributionId"},
+        "distribution": {"$ref": "#/definitions/distributionId"},
+        "distribution_parameters": {"type": "object", "maxProperties": 8},
+        "sample_size": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "repetitions": {"type": "integer", "minimum": 10, "maximum": 100000},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+      }
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["series_id", "label", "distribution", "parameters"],
+      "properties": {
+        "series_id": {"$ref": "#/definitions/identifier"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 64},
+        "distribution": {"$ref": "#/definitions/distributionId"},
+        "parameters": {"type": "object", "maxProperties": 8}
+      },
+      "allOf": [
+        {"if": {"properties": {"distribution": {"const": "bernoulli"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["p"]}}}},
+        {"if": {"properties": {"distribution": {"const": "binomial"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["n", "p"]}}}},
+        {"if": {"properties": {"distribution": {"const": "negative_binomial"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["r", "p"]}}}},
+        {"if": {"properties": {"distribution": {"const": "geometric"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["p"]}}}},
+        {"if": {"properties": {"distribution": {"const": "hypergeometric"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["N", "K", "n"]}}}},
+        {"if": {"properties": {"distribution": {"const": "poisson"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["lambda"]}}}},
+        {"if": {"properties": {"distribution": {"const": "uniform"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["min", "max"]}}}},
+        {"if": {"properties": {"distribution": {"const": "exponential"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["lambda"]}}}},
+        {"if": {"properties": {"distribution": {"const": "normal"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["mean", "stddev"]}}}},
+        {"if": {"properties": {"distribution": {"enum": ["chi_square", "student_t"]}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["df"]}}}},
+        {"if": {"properties": {"distribution": {"const": "f"}}, "required": ["distribution"]}, "then": {"properties": {"parameters": {"required": ["df1", "df2"]}}}}
+      ]
+    },
+    "visualizationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_type", "visualization_id", "kind", "title", "concept_ids", "evidence_refs", "explanation_points", "renderer_version"],
+      "properties": {
+        "contract_type": {"const": "visualization_spec"},
+        "visualization_id": {"$ref": "#/definitions/identifier"},
+        "kind": {"type": "string", "enum": ["pmf_pdf_cdf", "bayes_update", "clt_sampling", "distribution_experiment"]},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "concept_ids": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/definitions/kcId"}},
+        "series": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/definitions/series"}},
+        "display": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["views"],
+          "properties": {
+            "views": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "enum": ["pmf", "pdf", "cdf"]}},
+            "selected_x": {"type": "number"},
+            "histogram_bins": {"type": "integer", "minimum": 10, "maximum": 100}
+          }
+        },
+        "parameters": {"type": "object", "maxProperties": 20},
+        "evidence_refs": {"type": "array", "maxItems": 30, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "explanation_points": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+        "renderer_version": {"type": "string", "minLength": 1, "maxLength": 64}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "pmf_pdf_cdf"}}, "required": ["kind"]}, "then": {"required": ["series", "display"]}},
+        {"if": {"properties": {"kind": {"const": "bayes_update"}}, "required": ["kind"]}, "then": {"required": ["parameters"], "properties": {"parameters": {"$ref": "#/definitions/bayesUpdateParameters"}}}},
+        {"if": {"properties": {"kind": {"const": "clt_sampling"}}, "required": ["kind"]}, "then": {"required": ["parameters"], "properties": {"parameters": {"allOf": [{"$ref": "#/definitions/samplingParameters"}, {"required": ["base_distribution"]}]}}}},
+        {"if": {"properties": {"kind": {"const": "distribution_experiment"}}, "required": ["kind"]}, "then": {"required": ["parameters"], "properties": {"parameters": {"allOf": [{"$ref": "#/definitions/samplingParameters"}, {"required": ["distribution"]}]}}}}
+      ]
+    },
+    "catalogItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "title", "summary", "kind", "source", "distribution_ids", "kc_ids", "tags", "formula_ids", "evidence_query", "spec"],
+      "properties": {
+        "asset_id": {"$ref": "#/definitions/identifier"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "maxLength": 500},
+        "kind": {"type": "string", "enum": ["pmf_pdf_cdf", "bayes_update", "clt_sampling", "distribution_experiment"]},
+        "source": {"const": "builtin"},
+        "distribution_ids": {"type": "array", "maxItems": 4, "items": {"$ref": "#/definitions/distributionId"}},
+        "kc_ids": {"type": "array", "items": {"$ref": "#/definitions/kcId"}},
+        "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 64}},
+        "formula_ids": {"type": "array", "items": {"type": "string", "maxLength": 64}},
+        "evidence_query": {"type": "string", "maxLength": 200},
+        "spec": {"$ref": "#/definitions/visualizationSpec"}
+      }
+    },
+    "personalVisualizationAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "title", "summary", "spec", "spec_hash", "kind", "distribution_ids", "kc_ids", "tags", "source_kind", "parent_asset_id", "revision", "created_at", "updated_at", "last_used_at"],
+      "properties": {
+        "asset_id": {"$ref": "#/definitions/identifier"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "maxLength": 500},
+        "spec": {"$ref": "#/definitions/visualizationSpec"},
+        "spec_hash": {"type": "string", "minLength": 64, "maxLength": 64},
+        "kind": {"type": "string", "enum": ["pmf_pdf_cdf", "bayes_update", "clt_sampling", "distribution_experiment"]},
+        "distribution_ids": {"type": "array", "maxItems": 4, "items": {"$ref": "#/definitions/distributionId"}},
+        "kc_ids": {"type": "array", "items": {"$ref": "#/definitions/kcId"}},
+        "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 64}},
+        "source_kind": {"type": "string", "enum": ["agent_generated", "page_saved"]},
+        "parent_asset_id": {"oneOf": [{"$ref": "#/definitions/identifier"}, {"type": "null"}]},
+        "revision": {"type": "integer", "minimum": 1},
+        "created_at": {"type": "number"},
+        "updated_at": {"type": "number"},
+        "last_used_at": {"type": ["number", "null"]}
+      }
+    },
+    "saveVisualizationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spec"],
+      "properties": {
+        "spec": {"$ref": "#/definitions/visualizationSpec"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "maxLength": 500},
+        "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 64}},
+        "source_kind": {"type": "string", "enum": ["agent_generated", "page_saved"]},
+        "source_session_id": {"type": "string", "maxLength": 64},
+        "source_turn_id": {"type": "string", "maxLength": 64},
+        "source_prompt_summary": {"type": "string", "maxLength": 200},
+        "parent_asset_id": {"$ref": "#/definitions/identifier"}
+      }
+    },
+    "updateVisualizationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expected_revision"],
+      "properties": {
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "spec": {"$ref": "#/definitions/visualizationSpec"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "summary": {"type": "string", "maxLength": 500},
+        "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 64}}
+      }
+    },
+    "visualizationPreference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow_personal_visualization_recall", "updated_at"],
+      "properties": {
+        "allow_personal_visualization_recall": {"type": "boolean"},
+        "updated_at": {"type": ["number", "null"]}
+      }
+    }
+  },
+  "examples": [
+    {
+      "contract_type": "visualization_spec",
+      "visualization_id": "vizstd_binomial",
+      "kind": "pmf_pdf_cdf",
+      "title": "二项分布",
+      "concept_ids": ["kc_binomial_distribution"],
+      "series": [{"series_id": "series_1", "label": "n=10", "distribution": "binomial", "parameters": {"n": 10, "p": 0.3}}],
+      "display": {"views": ["pmf", "cdf"], "selected_x": 3},
+      "evidence_refs": [],
+      "explanation_points": ["调整 n 与 p 观察分布形状。"],
+      "renderer_version": "v1"
+    },
+    {
+      "allow_personal_visualization_recall": false,
+      "updated_at": null
+    }
+  ],
+  "x-invariants": {
+    "rules": [
+      "pmf_pdf_cdf 的 1–4 个 series 必须同为离散或同为连续分布",
+      "同一用户 spec_hash 唯一；保存前必须重新执行服务端语义校验",
+      "个人资产默认私有，不得进入课程 RAG 证据",
+      "单次采样总量不得超过 2000000，直方图最多 100 桶",
+      "模型不得提交 HTML、JavaScript、SVG、SQL 或任意表达式"
+    ]
+  },
+  "x-changelog": [
+    {"version": "v1.0", "date": "2026-12-04", "change": "新增 12 种分布、四类白名单可视化、个人资产与检索偏好契约"}
+  ]
+}

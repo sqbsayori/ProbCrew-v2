@@ -128,7 +128,7 @@ def test_delete_own_data_returns_contract_shaped_receipt(client):
 
     assert body["user_id"] == user_id
     assert body["status"] == "deleted"
-    assert body["deleted_rows"] == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
+    assert body["deleted_rows"] == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
     assert body["tokens_deleted"] == 1  # 本次请求用的那一个
     assert body["audit_rows_retained"] >= 1
     assert body["logs_in_scope"] is False
@@ -144,8 +144,8 @@ def test_delete_is_read_back_on_every_table_and_keeps_other_users(client):
 
     assert client.delete("/api/me/data", headers=_auth(token)).status_code == 200
 
-    assert _counts(doomed) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0}
-    assert _counts(spared) == {"qa_log": 1, "hint_log": 1, "attempt": 1, "mastery": 1}
+    assert _counts(doomed) == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
+    assert _counts(spared) == {"qa_log": 1, "hint_log": 1, "attempt": 1, "mastery": 1, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
     assert client.get("/api/me", headers=_auth(token)).status_code == 401
     assert client.post(
         "/api/auth/login", json={"username": "stu01", "password": GOOD_PASSWORD}
@@ -227,7 +227,7 @@ def test_delete_aborts_when_the_tombstone_cannot_be_written(client, monkeypatch)
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "dependency_unavailable"
-    assert _counts(user_id) == {"qa_log": 1, "hint_log": 1, "attempt": 1, "mastery": 1}
+    assert _counts(user_id) == {"qa_log": 1, "hint_log": 1, "attempt": 1, "mastery": 1, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
     conn = db.initialize()
     try:
         assert users.find_by_id(conn, user_id)["status"] == "active"

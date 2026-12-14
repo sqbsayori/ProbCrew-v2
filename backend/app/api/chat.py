@@ -24,16 +24,16 @@ from fastapi import APIRouter, Depends, Header
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import current_context, get_conn, password_gate
+from app.api.model_access import checked_credential, checked_endpoint
 from app.api.schemas import ChatEndpoint, ChatRequest
 from app.core import db
-from app.core.config import deployment_allows_loopback
 from app.core.errors import AppError
 from app.graph.events import encode_frame
 from app.graph.runner import CHAT_SLOTS, message_for, stream_run
 from app.identity.auth import AuthContext
 from app.learning import store
+from app.rag import search as rag_search
 from app.tools import llm
-from app.tools.endpoint import EndpointRejection, validate_endpoint
 
 __all__ = ["PROVIDERS", "router"]
 
@@ -90,8 +90,8 @@ def ping_model(
     model_key: "str | None" = Header(default=None, alias="X-Model-Key"),
 ) -> "dict[str, Any]":
     """凭据自检：与 `/api/chat` 共用同一个端点校验函数与同一条凭据规则。"""
-    config = _checked_endpoint(payload)
-    credential = _checked_credential(model_key, config.egress)
+    config = checked_endpoint(payload)
+    credential = checked_credential(model_key, config.egress)
     started = time.perf_counter()
     result = llm.call_model(
         ({"role": "user", "content": "ping"},),
@@ -116,8 +116,9 @@ def chat(
     conn=Depends(get_conn),
 ) -> StreamingResponse:
     """跑一次答疑并逐帧返回（`POST + fetch 流`，不是 `EventSource`）。"""
-    config = _checked_endpoint(payload.endpoint)
-    credential = _checked_credential(model_key, config.egress)
+    config = checked_endpoint(payload.endpoint)
+    credential = checked_credential(model_key, config.egress)
+    _validate_corpus_refs(payload)
 
     # ★ N20：先拿名额，再写 `qa_log`。第 11 路必须是 HTTP 503，
     #   不能先落一条"看似已发起"的流水。
@@ -183,23 +184,19 @@ def chat(
     )
 
 
-def _checked_endpoint(payload: ChatEndpoint):
-    try:
-        return validate_endpoint(
-            payload.model_dump(), allow_loopback=deployment_allows_loopback()
+
+def _validate_corpus_refs(payload: ChatRequest) -> None:
+    """课程上下文必须真实存在；未知 cite_id 在流开始前拒绝。"""
+    if payload.context is None:
+        return
+    ids = [ref.id for ref in payload.context.refs if ref.kind == "corpus"]
+    if not ids:
+        return
+    found = {hit["cite_id"] for hit in rag_search.selected(ids)}
+    missing = [cite_id for cite_id in ids if cite_id not in found]
+    if missing:
+        raise AppError(
+            "invalid_argument",
+            "课程证据引用不存在",
+            {"field": "context.refs", "missing": missing},
         )
-    except EndpointRejection as exc:
-        # 规则 6：校验失败一律 `model_unreachable`，且不回显被拒地址。
-        raise AppError("model_unreachable", "模型端点不可用：请检查地址与部署形态。") from exc
-
-
-def _checked_credential(model_key: "str | None", egress: str) -> str:
-    if model_key is not None and len(model_key) > 4096:
-        raise AppError("invalid_argument", "模型凭据过长", {"field": "X-Model-Key"})
-    if model_key is None:
-        if egress == "remote":
-            raise AppError("model_key_missing", "还没有配置模型凭据：请先在设置页填写 Key。")
-        return ""
-    if not model_key and egress == "remote":
-        raise AppError("model_key_missing", "还没有配置模型凭据：请先在设置页填写 Key。")
-    return model_key

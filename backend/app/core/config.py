@@ -41,6 +41,11 @@ LOG_BACKUP_COUNT = 5
 #: **不需要入仓白名单**；但它是"库在哪"的唯一来源，散在各处就会出现"两个进程开两个库"。
 DB_FILENAME = "probcrew.sqlite"
 
+ASSISTANT_MODE_ENV = "ASSISTANT_MODE"
+ASSISTANT_MODES = frozenset({"legacy", "agent"})
+ASSISTANT_PLANNER_MODE_ENV = "ASSISTANT_PLANNER_MODE"
+ASSISTANT_PLANNER_MODES = frozenset({"strict", "guided", "adaptive"})
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -51,6 +56,17 @@ class Settings:
     corpus_dir: Path
     #: ★ W1 增量：L2 库文件（`backend/data/<DB_FILENAME>`）。
     db_path: Path
+    local_docs_dir: Path
+    rag_index_path: Path
+    rag_manifests_dir: Path
+    rag_source: str = "legacy"
+    rag_embedding_provider: str = "bge-small-zh-v1.5"
+    rag_worker_enabled: bool = True
+    assistant_mode: str = "legacy"
+    assistant_planner_mode: str = "guided"
+    rag_upload_max_bytes: int = 52_428_800
+    rag_upload_max_files: int = 20
+    rag_upload_total_bytes: int = 1_073_741_824
     log_max_bytes: int = LOG_MAX_BYTES
     log_backup_count: int = LOG_BACKUP_COUNT
 
@@ -58,6 +74,24 @@ class Settings:
 def _repo_root() -> Path:
     """仓库根 = ``backend/app/core/config.py`` 上溯 3 级。"""
     return Path(__file__).resolve().parents[3]
+
+
+def resolve_assistant_mode(env: "dict[str, str] | None" = None) -> str:
+    """解析综合助手模式；缺省 legacy，坏值拒绝启动。"""
+    source = os.environ if env is None else env
+    value = source.get(ASSISTANT_MODE_ENV, "legacy").strip().lower()
+    if value not in ASSISTANT_MODES:
+        raise ValueError(f"{ASSISTANT_MODE_ENV} 必须是 legacy 或 agent")
+    return value
+
+
+def resolve_assistant_planner_mode(env: "dict[str, str] | None" = None) -> str:
+    """解析 Agent 规划模式；缺省 guided，坏值拒绝启动。"""
+    source = os.environ if env is None else env
+    value = source.get(ASSISTANT_PLANNER_MODE_ENV, "guided").strip().lower()
+    if value not in ASSISTANT_PLANNER_MODES:
+        raise ValueError(f"{ASSISTANT_PLANNER_MODE_ENV} 必须是 strict、guided 或 adaptive")
+    return value
 
 
 def load_settings(env: "dict[str, str] | None" = None) -> Settings:
@@ -72,6 +106,20 @@ def load_settings(env: "dict[str, str] | None" = None) -> Settings:
         content_dir=Path(source.get(ENV_PREFIX + "CONTENT_DIR", str(root / "content"))),
         corpus_dir=Path(source.get(ENV_PREFIX + "CORPUS_DIR", str(root / "backend" / "data" / "corpus"))),
         db_path=Path(source.get(ENV_PREFIX + "DB_PATH", str(root / "backend" / "data" / DB_FILENAME))),
+        local_docs_dir=Path(source.get(ENV_PREFIX + "LOCAL_DOCS_DIR", str(root / "backend" / "data" / "local_docs"))),
+        rag_index_path=Path(source.get(ENV_PREFIX + "RAG_INDEX_PATH", str(root / "backend" / "data" / "rag" / "index.sqlite"))),
+        rag_manifests_dir=Path(source.get(ENV_PREFIX + "RAG_MANIFESTS_DIR", str(root / "backend" / "data" / "rag" / "manifests"))),
+        rag_source=source.get(ENV_PREFIX + "RAG_SOURCE", "legacy").strip().lower(),
+        rag_embedding_provider=source.get(
+            ENV_PREFIX + "RAG_EMBEDDING_PROVIDER", "bge-small-zh-v1.5"
+        ).strip().lower(),
+        rag_worker_enabled=source.get(ENV_PREFIX + "RAG_WORKER_ENABLED", "1").strip().lower()
+        not in {"0", "false", "no", "off"},
+        rag_upload_max_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_BYTES", "52428800")),
+        rag_upload_max_files=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_FILES", "20")),
+        rag_upload_total_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_TOTAL_BYTES", "1073741824")),
+        assistant_mode=resolve_assistant_mode(source),
+        assistant_planner_mode=resolve_assistant_planner_mode(source),
     )
 
 

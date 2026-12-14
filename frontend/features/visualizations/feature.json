@@ -1,0 +1,11 @@
+{
+  "id": "visualizations",
+  "dir": "visualizations",
+  "title": "概率可视化",
+  "icon": "📈",
+  "route": "visualizations",
+  "group": "学习",
+  "order": 25,
+  "class": "product",
+  "subtitle": "常见概率分布、参数实验与个人可视化资产"
+}

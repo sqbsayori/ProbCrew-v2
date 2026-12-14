@@ -4,8 +4,9 @@
 
 1. `docs/02 §3.6` 要求「**只有一个建表入口**，幂等」（分两处建表必出"某个入口漏建了表"，
    症状是运行时的 ``no such table``）；
-2. 七张表**横跨两域**：``student_user`` / ``student_token`` / ``student_audit`` 归 `identity/`，
-   ``student_qa_log`` / ``student_hint_log`` / ``student_attempt`` / ``student_mastery`` 归 `learning/`
+2. 十一张表**横跨两域**：``student_user`` / ``student_token`` / ``student_audit`` 归 `identity/`，
+   ``student_qa_log`` / ``student_hint_log`` / ``student_attempt`` / ``student_mastery``、
+   可视化资产以及案例进度/尝试归 `learning/`
    （`docs/02 §3.1` 的"谁写"列）；
 3. 而 `docs/03 §3.1` 的允许依赖是：`identity/` → `app.core` · `learning/` → `app.core` `app.domain`
    —— **`learning/` 不得 import `identity/`**（`scripts/verify.sh` 的 `import_direction()` 用白名单硬拦）；
@@ -48,7 +49,7 @@ __all__ = [
 #: 并发争用的自动重试窗口（`docs/02 §3.6` 首次取值：5000ms）。
 BUSY_TIMEOUT_MS = 5000
 
-#: 七张表（`docs/02 §3.1`）。用例逐条断言它们都在 `sqlite_master` 里。
+#: 学生数据表（`docs/02 §3.1`）。用例逐条断言它们都在 `sqlite_master` 里。
 TABLE_NAMES: tuple[str, ...] = (
     "student_user",
     "student_token",
@@ -57,6 +58,11 @@ TABLE_NAMES: tuple[str, ...] = (
     "student_hint_log",
     "student_attempt",
     "student_mastery",
+    "student_preference",
+    "student_visualization_asset",
+    "student_case_progress",
+    "student_case_attempt",
+    "student_assistant_session",
 )
 
 #: 建表语句清单（幂等）。**只增不改**：已发布后改列须走迁移，而 v2 是新库、无迁移负担（ADR-0003）。
@@ -166,7 +172,92 @@ SCHEMA_SQL: tuple[str, ...] = (
       PRIMARY KEY (user_id, topic)
     )
     """,
-)
+    # ---- personal visualization preferences and assets ---------------------
+    """
+    CREATE TABLE IF NOT EXISTS student_preference (
+      user_id TEXT PRIMARY KEY REFERENCES student_user(user_id) ON DELETE CASCADE,
+      allow_personal_visualization_recall INTEGER NOT NULL DEFAULT 0
+        CHECK (allow_personal_visualization_recall IN (0,1)),
+      updated_at REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS student_visualization_asset (
+      asset_id          TEXT PRIMARY KEY,
+      user_id           TEXT NOT NULL REFERENCES student_user(user_id) ON DELETE CASCADE,
+      title             TEXT NOT NULL,
+      summary           TEXT NOT NULL DEFAULT '',
+      spec_json         TEXT NOT NULL,
+      spec_hash         TEXT NOT NULL,
+      kind              TEXT NOT NULL,
+      distribution_ids  TEXT NOT NULL DEFAULT '[]',
+      kc_ids            TEXT NOT NULL DEFAULT '[]',
+      tags              TEXT NOT NULL DEFAULT '[]',
+      source_kind       TEXT NOT NULL CHECK (source_kind IN ('agent_generated','page_saved')),
+      source_session_id TEXT,
+      source_turn_id    TEXT,
+      source_prompt_summary TEXT,
+      parent_asset_id   TEXT REFERENCES student_visualization_asset(asset_id) ON DELETE SET NULL,
+      visibility        TEXT NOT NULL DEFAULT 'private' CHECK (visibility = 'private'),
+      revision          INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+      renderer_version  TEXT NOT NULL,
+      created_at        REAL NOT NULL,
+      updated_at        REAL NOT NULL,
+      last_used_at      REAL,
+      UNIQUE (user_id, spec_hash)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_viz_asset_user_updated ON student_visualization_asset(user_id, updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS ix_viz_asset_parent ON student_visualization_asset(parent_asset_id)",
+    # ---- independent case progress and deterministic checkpoint attempts ---------
+    """
+    CREATE TABLE IF NOT EXISTS student_case_progress (
+      user_id             TEXT NOT NULL REFERENCES student_user(user_id) ON DELETE CASCADE,
+      case_id             TEXT NOT NULL,
+      case_version        TEXT NOT NULL,
+      status              TEXT NOT NULL DEFAULT 'in_progress'
+                            CHECK (status IN ('in_progress','completed')),
+      current_step_id     TEXT NOT NULL,
+      completed_step_ids  TEXT NOT NULL DEFAULT '[]',
+      prediction_choice   TEXT,
+      parameter_snapshot  TEXT NOT NULL DEFAULT '{}',
+      hint_count          INTEGER NOT NULL DEFAULT 0 CHECK (hint_count >= 0),
+      started_at          REAL NOT NULL,
+      updated_at          REAL NOT NULL,
+      completed_at        REAL,
+      PRIMARY KEY (user_id, case_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_case_progress_user_updated ON student_case_progress(user_id, updated_at DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS student_case_attempt (
+      attempt_id      TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES student_user(user_id) ON DELETE CASCADE,
+      case_id         TEXT NOT NULL,
+      case_version    TEXT NOT NULL,
+      step_id         TEXT NOT NULL,
+      checkpoint_id   TEXT NOT NULL,
+      answer_id       TEXT NOT NULL,
+      correct         INTEGER NOT NULL CHECK (correct IN (0,1)),
+      hint_used       INTEGER NOT NULL DEFAULT 0 CHECK (hint_used IN (0,1)),
+      created_at      REAL NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_case_attempt_user_created ON student_case_attempt(user_id, created_at DESC, attempt_id)",
+    """
+    CREATE TABLE IF NOT EXISTS student_assistant_session (
+      user_id              TEXT NOT NULL REFERENCES student_user(user_id) ON DELETE CASCADE,
+      session_id           TEXT NOT NULL,
+      summary_json         TEXT NOT NULL DEFAULT '{}',
+      recent_messages_json TEXT NOT NULL DEFAULT '[]',
+      summary_version      INTEGER NOT NULL DEFAULT 1 CHECK (summary_version > 0),
+      last_turn_id         TEXT,
+      created_at           REAL NOT NULL,
+      updated_at           REAL NOT NULL,
+      PRIMARY KEY (user_id, session_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_assistant_session_user_updated ON student_assistant_session(user_id, updated_at DESC)",)
 
 #: 已建表的库文件（进程内缓存）—— 让"每个请求都建一次表"不必发生，而入口**仍然只有一个**。
 _initialized: set[str] = set()
@@ -209,7 +300,7 @@ def connect(path: "str | Path | None" = None) -> sqlite3.Connection:
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
-    """建七张表与九处索引（+ 一处唯一约束）——**幂等**：连跑两次不报错、表数不变。
+    """建全部学生表、索引与唯一约束——**幂等**：连跑两次不报错、表数不变。
 
     ★ 全部语句都是 ``IF NOT EXISTS``：这是"唯一入口必须幂等"的实现形式 ——
       同一个入口既被"首次启动"调用、也被"每次请求"调用（:func:`initialize` 会缓存），
