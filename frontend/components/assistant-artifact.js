@@ -2,6 +2,7 @@
 import { el } from '../core/dom.js'
 import { renderMixedMath } from './evidence.js'
 import { visualizationChart } from './visualization.js'
+import { FALLBACK_NODES, knowledgeLabel } from '../core/knowledge.js'
 
 function pageLabel(item) {
   if (!item?.page_start) return ''
@@ -14,15 +15,18 @@ function headingLabel(item) {
   return String(item?.section || item?.title || '')
 }
 
-function artifactShell({ kind, title, action = null, children = [] }) {
+function artifactShell({ kind, title, action = null, badges = [], children = [] }) {
   return el('article', {
     class: `assistant-artifact assistant-artifact--${kind}`,
     dataset: { artifactKind: kind },
   }, [
     el('header', { class: 'assistant-artifact__head' }, [
       el('strong', { class: 'assistant-artifact__title', text: title }),
-      action,
-    ].filter(Boolean)),
+      el('div', { class: 'assistant-artifact__head-meta' }, [
+        ...badges,
+        action,
+      ].filter(Boolean)),
+    ]),
     ...children,
   ])
 }
@@ -51,7 +55,7 @@ function evidenceCard(artifact, { onOpenEvidence } = {}) {
   return artifactShell({
     kind: 'evidence',
     title: artifact?.payload?.title || 'RAG · 课程证据',
-    action: actionButton('打开原文', onOpenEvidence),
+    action: actionButton('打开原文', () => onOpenEvidence?.(artifact)),
     children: [
       el('p', { class: 'assistant-artifact__meta', text: meta }),
       el('div', { class: 'assistant-artifact__body' }, [renderMixedMath(first.quote || first.snippet || '')]),
@@ -79,9 +83,14 @@ function visualizationCard(artifact, { onOpenArtifact } = {}) {
 function caseCard(artifact, { onOpenArtifact } = {}) {
   const payload = artifact?.payload || {}
   if (!payload.case_id || !payload.title) return null
+  const badges = (payload.concept_ids || []).slice(0, 3).map((kcId) => el('span', {
+    class: 'ui-badge',
+    text: knowledgeLabel(FALLBACK_NODES, kcId),
+  }))
   return artifactShell({
     kind: 'case',
     title: `案例 · ${payload.title}`,
+    badges,
     action: typeof onOpenArtifact === 'function'
       ? actionButton('查看案例', () => onOpenArtifact(artifact))
       : actionLink('查看案例', `#/cases?case=${encodeURIComponent(payload.case_id)}`),
@@ -97,15 +106,17 @@ function compactLabel(value) {
   return String(value || '').replace(/^kc_/, '').replaceAll('_', ' ')
 }
 
-function catalogCard(item, tool) {
+function catalogCard(item, tool, parentArtifact, onOpenArtifact) {
   const isVisualization = tool === 'query_visualization_catalog'
-  const knowledge = (isVisualization ? (item.tags || item.kc_ids || []) : (item.concept_ids || []))
+  const rawKnowledge = isVisualization ? (item.tags || item.kc_ids || []) : (item.concept_ids || [])
+  const knowledge = (Array.isArray(item.knowledge_labels) && item.knowledge_labels.length
+    ? item.knowledge_labels
+    : rawKnowledge.map((value) => knowledgeLabel(FALLBACK_NODES, value)))
     .slice(0, 3)
-    .map(compactLabel)
   const href = isVisualization
     ? `#/visualizations?tab=${item.source === 'personal' ? 'mine' : 'catalog'}&asset=${encodeURIComponent(item.asset_id || '')}`
     : `#/cases?case=${encodeURIComponent(item.case_id || '')}`
-  return el('article', { class: 'ui-resource-card' }, [
+  return el('article', { class: 'ui-resource-card ui-resource-card--assistant' }, [
     el('header', { class: 'ui-resource-card__head' }, [
       el('div', { class: 'ui-resource-card__heading' }, [
         el('h3', { class: 'ui-resource-card__title', text: item.display_label || item.title || '资源' }),
@@ -122,11 +133,17 @@ function catalogCard(item, tool) {
     }),
     el('footer', { class: 'ui-resource-card__foot' }, [
       el('a', { class: 'button button--soft', href, text: isVisualization ? '打开可视化' : '打开案例' }),
-    ]),
+      typeof onOpenArtifact === 'function'
+        ? el('button', {
+          class: 'button button--ghost', type: 'button', text: '在右栏查看',
+          onclick: () => onOpenArtifact(parentArtifact, { type: isVisualization ? 'visualization' : 'case', item, tool }),
+        })
+        : null,
+    ].filter(Boolean)),
   ])
 }
 
-function toolResultCard(artifact) {
+function toolResultCard(artifact, options = {}) {
   const payload = artifact?.payload || {}
   const tool = String(payload.tool || '')
   const items = Array.isArray(payload.items) ? payload.items : []
@@ -135,12 +152,12 @@ function toolResultCard(artifact) {
     kind: 'catalog',
     title: payload.title || (tool === 'query_visualization_catalog' ? '可视化资源' : '教师案例'),
     children: [
-      el('div', { class: 'ui-resource-grid assistant-artifact__catalog-grid' }, items.map((item) => catalogCard(item, tool))),
+      el('div', { class: 'ui-resource-grid assistant-artifact__catalog-grid' }, items.map((item) => catalogCard(item, tool, artifact, options.onOpenArtifact))),
     ],
   })
 }
 
-function tableCard(artifact) {
+function tableCard(artifact, options = {}) {
   const payload = artifact?.payload || {}
   const columns = Array.isArray(payload.columns) ? payload.columns : []
   const rows = Array.isArray(payload.rows) ? payload.rows : []

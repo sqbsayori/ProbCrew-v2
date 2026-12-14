@@ -424,7 +424,7 @@ def test_read_intent_reads_the_four_intents(text: str, expected: str) -> None:
     assert route.read_intent(text)[0] == expected
     assert set(events.INTENTS) == {
         "solve", "explain", "lookup", "visualize", "greeting", "course_question", "learning_status",
-        "learning_plan", "case", "visualization", "checkpoint", "unrelated", "clarification",
+        "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification",
     }
 
 

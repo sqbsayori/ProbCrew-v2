@@ -69,15 +69,68 @@ export function evidenceCard(hit, { collapsed = false, compact = false } = {}) {
 export function renderMixedMath(value) {
   const wrapper = el('div', { class: 'mixed-math' })
   const lines = String(value || '').replace(/\r\n?/g, '\n').split('\n')
-  let textLines = []
+  let paragraph = []
 
-  const flushText = () => {
-    if (!textLines.length) return
-    wrapper.append(renderMathFragment(textLines.join('\n')))
-    textLines = []
+  const flushParagraph = () => {
+    if (!paragraph.length) return
+    wrapper.append(el('div', { class: 'mixed-math__paragraph' }, [renderMathFragment(paragraph.join('\n'))]))
+    paragraph = []
   }
 
   for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (!line.trim()) {
+      flushParagraph()
+      continue
+    }
+    const fence = line.match(/^\s*```([\w-]*)\s*$/)
+    if (fence) {
+      flushParagraph()
+      const code = []
+      index += 1
+      while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+        code.push(lines[index])
+        index += 1
+      }
+      wrapper.append(el('pre', { class: 'mixed-math__code' }, [el('code', { text: code.join('\n') })]))
+      continue
+    }
+    const heading = line.match(/^\s*(#{1,6})\s+(.+)$/)
+    if (heading) {
+      flushParagraph()
+      const level = Math.min(6, heading[1].length)
+      wrapper.append(el(`h${level}`, { class: 'mixed-math__heading' }, [renderMathFragment(heading[2])]))
+      continue
+    }
+    const quote = line.match(/^\s*>\s?(.*)$/)
+    if (quote) {
+      flushParagraph()
+      const quoteLines = [quote[1]]
+      while (index + 1 < lines.length && /^\s*>\s?/.test(lines[index + 1])) {
+        index += 1
+        quoteLines.push(lines[index].replace(/^\s*>\s?/, ''))
+      }
+      wrapper.append(el('blockquote', { class: 'mixed-math__quote' }, [renderMathFragment(quoteLines.join('\n'))]))
+      continue
+    }
+    const unordered = line.match(/^\s*[-*+]\s+(.+)$/)
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/)
+    if (unordered || ordered) {
+      flushParagraph()
+      const orderedList = Boolean(ordered)
+      const items = []
+      while (index < lines.length) {
+        const match = orderedList
+          ? lines[index].match(/^\s*\d+[.)]\s+(.+)$/)
+          : lines[index].match(/^\s*[-*+]\s+(.+)$/)
+        if (!match) break
+        items.push(el('li', {}, [renderMathFragment(match[1])]))
+        index += 1
+      }
+      index -= 1
+      wrapper.append(el(orderedList ? 'ol' : 'ul', { class: 'mixed-math__list' }, items))
+      continue
+    }
     const rows = []
     let cursor = index
     while (cursor < lines.length && isTableLine(lines[cursor])) {
@@ -85,34 +138,58 @@ export function renderMixedMath(value) {
       cursor += 1
     }
     if (rows.length >= 2 && isTableRows(rows)) {
-      flushText()
+      flushParagraph()
       wrapper.append(renderMarkdownTable(rows))
       index = cursor - 1
     } else {
-      textLines.push(lines[index])
+      paragraph.push(line)
     }
   }
-  flushText()
+  flushParagraph()
   return wrapper
+}
+
+function appendFormattedText(wrapper, value) {
+  const source = String(value || '')
+  const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g
+  let cursor = 0
+  for (const match of source.matchAll(pattern)) {
+    if (match.index > cursor) wrapper.append(txt(source.slice(cursor, match.index)))
+    const token = match[0]
+    if (token.startsWith('**')) wrapper.append(el('strong', { text: token.slice(2, -2) }))
+    else wrapper.append(el('code', { class: 'mixed-math__inline-code', text: token.slice(1, -1) }))
+    cursor = match.index + token.length
+  }
+  if (cursor < source.length) wrapper.append(txt(source.slice(cursor)))
 }
 
 function renderMathFragment(value) {
   const wrapper = el('span', { class: 'mixed-math__text' })
   const source = String(value || '')
-  const pattern = /(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g
+  const pattern = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+?\$)/g
   let cursor = 0
   for (const match of source.matchAll(pattern)) {
-    if (match.index > cursor) wrapper.append(txt(source.slice(cursor, match.index)))
+    if (match.index > cursor) appendFormattedText(wrapper, source.slice(cursor, match.index))
     const token = match[0]
-    const display = token.startsWith('$$')
-    const latex = token.slice(display ? 2 : 1, display ? -2 : -1)
+    let display = false
+    let latex = ''
+    if (token.startsWith('$$')) {
+      display = true
+      latex = token.slice(2, -2)
+    } else if (token.startsWith('\\[')) {
+      display = true
+      latex = token.slice(2, -2)
+    } else if (token.startsWith('\\(')) {
+      latex = token.slice(2, -2)
+    } else {
+      latex = token.slice(1, -1)
+    }
     wrapper.append(renderMathSafe(latex, display))
     cursor = match.index + token.length
   }
-  if (cursor < source.length) wrapper.append(txt(source.slice(cursor)))
+  if (cursor < source.length) appendFormattedText(wrapper, source.slice(cursor))
   return wrapper
 }
-
 function isTableLine(line) {
   const trimmed = String(line || '').trim()
   return trimmed.startsWith('|') || trimmed.startsWith('\\|')
@@ -175,7 +252,7 @@ function renderMathSafe(latex, displayMode) {
     .replace(/(\\lambda\^\{k\})\s*\^\{-k\}/g, '$1 e^{-k}')
     .replace(/(\\lambda\^\{k\})\s*\^\{-\\lambda\}/g, '$1 e^{-\\lambda}')
   normalized = normalized.replace(/(\\int_(?:\{[^{}]*\}|[^\s^{}]+)\^(?:\{[^{}]*\}|[^\s^{}]+))\s*\^\{/g, '$1 e^{')
-  const target = el(displayMode ? 'div' : 'span', { class: displayMode ? 'math-display' : 'math-inline' })
+  const target = el('span', { class: displayMode ? 'math-display' : 'math-inline' })
   if (normalized !== original) {
     target.dataset.mathNormalized = 'true'
     target.title = 'OCR 公式已按已知模式修正显示'
@@ -183,7 +260,7 @@ function renderMathSafe(latex, displayMode) {
   try {
     katex.render(normalized, target, { throwOnError: true, strict: 'ignore', displayMode })
   } catch {
-    const fallback = el(displayMode ? 'pre' : 'code', { class: 'math-fallback', text: original })
+    const fallback = el('code', { class: displayMode ? 'math-fallback math-display' : 'math-fallback', text: original })
     fallback.title = 'OCR 公式无法解析，已显示原始 LaTeX'
     return fallback
   }

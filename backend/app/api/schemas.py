@@ -135,6 +135,7 @@ class ChatEndpoint(BaseModel):
     provider: Literal["deepseek", "qwen", "glm", "custom"]
     model: str = Field(min_length=1, max_length=128)
     base_url: str = Field(min_length=1, max_length=2048)
+    context_window: "int | None" = Field(default=None, ge=4096, le=1048576)
 
 
 class ChatRequest(BaseModel):
@@ -170,7 +171,7 @@ class AssistantTurnRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
     message: str = Field(min_length=1, max_length=4000)
     page_context: AssistantPageContext
-    endpoint: ChatEndpoint
+    endpoint: ChatEndpoint | None = None
 
 
 class NoticeAckRequest(BaseModel):

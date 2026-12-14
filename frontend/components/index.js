@@ -35,6 +35,7 @@ export {
 } from './answer-stream.js'
 export { evidenceCard, renderMixedMath } from './evidence.js'
 export { assistantArtifactCard, assistantArtifactList } from './assistant-artifact.js'
+export { agentMessage, agentToolTrace } from './agent-chat.js'
 export { visualizationChart, visualizationReadoutSummary } from './visualization.js'
 
 /** 组件清单（供文档与"这一版有什么"的检索用）。 */
@@ -59,6 +60,8 @@ export const COMPONENTS = Object.freeze([
   'evidenceCard',
   'assistantArtifactCard',
   'assistantArtifactList',
+  'agentMessage',
+  'agentToolTrace',
   'visualizationChart',
 ])
 

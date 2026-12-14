@@ -62,6 +62,7 @@ TABLE_NAMES: tuple[str, ...] = (
     "student_visualization_asset",
     "student_case_progress",
     "student_case_attempt",
+    "student_assistant_session",
 )
 
 #: 建表语句清单（幂等）。**只增不改**：已发布后改列须走迁移，而 v2 是新库、无迁移负担（ADR-0003）。
@@ -243,7 +244,20 @@ SCHEMA_SQL: tuple[str, ...] = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS ix_case_attempt_user_created ON student_case_attempt(user_id, created_at DESC, attempt_id)",
-)
+    """
+    CREATE TABLE IF NOT EXISTS student_assistant_session (
+      user_id              TEXT NOT NULL REFERENCES student_user(user_id) ON DELETE CASCADE,
+      session_id           TEXT NOT NULL,
+      summary_json         TEXT NOT NULL DEFAULT '{}',
+      recent_messages_json TEXT NOT NULL DEFAULT '[]',
+      summary_version      INTEGER NOT NULL DEFAULT 1 CHECK (summary_version > 0),
+      last_turn_id         TEXT,
+      created_at           REAL NOT NULL,
+      updated_at           REAL NOT NULL,
+      PRIMARY KEY (user_id, session_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_assistant_session_user_updated ON student_assistant_session(user_id, updated_at DESC)",)
 
 #: 已建表的库文件（进程内缓存）—— 让"每个请求都建一次表"不必发生，而入口**仍然只有一个**。
 _initialized: set[str] = set()

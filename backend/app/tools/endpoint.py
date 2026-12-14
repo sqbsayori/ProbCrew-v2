@@ -88,6 +88,7 @@ class EndpointConfig:
     host: str
     port: int
     egress: str  # "loopback" | "remote" —— N15 / N16 的判据（`docs/02 §1.5①`）
+    context_window: "int | None" = None
 
     def redacted(self) -> dict[str, Any]:
         """给日志/事件用的**只含标识**的视图 —— 端点地址本身不是秘密，但也别进日志内容面。"""
@@ -118,7 +119,7 @@ def validate_endpoint(
     if not isinstance(endpoint, Mapping):
         raise EndpointRejection("结构", "endpoint 必须是对象（provider / model / base_url 三件套）")
 
-    unknown = sorted(set(endpoint) - {"provider", "model", "base_url"})
+    unknown = sorted(set(endpoint) - {"provider", "model", "base_url", "context_window"})
     if unknown:
         raise EndpointRejection("结构", f"endpoint 出现契约之外的字段：{unknown}")
 
@@ -171,6 +172,12 @@ def validate_endpoint(
         if not 1 <= port <= 65535:
             raise EndpointRejection("规则5-端口", "端口必须在 1–65535")
 
+    context_window = endpoint.get("context_window")
+    if context_window is not None and (
+        not isinstance(context_window, int) or isinstance(context_window, bool)
+        or not 4096 <= context_window <= 1048576
+    ):
+        raise EndpointRejection("规则5-context_window 上界", "context_window 必须在 4096–1048576 之间")
     return EndpointConfig(
         provider=provider,
         model=model,
@@ -179,6 +186,7 @@ def validate_endpoint(
         host=host,
         port=port,
         egress="loopback" if is_loopback else "remote",
+        context_window=context_window,
     )
 
 

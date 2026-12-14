@@ -46,10 +46,19 @@ async def stream_assistant_turn(
         result = await task
         status = str(result.get("status") or "error")
         answer = result.get("answer") if isinstance(result.get("answer"), str) else None
+        model_status = str(result.get("model_status") or "ok")
+        model_error = str(result.get("model_error") or "")
         if status == "error":
             sink.emit("error", code="internal_error", message="学习助手运行失败。", node="finalize")
         else:
-            sink.emit("done", status=status, final_answer=answer if status in {"ok", "partial", "evidence_only"} else None)
+            sink.emit(
+                "done",
+                status=status,
+                final_answer=answer if status in {"ok", "partial", "evidence_only"} else None,
+                model_status=model_status,
+                model_error=model_error or None,
+                context_usage=result.get("context_usage") or None,
+            )
         while not queue.empty():
             yield queue.get_nowait()
     except asyncio.CancelledError:

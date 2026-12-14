@@ -30,7 +30,8 @@ router = APIRouter(tags=["综合助手"])
 @router.get("/api/assistant/config")
 def assistant_config(context: AuthContext = Depends(password_gate("assistant"))) -> "dict[str, Any]":
     del context
-    return {"mode": load_settings().assistant_mode}
+    settings = load_settings()
+    return {"mode": settings.assistant_mode, "planner_mode": settings.assistant_planner_mode}
 
 
 def _start_runtime(
@@ -45,18 +46,24 @@ def _start_runtime(
         raise AppError("server_busy", "当前提问人数较多，请稍后重试")
     turn_id = f"turn_{uuid.uuid4().hex[:12]}"
     try:
-        store.record_qa_start(
-            conn, qa_id=turn_id, user_id=context.user_id, query=payload.message,
-            provider=config.provider, model=config.model, egress=config.egress, created_at=time.time(),
-        )
+        if config is not None:
+            store.record_qa_start(
+                conn, qa_id=turn_id, user_id=context.user_id, query=payload.message,
+                provider=config.provider, model=config.model, egress=config.egress, created_at=time.time(),
+            )
     except Exception:
         lease.release()
         raise
+    session_state = store.load_assistant_session(conn, user_id=context.user_id, session_id=payload.session_id)
+    settings = load_settings()
     runtime = AgentRuntime(
         user_id=context.user_id,
         session_id=payload.session_id,
         endpoint=config,
         credential=credential,
+        planner_mode=settings.assistant_planner_mode,
+        context_summary=session_state.get("summary") or {},
+        recent_messages=session_state.get("recent_messages") or [],
         conn=conn,
         frames=FrameSink(),
         tools=build_agent_tool_registry(),
@@ -86,6 +93,8 @@ def _response(
                 done = db.initialize()
                 try:
                     store.finish_qa(done, turn_id, answer)
+                    if runtime.context_update:
+                        store.save_assistant_session(done, user_id=runtime.user_id, session_id=runtime.session_id, summary=runtime.context_update.get("summary") or {}, recent_messages=runtime.context_update.get("recent_messages") or [], last_turn_id=runtime.context_update.get("last_turn_id"))
                 finally:
                     done.close()
             finally:
@@ -106,7 +115,7 @@ async def assistant_turn(
 ) -> StreamingResponse:
     if load_settings().assistant_mode != "agent":
         raise AppError("conflict", "综合 Agent 模式尚未启用")
-    config = checked_endpoint(payload.endpoint)
-    credential = checked_credential(model_key, config.egress)
+    config = checked_endpoint(payload.endpoint) if payload.endpoint is not None else None
+    credential = checked_credential(model_key, config.egress) if config is not None else ""
     runtime, turn_id, lease = _start_runtime(payload, context, config, credential, conn)
     return _response(runtime, turn_id, payload, lease)

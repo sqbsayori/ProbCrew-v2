@@ -21,7 +21,7 @@
    **校验失败一律 `model_unreachable`**（`docs/02 §4.2.1` 规则 6）。
 
 **本轮不做**（W0c 卡3 的"不做什么"在 W3 里只放开到"接真实调用"）：
-不做上游流式（`stream: false`）· 不做重试（重试由域2 的 `api/` 决定）· 不做多供应商适配层
+非流式调用保持 `stream: false`；Agent 回答另走 `call_model_stream` 的真流式入口· 不做重试（重试由域2 的 `api/` 决定）· 不做多供应商适配层
 （N14 已把"多供应商"收成用户端点配置）。
 
 依赖方向（`docs/03 §3.1`）：`tools/` 只允许 import `core/` / `domain/`。
@@ -35,7 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from app.tools import (
     INVALID_REQUEST,
@@ -125,6 +125,7 @@ def build_request(
     *,
     endpoint: "EndpointConfig | Mapping[str, Any]",
     credential: str,
+    stream: bool = False,
 ) -> ModelRequest:
     """拼一次上游请求（**纯函数**：只读入参、不触网、不改全局）。
 
@@ -135,7 +136,7 @@ def build_request(
     """
     config = endpoint if isinstance(endpoint, EndpointConfig) else validate_endpoint(endpoint)
     checked = _check_messages(messages)
-    payload: dict[str, Any] = {"model": config.model, "messages": checked, "stream": False}
+    payload: dict[str, Any] = {"model": config.model, "messages": checked, "stream": bool(stream)}
     _assert_payload_allowed(payload)
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
@@ -357,3 +358,99 @@ _TRANSPORT = _urllib_transport
 
 #: 工具入口 —— `graph.state.ToolBox` 按这个名字取（`app/tools/__init__.py` 的约定）。
 ENTRY = call_model
+
+class StreamUnsupported(RuntimeError):
+    """上游没有返回可解析的 SSE 增量；调用方可回退到非流式一次调用。"""
+
+
+def call_model_stream(
+    messages: "Sequence[Mapping[str, Any]]",
+    *,
+    endpoint: "EndpointConfig | Mapping[str, Any] | None" = None,
+    credential: "str | None" = None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    on_delta: "Callable[[str], None] | None" = None,
+) -> ToolResult:
+    """流式 Agent 回答入口；只把模型正文增量交给回调。"""
+    if credential is None or not isinstance(credential, str):
+        return ToolResult(ok=False, reason=MODEL_KEY_MISSING)
+    try:
+        config = endpoint if isinstance(endpoint, EndpointConfig) else validate_endpoint(endpoint)
+    except EndpointRejection as exc:
+        return ToolResult(ok=False, reason=exc.reason)
+    if not credential and config.egress != "loopback":
+        return ToolResult(ok=False, reason=MODEL_KEY_MISSING)
+    try:
+        request = build_request(messages, endpoint=config, credential=credential, stream=True)
+    except EndpointRejection as exc:
+        return ToolResult(ok=False, reason=exc.reason)
+    except PayloadRejected:
+        return ToolResult(ok=False, reason=PAYLOAD_REJECTED)
+    except ValueError:
+        return ToolResult(ok=False, reason=INVALID_REQUEST)
+    chunks: "list[str]" = []
+    callback = on_delta if callable(on_delta) else (lambda _chunk: None)
+
+    def emit(chunk: str) -> None:
+        chunks.append(chunk)
+        callback(chunk)
+
+    try:
+        transport = _STREAM_TRANSPORT or _urllib_stream_transport
+        transport(request, timeout_s=timeout_s, max_bytes=MAX_RESPONSE_BYTES, on_delta=emit)
+    except StreamUnsupported as exc:
+        return ToolResult(ok=False, reason=str(exc) or "stream_unavailable")
+    except EgressRejected:
+        return ToolResult(ok=False, reason=MODEL_UNREACHABLE, value={"text": "".join(chunks)})
+    except (OSError, TimeoutError, urllib.error.URLError, urllib.error.HTTPError):
+        reason = "stream_interrupted" if chunks else MODEL_UNREACHABLE
+        return ToolResult(ok=False, reason=reason, value={"text": "".join(chunks)})
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        reason = "stream_interrupted" if chunks else INVALID_RESPONSE
+        return ToolResult(ok=False, reason=reason, value={"text": "".join(chunks)})
+    text = "".join(chunks)
+    stream_ok = bool(text.strip())
+    if not stream_ok:
+        return ToolResult(ok=False, reason=INVALID_RESPONSE)
+    return ToolResult(ok=stream_ok, value={"text": text, "model": None})
+
+
+def _urllib_stream_transport(
+    request: ModelRequest,
+    *,
+    timeout_s: float,
+    max_bytes: int,
+    on_delta: "Callable[[str], None]",
+) -> None:
+    """读取 OpenAI 兼容 SSE；只有解析出正文增量才算流式可用。"""
+    parts = urllib.parse.urlsplit(request.url)
+    host = parts.hostname or ""
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    _assert_resolution_allowed(host, port, loopback_ok=request.loopback_ok)
+    http_request = urllib.request.Request(
+        request.url, data=request.body, headers=dict(request.headers), method=request.method
+    )
+    opener = urllib.request.build_opener(_NoRedirect)
+    total = 0
+    with opener.open(http_request, timeout=timeout_s) as response:
+        status = int(getattr(response, "status", 200))
+        code = _code_for_status(status)
+        if code is not None:
+            raise StreamUnsupported(code)
+        for raw_line in response:
+            line = raw_line.decode("utf-8", errors="strict").strip()
+            if not line or line.startswith(":") or not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if payload == "[DONE]":
+                break
+            data = json.loads(payload)
+            delta = _dig(data, ("choices", 0, "delta", "content"))
+            if isinstance(delta, str) and delta:
+                total += len(delta.encode("utf-8"))
+                if total > max_bytes:
+                    raise EgressRejected(f"流式响应体超过上界 {max_bytes} 字节")
+                on_delta(delta)
+
+
+_STREAM_TRANSPORT: "Any" = _urllib_stream_transport

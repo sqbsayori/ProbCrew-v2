@@ -117,8 +117,8 @@ export function clearModelKey() {
 }
 
 /**
- * 端点配置：`{ provider, model, base_url }`（`docs/02 §7.4`）。
- * @returns {{ provider?: string, model?: string, base_url?: string } | null}
+ * 端点配置：`{ provider, model, base_url, context_window? }`（`docs/02 §7.4`）。
+ * @returns {{ provider?: string, model?: string, base_url?: string, context_window?: number } | null}
  */
 export function endpoint() {
   const raw = read(STORAGE_KEYS.ENDPOINT)

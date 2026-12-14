@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.6",
+  "version": "v1.9",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/assistantRuntimeConfig"},
@@ -66,7 +66,7 @@
     "assistantTurnRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contract_type", "session_id", "message", "page_context", "endpoint"],
+      "required": ["contract_type", "session_id", "message", "page_context"],
       "properties": {
         "contract_type": {"const": "assistant_turn_request"},
         "session_id": {"$ref": "#/definitions/identifier"},
@@ -78,9 +78,10 @@
     "assistantRuntimeConfig": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mode"],
+      "required": ["mode", "planner_mode"],
       "properties": {
-        "mode": {"type": "string", "enum": ["legacy", "agent"]}
+        "mode": {"type": "string", "enum": ["legacy", "agent"]},
+        "planner_mode": {"type": "string", "enum": ["strict", "guided", "adaptive"]}
       }
     },
     "tutorBudget": {
@@ -314,7 +315,16 @@
         },
         "intent": {
           "type": "string",
-          "enum": ["greeting", "course_question", "learning_status", "learning_plan", "case", "visualization", "checkpoint", "unrelated", "clarification"]
+          "enum": ["greeting", "course_question", "learning_status", "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification"]
+        },
+        "secondary_intents": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["greeting", "course_question", "learning_status", "learning_plan", "case", "visualization", "checkpoint", "unrelated", "conversation", "clarification"]
+          }
         },
         "budget": {"$ref": "#/definitions/tutorBudget"},
         "page_context": {"$ref": "#/definitions/pageContext"},
@@ -572,6 +582,13 @@
   },
   "x-changelog": [
     {
+      "version": "v1.9",
+      "date": "2026-12-14",
+      "type": "兼容增量",
+      "change": "TutorState 与 secondary_intents 增加 conversation 意图",
+      "compat": "仅新增意图枚举值；旧客户端可忽略，课程事实校验不适用于口语化对话。"
+    },
+    {
       "version": "v1.2",
       "date": "2026-12-06",
       "type": "兼容增量",
@@ -600,11 +617,25 @@
       "compat": "工具名称和数量不变；runtime 只消费 ObservationPack，raw_result 保留于服务端、审计和前端产物"
     },
     {
-      "version": "v1.6",
+      "version": "v1.7",
       "date": "2026-12-09",
       "type": "兼容增量",
       "change": "assistantTurnRequest 改用用户 ChatEndpoint 与 X-Model-Key；新增 assistantRuntimeConfig；TutorState.phase 对齐真实 LangGraph 节点",
       "compat": "Agent 端点尚未发布，无存量消费方；endpoint_profile 由 endpoint 取代，工具白名单和 TutorState 其他字段不变"
+    },
+    {
+      "version": "v1.7",
+      "date": "2026-12-09",
+      "type": "兼容增量",
+      "change": "assistantTurnRequest.endpoint 改为可选；省略时运行确定性工具与 Artifact 检索，不调用模型、不读取 X-Model-Key",
+      "compat": "带 endpoint 的既有请求保持有效；无模型请求新增，TutorState、工具白名单和 Artifact 形状不变"
+    },
+    {
+      "version": "v1.9",
+      "date": "2026-12-14",
+      "type": "兼容增量",
+      "change": "assistantRuntimeConfig 增加 planner_mode；TutorState 增加可选 secondary_intents",
+      "compat": "请求形状、工具白名单和 Artifact 不变；旧客户端可忽略新增配置字段和子意图"
     }
   ],
   "examples": [

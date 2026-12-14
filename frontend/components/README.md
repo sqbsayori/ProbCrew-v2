@@ -26,7 +26,11 @@
 | `evidenceCard()` | 课程证据卡：来源、页码/标题路径、混合公式与受控原文入口 | `hit` · `{ collapsed, compact }`；`compact` 隐藏引用 ID、内部路径等助手不需要展示的技术信息 |
 | `assistantArtifactList()` | 学习助手内嵌产物列表：evidence / case / visualization / table；只消费契约字段，不执行 HTML 或脚本 | `AssistantArtifact[]` · `{ onOpenEvidence?, onOpenArtifact? }` |
 | `assistantArtifactCard()` | 单张学习助手内嵌产物卡 | `AssistantArtifact` · 同上 |
-| `renderMixedMath()` | 把普通文本、Markdown 表格与 `$...$` / `$$...$$` 混合渲染；失败时显示原始 LaTeX | `string` |
+| `agentMessage()` | 学习助手消息气泡：用户右对齐、助手左对齐 | `{ role, meta, children, streaming }` |
+| `agentToolTrace()` | 默认折叠的工具执行轨迹；运行时可展开 | `{ trace, running }`，只消费紧凑 trace 记录 |
+| `createCaseRuntime()` | 可嵌入的完整五步案例运行时；复用案例浏览状态、检查题和重置接口 | `{ host, caseId, onComplete }` |
+| `createVisualizationRuntime()` | 可嵌入的可编辑可视化运行时；支持参数、图表、公式和另存 | `{ host, asset, spec, catalog }` |
+| `renderMixedMath()` | 安全渲染段落、标题、列表、引用、表格、代码及 `$...$` / `$$...$$` / `\\(...\\)` / `\\[...\\]` 公式；失败时显示原始 LaTeX | `string` |
 | `renderAnswerResult()` | 最终回答、步骤、引用优先；完整 SSE 技术过程默认折叠 | `answer` · `{ renderFrame?, processTitle?, showError? }` |
 | `absorbAnswerFrame()` | 把 SSE 帧累积为最终回答、步骤、引用与验证状态 | `answer` · `frame`；供自行管理帧列表的页面复用 |
 | `visualizationChart()` | 确定性概率 SVG 渲染器；四类白名单、点击取值、多序列与键盘选择 | `spec` · `{ selectedView?, onSelect? }` |

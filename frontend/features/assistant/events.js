@@ -1,0 +1,129 @@
+/** SSE 帧到学习助手状态的唯一投影层。 */
+import { appendCompactTrace } from './state.js'
+
+function resultCount(data) {
+  if (!data || typeof data !== 'object') return null
+  if (Array.isArray(data.hits)) return data.hits.length
+  if (Array.isArray(data.items)) return data.items.length
+  if (Array.isArray(data.step_titles)) return data.step_titles.length
+  if (Array.isArray(data.formulas)) return data.formulas.length
+  return null
+}
+
+function traceItem(state, callId) {
+  return (state.trace || []).find((item) => item.call_id && item.call_id === callId) || null
+}
+
+export function recordFrame(state, frame) {
+  if (!frame) return state
+  const answer = state.answer
+  const payload = frame.payload || {}
+  if (frame.type === 'artifact') {
+    const artifact = payload.payload || {}
+    if (payload.kind === 'assistant_artifact') {
+      state.artifacts = [...state.artifacts, artifact]
+      if (artifact.artifact_kind === 'evidence' && Array.isArray(artifact.payload?.items)) {
+        state.hits = artifact.payload.items.map((item) => ({
+          ...item,
+          excerpt: item.excerpt || item.quote || '',
+          snippet: item.snippet || item.quote || '',
+        }))
+      }
+    }
+    if (payload.kind === 'explanation') {
+      const raw = String(artifact.body || '')
+      try {
+        const parsed = JSON.parse(raw)
+        answer.body = String(parsed.answer || '')
+        answer.steps = Array.isArray(parsed.steps) ? parsed.steps : []
+      } catch {
+        answer.body = raw
+      }
+    }
+    if (payload.kind === 'solution') {
+      answer.steps = Array.isArray(artifact.steps) ? artifact.steps : []
+      answer.body = String(artifact.title || '')
+    }
+    return state
+  }
+
+  if (frame.type === 'plan') {
+    state.plan = {
+      intent: String(payload.intent || ''),
+      secondaryIntents: Array.isArray(payload.secondary_intents)
+        ? payload.secondary_intents.map((item) => String(item)).slice(0, 2)
+        : [],
+      steps: Array.isArray(payload.steps) ? payload.steps : [],
+      summary: String(payload.summary || '').slice(0, 160),
+      plannerMode: ['strict', 'guided', 'adaptive'].includes(payload.planner_mode) ? payload.planner_mode : '',
+      replanned: Boolean(payload.replanned),
+      reason: String(payload.reason || '').slice(0, 64),
+    }
+    return state
+  }
+
+  if (frame.type === 'tool.call') {
+    appendCompactTrace(state, {
+      call_id: payload.call_id,
+      tool: payload.tool,
+      status: 'running',
+      duration_ms: null,
+      result_count: null,
+      reason: '',
+    })
+    return state
+  }
+
+  if (frame.type === 'tool.result') {
+    const callId = String(payload.call_id || '')
+    const item = traceItem(state, callId)
+    if (item) {
+      item.status = payload.ok ? 'ok' : 'failed'
+      item.duration_ms = Number.isFinite(Number(payload.duration_ms)) ? Number(payload.duration_ms) : null
+      item.result_count = resultCount(payload.data)
+      item.reason = String(payload.reason || '').slice(0, 64)
+    } else {
+      appendCompactTrace(state, {
+        call_id: callId,
+        tool: payload.tool,
+        status: payload.ok ? 'ok' : 'failed',
+        duration_ms: Number(payload.duration_ms),
+        result_count: resultCount(payload.data),
+        reason: payload.reason,
+      })
+    }
+    return state
+  }
+
+  if (frame.type === 'node.delta') {
+    answer.streaming = true
+    answer.body = `${answer.body || ''}${String(payload.text || '')}`
+    return state
+  }
+
+  if (frame.type === 'verification.report') {
+    state.verification = payload.report || null
+    state.verificationOk = Boolean(payload.ok ?? payload.report?.passed)
+    return state
+  }
+
+  if (frame.type === 'done') {
+    answer.status = String(payload.status || 'done')
+    answer.streaming = false
+    if (typeof payload.final_answer === 'string') answer.finalAnswer = payload.final_answer
+    if (answer.finalAnswer && !answer.body) answer.body = answer.finalAnswer
+    state.modelStatus = String(payload.model_status || 'ok')
+    state.modelError = String(payload.model_error || '')
+    state.contextUsage = payload.context_usage && typeof payload.context_usage === 'object' ? payload.context_usage : state.contextUsage
+    return state
+  }
+
+  if (frame.type === 'error') {
+    answer.status = 'error'
+    answer.streaming = false
+    answer.error = String(payload.message || payload.code || '模型回答失败')
+    if (payload.code === 'model_unreachable' || payload.code === 'model_key_missing') state.modelStatus = 'unavailable'
+    return state
+  }
+  return state
+}

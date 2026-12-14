@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/user.schema.json",
   "title": "账号（Account）",
   "description": "登录账号的对外视图。**任何接口都不得返回 password_hash** —— 本契约用 additionalProperties:false 把这条钉死：往响应里加字段会直接违反契约。账号是权限的唯一来源（服务端 identity/），前端藏菜单不算权限。★ 本文件**搬运自旧仓 `contracts/user.schema.json`**（ADR-0003 决策 1 指定的唯一搬运契约），**形状逐字保留**，只做「只增不改」允许的增量 —— 增量清单见 `x-v2-deviations`。",
-  "version": "v1.6",
+  "version": "v1.7",
   "type": "object",
   "additionalProperties": false,
   "required": ["user_id", "username", "display_name", "role", "status", "created_at"],
@@ -205,8 +205,8 @@
         "deleted_rows": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["qa_log", "hint_log", "attempt", "mastery", "preference", "visualization_asset", "case_progress", "case_attempt"],
-          "description": "八张 per-user 数据表**删除后逐表读回的行数**。★ **必须全为 0** —— 这就是 F16 的验收断言本身。",
+          "required": ["qa_log", "hint_log", "attempt", "mastery", "preference", "visualization_asset", "case_progress", "case_attempt", "assistant_session"],
+          "description": "九张 per-user 数据表**删除后逐表读回的行数**。★ **必须全为 0** —— 这就是 F16 的验收断言本身。",
           "properties": {
             "qa_log": {
               "type": "integer",
@@ -237,6 +237,10 @@
               "minimum": 0
             },
             "case_attempt": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "assistant_session": {
               "type": "integer",
               "minimum": 0
             }
@@ -685,13 +689,14 @@
       "notice_ack_at（新字段，默认 null）",
       "definitions.session / loginRequest / passwordChangeRequest（会话与账号动作）",
       "definitions.noticeStatus / noticeAckRequest（N15 告知的读写形状）",
-      "definitions.deleteResult（F16 的四类处置 + 两条边界 + 六张个人数据表读回）",
+      "definitions.deleteResult（F16 的四类处置 + 两条边界 + 九张个人数据表读回）",
       "definitions.adminUserRow / adminPasswordResetResult / adminImportRequest / adminImportResult（账号管理）",
       "username 的复用规则写进 description（口径澄清，非语义变更）",
       "★ v1.2：noticeStatus.message（N15 告知文案的**显示字段**，标 must_render —— R-I 的落点）",
       "★ v1.3：definitions.auditRow（`GET /api/admin/audit` 的审计行 —— `docs/04 §9` 缺口 9 的落点；R-J / R-M 的机检形式写在它的 `detail.propertyNames`）",
       "★ v1.4：definitions.adminStudentRow（`GET /api/admin/students` 的行 —— 数据视图此前**没有任何形状**：`docs/04 §3` 只写了「C6 + C8 + C3」三份契约的组合，而组合本身无处可查）· definitions.adminUserPatch（`PATCH /api/admin/users/{id}` 的**请求体** —— 该端点此前只映射到响应形状；`role` 只允许 `student`，F15 在形状层面）",
-      "★ v1.6：deleteResult.deleted_rows 扩展 case_progress / case_attempt，覆盖独立案例学习进度与服务端检查题尝试"
+      "★ v1.6：deleteResult.deleted_rows 扩展 case_progress / case_attempt，覆盖独立案例学习进度与服务端检查题尝试",
+      "★ v1.7：deleteResult.deleted_rows 扩展 assistant_session，覆盖学习助手会话摘要与最近原文"
     ],
     "not_used_in_v2": [
       "user_id 取值 usr_history —— v2 不迁旧数据",
@@ -723,6 +728,11 @@
       "why": "上传、查看、发布、重建、软删除和主来源切换都属于管理员对课程资料的高影响动作，必须留下可追责记录。",
       "privacy": "detail 只允许 document_id、version_id、数量、字节数、作用域和来源枚举，不记录教材正文或学生内容。",
       "compat": "仅新增枚举值；既有 8 个动作不变，属于 `docs/04 §5` 的兼容变更。"
+    },
+    "increment_v1_7": {
+      "changed": "deleteResult.deleted_rows 新增 assistant_session，本文件 version 提到 v1.7",
+      "why": "B6.7 将学习助手的结构化摘要和最近少量原文持久化为 per-user 数据，必须纳入 F16 的删除读回范围。",
+      "compat": "仅新增 required 字段与对应属性；v2 尚未发布，现有删除生产者同步返回第九个键。"
     },
     "increment_v1_6": {
       "changed": "deleteResult.deleted_rows 新增 case_progress 与 case_attempt，本文件 version 提到 v1.6",

@@ -27,7 +27,7 @@ test('formal UI preferences are isolated from preview preferences', async () => 
   assert.match(ui, /probc v2\.ui\.preferences\.v1/)
   assert.match(preview, /probc v2\.preview\.preferences\.v1/)
   assert.match(ui, /sidebarWidth: \[200, 320\]/)
-  assert.match(ui, /assistantPanelWidth: \[320, 520\]/)
+  assert.match(ui, /assistantPanelWidth: \[320, 900\]/)
 })
 
 test('shared component and responsive rules cover the approved card system', async () => {
@@ -62,6 +62,12 @@ test('shared component and responsive rules cover the approved card system', asy
   assert.match(tokens, /--layout-assistant-panel-width/)
 })
 
+test('model settings exposes an optional context window', async () => {
+  const settings = await read('features/settings/index.js')
+  assert.match(settings, /settings-context-window/)
+  assert.match(settings, /context_window/)
+  assert.match(settings, /1048576/)
+})
 test('profile page stays independent from settings', async () => {
   const profile = await read('features/profile/index.js')
   assert.match(profile, /register\('#\/profile'/)

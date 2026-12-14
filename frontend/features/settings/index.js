@@ -246,6 +246,10 @@ function buildPage(main, providers, current, noticeStatus, preferences, box, rou
   const defaultOf = (id) => providers.find((item) => item.provider === id)?.default_base_url ?? '';
   const initialProvider = providerSelect.value;
   let autoUrl = current?.base_url ?? defaultOf(initialProvider);
+  const contextWindowInput = input('settings-context-window', 'number', String(current?.context_window ?? 131072))
+  contextWindowInput.min = '4096'
+  contextWindowInput.max = '1048576'
+  contextWindowInput.step = '1024'
   const modelInput = input('settings-model', 'text', current?.model ?? '');
   const urlInput = input('settings-base-url', 'url', autoUrl);
   const keyInput = input('settings-model-key', 'password');
@@ -263,6 +267,7 @@ function buildPage(main, providers, current, noticeStatus, preferences, box, rou
     modelInput.disabled = true
     urlInput.disabled = true
     keyInput.disabled = true
+    contextWindowInput.disabled = true
     loopback.disabled = true
     save.disabled = true
     ping.disabled = true
@@ -297,12 +302,17 @@ function buildPage(main, providers, current, noticeStatus, preferences, box, rou
   function collect() {
     const provider = providerSelect.value;
     const model = modelInput.value.trim();
-    const baseUrl = urlInput.value.trim();
+    const baseUrl = urlInput.value.trim()
+    const contextWindowText = contextWindowInput.value.trim()
+    const contextWindow = contextWindowText ? Number(contextWindowText) : null;
     if (!provider || !model || !baseUrl) throw new Error('供应商、模型名与端点地址都必须填写。');
+    if (contextWindow !== null && (!Number.isInteger(contextWindow) || contextWindow < 4096 || contextWindow > 1048576)) {
+      throw new Error('上下文窗口必须是 4096 到 1048576 之间的整数。')
+    }
     if (!/^https:\/\//.test(baseUrl) && !(loopback.checked && LOOPBACK.test(baseUrl))) {
       throw new Error('非本机端点必须使用 https；本机端点需勾选"允许本机端点"并使用 127.0.0.1 或 localhost 的地址。');
     }
-    return { provider, model, base_url: baseUrl };
+    return { provider, model, base_url: baseUrl, ...(contextWindow !== null ? { context_window: contextWindow } : {}) };
   }
 
   function persist() {
@@ -326,6 +336,7 @@ function buildPage(main, providers, current, noticeStatus, preferences, box, rou
   const form = el('form', { class: 'settings-form settings-form--model' }, [
     field('settings-provider', '供应商', providerSelect, providerHint),
     field('settings-model', '模型名', modelInput, '例如 deepseek-chat；会拼进上游请求体。'),
+    field('settings-context-window', '上下文窗口', contextWindowInput, '可选，默认 128K；仅用于本地预算，不会发送给模型。'),
     field('settings-base-url', '端点地址', urlInput, '远程端点必须 https；本机端点仅单机部署可用。', 'settings-form__wide'),
     el('label', { class: 'settings-check settings-form__wide', for: 'settings-loopback' }, [
       loopback,
@@ -336,7 +347,7 @@ function buildPage(main, providers, current, noticeStatus, preferences, box, rou
     el('div', { class: 'settings-actions settings-form__wide' }, [save, ping, clear]),
   ]);
 
-  for (const control of [providerSelect, modelInput, urlInput, keyInput, loopback]) {
+  for (const control of [providerSelect, modelInput, contextWindowInput, urlInput, keyInput, loopback]) {
     control.addEventListener(control.type === 'checkbox' || control.tagName === 'SELECT' ? 'change' : 'input', () => {
       if (!providers.length || providerError) return;
       endpointUnverified();

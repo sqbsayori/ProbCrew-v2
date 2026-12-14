@@ -89,9 +89,10 @@ def _fake_registry() -> AgentToolRegistry:
 
 
 class FakeModel:
-    def __init__(self, *, citation_id: str = "cite_1") -> None:
+    def __init__(self, *, citation_id: str = "cite_1", answer: str = "先补条件概率与全概率公式，再复习贝叶斯公式。") -> None:
         self.calls: "list[list[dict[str, str]]]" = []
         self.citation_id = citation_id
+        self.answer = answer
 
     def __call__(self, messages, **_kwargs):
         self.calls.append(list(messages))
@@ -113,14 +114,14 @@ class FakeModel:
                 ]
                 intent = "learning_plan"
             payload = {"intent": intent, "action": "call_tools", "tool_calls": tool_calls, "reason": "测试规划"}
-        else:
-            payload = {
-                "answer": "先补条件概率与全概率公式，再复习贝叶斯公式。",
-                "citation_ids": [self.citation_id],
-                "missing": [],
-                "next_steps": ["复习条件概率"],
-            }
-        return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+        return ToolResult(ok=True, value={"text": self.answer})
+
+    def stream(self, messages, *, on_delta=None, **_kwargs):
+        self.calls.append(list(messages))
+        if callable(on_delta):
+            on_delta(self.answer)
+        return ToolResult(ok=True, value={"text": self.answer})
 
 
 @pytest.fixture()
@@ -137,6 +138,7 @@ def assistant_client(tmp_path, monkeypatch):
     fake_model = FakeModel()
     monkeypatch.setattr(assistant_api, "build_agent_tool_registry", _fake_registry)
     monkeypatch.setattr(assistant_graph, "call_model", fake_model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", fake_model.stream)
     setup_logging(Path(os.environ["PROBCREW_LOG_DIR"]))
     conn = db.initialize()
     try:
@@ -176,9 +178,9 @@ def test_invalid_assistant_mode_is_rejected() -> None:
 def test_config_and_legacy_mode_conflict(assistant_client, monkeypatch):
     client, headers, _ = assistant_client
     config = client.get("/api/assistant/config", headers=headers)
-    assert config.status_code == 200 and config.json() == {"mode": "agent"}
+    assert config.status_code == 200 and config.json() == {"mode": "agent", "planner_mode": "guided"}
     monkeypatch.setenv("ASSISTANT_MODE", "legacy")
-    assert client.get("/api/assistant/config", headers=headers).json() == {"mode": "legacy"}
+    assert client.get("/api/assistant/config", headers=headers).json() == {"mode": "legacy", "planner_mode": "guided"}
     response = client.post("/api/assistant/turn", headers=headers, json=_request())
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "conflict"
@@ -197,6 +199,7 @@ def test_agent_turn_streams_valid_events_and_artifacts(assistant_client):
     assert "plan" in types
     assert types.count("tool.call") == 3
     assert "verification.report" in types
+    assert "node.delta" in types
     assert any(frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact" for frame in frames)
     plan = next(frame for frame in frames if frame["type"] == "plan")
     assert {step["node"] for step in plan["payload"]["steps"]} == {
@@ -204,6 +207,10 @@ def test_agent_turn_streams_valid_events_and_artifacts(assistant_client):
     }
     done = frames[-1]
     assert done["payload"]["status"] == "ok"
+    usage = done["payload"]["context_usage"]
+    assert usage["estimated"] is True
+    assert usage["used_tokens"] <= usage["soft_budget_tokens"]
+    assert usage["sources"]["current_message"] > 0
     assert done["payload"]["final_answer"]
     assert "raw-only" not in response.text
     conn = db.initialize()
@@ -215,6 +222,93 @@ def test_agent_turn_streams_valid_events_and_artifacts(assistant_client):
     finally:
         conn.close()
 
+
+def test_unique_case_catalog_match_continues_to_case_detail(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+
+    class CaseCatalogInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        scope: str = "teacher"
+        query: str = ""
+        limit: int = 5
+
+    class CaseDetailInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        case_id: str
+
+    def registry():
+        result = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+        def catalog(_ctx, _args):
+            item = {"case_id": "case_bayes_screening", "title": "贝叶斯筛查", "summary": "案例摘要"}
+            return ToolPayload({"items": [item]}, {"status": "ok", "scope": "teacher", "items": [item]})
+
+        def detail(_ctx, args):
+            model = {
+                "case_id": args.case_id,
+                "title": "贝叶斯筛查",
+                "summary": "案例摘要",
+                "concept_ids": ["kc_bayes_formula"],
+                "step_titles": [{"step_id": "step_1", "title": "理解背景"}],
+                "source_status": "teacher_curated",
+            }
+            return ToolPayload({"status": "ok", **model}, model)
+
+        result.register(ToolSpec("query_case_catalog", CaseCatalogInput, catalog, timeout_seconds=1, requires_connection=True))
+        result.register(ToolSpec("get_case", CaseDetailInput, detail, timeout_seconds=1, requires_connection=True))
+        return result
+
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", registry)
+    body = _request("ses_case_detail")
+    body["message"] = "打开贝叶斯案例看看详情"
+    body["page_context"] = {"route": "#/assistant", "kc_id": "kc_bayes_formula"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert [frame["payload"]["tool"] for frame in frames if frame["type"] == "tool.call"] == [
+        "query_case_catalog", "get_case",
+    ]
+    assert sum(frame["type"] == "plan" for frame in frames) == 2
+    artifacts = [
+        frame["payload"]["payload"] for frame in frames
+        if frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact"
+    ]
+    assert {artifact["artifact_kind"] for artifact in artifacts} == {"tool_result", "case"}
+    assert frames[-1]["payload"]["status"] == "ok"
+
+def test_colloquial_follow_up_is_not_rejected_as_out_of_course(assistant_client):
+    client, headers, _ = assistant_client
+    body = _request("ses_conversation")
+    body["message"] = "今天有点累，随便聊聊"
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    plan = next(frame for frame in frames if frame["type"] == "plan")
+    assert plan["payload"]["intent"] == "conversation"
+    assert not any(frame["type"] == "tool.call" for frame in frames)
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "ok"
+
+def test_session_summary_and_recent_messages_are_persisted(assistant_client):
+    client, headers, _ = assistant_client
+    response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_persist"))
+    assert response.status_code == 200
+    conn = db.initialize()
+    try:
+        row = conn.execute(
+            "SELECT summary_json, recent_messages_json, last_turn_id FROM student_assistant_session"
+            " WHERE session_id='ses_persist' ORDER BY updated_at DESC LIMIT 1"
+        ).fetchone()
+        assert row is not None
+        summary = json.loads(row["summary_json"])
+        messages = json.loads(row["recent_messages_json"])
+        assert summary["summary_version"] == 1
+        assert any(item.get("role") == "user" for item in messages)
+        assert any(item.get("role") == "assistant" for item in messages)
+        assert row["last_turn_id"].startswith("turn_")
+    finally:
+        conn.close()
 
 def test_followup_uses_session_history_and_new_tool_plan(assistant_client):
     client, headers, fake_model = assistant_client
@@ -232,6 +326,52 @@ def test_followup_uses_session_history_and_new_tool_plan(assistant_client):
     second_user = json.loads(composer_calls[-1][1]["content"])
     assert any(item.get("role") == "assistant" for item in second_user["history"])
 
+
+def test_invalid_planner_json_is_repaired_once(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    class RepairPlanner:
+        def __init__(self):
+            self.planner_calls = 0
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                if self.planner_calls == 1:
+                    return ToolResult(ok=True, value={"text": "not-json"})
+                payload = {
+                    "intent": "course_question",
+                    "action": "call_tools",
+                    "tool_calls": [{
+                        "name": "search_course_evidence",
+                        "arguments": {"query": "解释这个内容", "k": 1},
+                    }],
+                    "reason_code": "repaired_plan",
+                }
+                return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "已根据课程证据回答。"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            if callable(on_delta):
+                on_delta("已根据课程证据回答。")
+            return ToolResult(ok=True, value={"text": "已根据课程证据回答。"})
+
+    model = RepairPlanner()
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    body = _request("ses_repair")
+    body["message"] = "请解释这个内容"
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert model.planner_calls == 2
+    assert any(
+        frame["type"] == "tool.call" and frame["payload"]["tool"] == "search_course_evidence"
+        for frame in frames
+    )
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "ok"
 
 def test_tool_failures_stop_at_hard_budget(assistant_client, monkeypatch):
     client, headers, _ = assistant_client
@@ -252,25 +392,41 @@ def test_tool_failures_stop_at_hard_budget(assistant_client, monkeypatch):
     response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_failed_tools"))
     assert response.status_code == 200
     frames = _frames(response.text)
-    assert sum(frame["type"] == "tool.call" for frame in frames) == 5
+    assert sum(frame["type"] == "tool.call" for frame in frames) == 3
     assert 2 <= sum(frame["type"] == "plan" for frame in frames) <= 3
+    assert frames[-1]["payload"]["status"] == "empty"
     assert frames[-1]["type"] == "done"
 
+
+def test_agent_turn_without_endpoint_uses_tools_without_model(assistant_client):
+    client, headers, fake_model = assistant_client
+    body = _request("ses_no_model")
+    body.pop("endpoint")
+    before = len(fake_model.calls)
+    response = client.post("/api/assistant/turn", headers={"Authorization": headers["Authorization"]}, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    for frame in frames:
+        assert not list(EVENT_VALIDATOR.iter_errors(frame)), frame
+    assert frames[-1]["payload"]["status"] == "evidence_only"
+    assert frames[-1]["payload"]["model_status"] == "unavailable"
+    assert frames[-1]["payload"]["model_error"] == "endpoint_missing"
+    assert any(frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact" for frame in frames)
+    assert len(fake_model.calls) == before
 
 def test_model_unavailable_returns_evidence_only(assistant_client, monkeypatch):
     client, headers, _ = assistant_client
     import app.graph.assistant_graph as assistant_graph
 
-    monkeypatch.setattr(
-        assistant_graph,
-        "call_model",
-        lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable"),
-    )
+    failed = lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable")
+    monkeypatch.setattr(assistant_graph, "call_model", failed)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", failed)
     response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_evidence_only"))
     assert response.status_code == 200
     frames = _frames(response.text)
     assert frames[-1]["type"] == "done"
     assert frames[-1]["payload"]["status"] == "evidence_only"
+    assert frames[-1]["payload"]["model_status"] == "unavailable"
 
 
 def test_visualization_resource_query_uses_tool_and_artifact(assistant_client, monkeypatch):
@@ -280,11 +436,9 @@ def test_visualization_resource_query_uses_tool_and_artifact(assistant_client, m
     from app.graph.agent_tools import build_agent_tool_registry
 
     monkeypatch.setattr(assistant_api, "build_agent_tool_registry", build_agent_tool_registry)
-    monkeypatch.setattr(
-        assistant_graph,
-        "call_model",
-        lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable"),
-    )
+    failed = lambda *_args, **_kwargs: ToolResult(ok=False, reason="model_unreachable")
+    monkeypatch.setattr(assistant_graph, "call_model", failed)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", failed)
     body = _request("ses_poisson_resources")
     body["message"] = "泊松分布有哪些可视化资源"
     body["page_context"] = {"route": "#/assistant"}
@@ -304,15 +458,40 @@ def test_visualization_resource_query_uses_tool_and_artifact(assistant_client, m
     assert {item["asset_id"] for item in catalog["payload"]["items"]} == {
         "vizstd_poisson", "vizstd_experiment_poisson"
     }
-    assert frames[-1]["payload"]["status"] == "ok"
+    assert frames[-1]["payload"]["status"] == "evidence_only"
     assert "泊松分布" in frames[-1]["payload"]["final_answer"]
 
+
+def test_case_catalog_artifact_contains_chinese_knowledge_labels(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    from app.graph.agent_tools import build_agent_tool_registry
+
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", build_agent_tool_registry)
+    body = _request("ses_case_labels")
+    body.pop("endpoint")
+    body["message"] = "贝叶斯公式有哪些教师案例"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers={"Authorization": headers["Authorization"]}, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    artifacts = [
+        frame["payload"]["payload"] for frame in frames
+        if frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact"
+    ]
+    catalog = next(item for item in artifacts if item["artifact_kind"] == "tool_result")
+    case_item = next(item for item in catalog["payload"]["items"] if item["case_id"] == "case_bayes_screening")
+    assert "贝叶斯公式" in case_item["knowledge_labels"]
+    assert "全概率公式" in case_item["knowledge_labels"]
+    assert "条件概率" in case_item["knowledge_labels"]
 
 def test_citation_rejection_and_missing_model_key(assistant_client, monkeypatch):
     client, headers, _ = assistant_client
     import app.api.assistant as assistant_api
     import app.graph.assistant_graph as assistant_graph
-    monkeypatch.setattr(assistant_graph, "call_model", FakeModel(citation_id="cite_not_allowed"))
+    rejecting_model = FakeModel(answer="回答引用 [cite_not_allowed]。")
+    monkeypatch.setattr(assistant_graph, "call_model", rejecting_model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", rejecting_model.stream)
     rejected = client.post("/api/assistant/turn", headers=headers, json=_request("ses_rejected"))
     assert rejected.status_code == 200
     frames = _frames(rejected.text)

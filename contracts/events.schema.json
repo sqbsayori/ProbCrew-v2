@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/events.schema.json",
   "title": "答疑事件协议（SSE Frame · 14 类）",
   "description": "答疑链路（`POST /api/chat`）的流式事件协议：**帧信封 + 14 类事件的 payload 形状**。★ `docs/02 §6.5` 把「14 类」这件事推给了本契约（「帧格式与 14 类事件由 `events.schema.json` 定义（A3）」），因此**本文件是事件词汇表的唯一权威**。★ 本文件是**重写**（`ADR-0003` 决策 1 的搬运清单里只有 `user.schema.json`）；相对旧仓有三处**必须**改名，各带依据（见 `x-rename-from-old`）。★ 帧形状与旧仓**根本不同**：旧仓是**扁平**的（`type` + `ts` + 二十多个可选字段平铺顶层），v2 是 `docs/02 §4.2` 写死的**嵌套 payload**。",
-  "version": "v1.4",
+  "version": "v1.8",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -325,10 +325,33 @@
             "visualization",
             "checkpoint",
             "unrelated",
+            "conversation",
             "clarification"
           ],
           "description": "★ 四个意图是 `docs/02 §4.2` 的路由枚举。**只有 `solve` 是「解答」** —— F2 的「步骤数 ≥ 3」只约束它，`explain` / `lookup` / `visualize` 不受约束（否则脚本会把讲解类回答当解答判）。"
         },
+        "secondary_intents": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "greeting",
+              "course_question",
+              "learning_status",
+              "learning_plan",
+              "case",
+              "visualization",
+              "checkpoint",
+              "unrelated",
+              "clarification"
+            ]
+          }
+        },
+        "summary": {"type": "string", "minLength": 1, "maxLength": 160},
+        "planner_mode": {"type": "string", "enum": ["strict", "guided", "adaptive"]},
+        "replanned": {"type": "boolean"},
         "steps": {
           "type": "array",
           "minItems": 1,
@@ -782,6 +805,44 @@
           "type": "string",
           "maxLength": 8000,
           "description": "最终回答（`status=ok` 时应有）。"
+        },
+        "model_status": {
+          "type": "string",
+          "enum": ["ok", "unavailable", "stream_unavailable", "stream_interrupted"],
+          "description": "Agent 回答的模型状态；无模型时用于展示可直接检索提示。"
+        },
+        "model_error": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "固定短错误码；不得携带异常正文或凭据。"
+        },
+        "context_usage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["estimated", "window_tokens", "soft_budget_tokens", "used_tokens", "summary_included", "truncated", "omitted_sources", "sources"],
+          "properties": {
+            "estimated": {"type": "boolean"},
+            "window_tokens": {"type": "integer", "minimum": 4096, "maximum": 1048576},
+            "soft_budget_tokens": {"type": "integer", "minimum": 1},
+            "hard_budget_tokens": {"type": "integer", "minimum": 1},
+            "used_tokens": {"type": "integer", "minimum": 0},
+            "summary_trigger_tokens": {"type": "integer", "minimum": 1},
+            "summary_included": {"type": "boolean"},
+            "summary_updated": {"type": "boolean"},
+            "truncated": {"type": "boolean"},
+            "omitted_sources": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 64}},
+            "sources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "current_message": {"type": "integer", "minimum": 0},
+                "page_context": {"type": "integer", "minimum": 0},
+                "observations": {"type": "integer", "minimum": 0},
+                "recent_history": {"type": "integer", "minimum": 0},
+                "summary": {"type": "integer", "minimum": 0}
+              }
+            }
+          }
         }
       }
     },
@@ -1008,6 +1069,30 @@
   "x-changelog": {
     "description": "★ 契约变更记录（`docs/04 §6` 第 4 步：新增枚举值属兼容变更，但必须记账）。**v2 不另设 `contracts/CHANGELOG.md`** —— 记录就在契约文件里，历史由 git log 承担。",
     "entries": [
+      {
+        "version": "v1.8",
+        "date": "2026-12-14",
+        "type": "兼容增量",
+        "change": "planPayload.intent 与 secondary_intents 增加 conversation",
+        "why": "口语化追问和闲聊不应被误判为课程外问题或强制进入课程事实校验。",
+        "compat": "仅新增意图枚举值，仍为 14 类事件；旧客户端可忽略。"
+      },
+      {
+        "version": "v1.8",
+        "date": "2026-12-14",
+        "type": "兼容增量",
+        "change": "planPayload 增加可选 secondary_intents、summary、planner_mode 与 replanned",
+        "why": "B6.5 需要在不新增事件类目的前提下展示多意图任务摘要，并区分首次计划和补证计划。",
+        "compat": "仍为 14 类事件；旧生产者可省略新字段，旧客户端可忽略未知可选字段。"
+      },
+      {
+        "version": "v1.5",
+        "date": "2026-12-09",
+        "type": "兼容增量",
+        "change": "donePayload 增加可选 model_status 与 model_error",
+        "why": "Agent 需要区分正常模型回答、无模型检索、模型不支持流式和中途断流，并给前端持久提示。",
+        "compat": "仍为 14 类事件；仅增加可选字段，旧客户端可忽略。"
+      },
       {
         "version": "v1.4",
         "date": "2026-12-09",

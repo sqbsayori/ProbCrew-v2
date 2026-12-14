@@ -13,7 +13,7 @@ export const UI_PREFERENCE_DEFAULTS = Object.freeze({
 const LIMITS = Object.freeze({
   fontScale: [0.9, 1.2],
   sidebarWidth: [200, 320],
-  assistantPanelWidth: [320, 520],
+  assistantPanelWidth: [320, 900],
 })
 
 function clamp(value, minimum, maximum) {

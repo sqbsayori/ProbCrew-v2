@@ -22,7 +22,7 @@ import json
 import sqlite3
 import time
 import uuid
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 from app.core.errors import AppError
 from app.domain.normalize import normalize
@@ -37,6 +37,8 @@ __all__ = [
     "count_user_rows",
     "delete_user_data",
     "finish_qa",
+    "load_assistant_session",
+    "save_assistant_session",
     "has_attempt",
     "latest_attempt_id",
     "latest_qa",
@@ -61,6 +63,7 @@ COUNTER_TABLES: tuple[str, ...] = (
     "visualization_asset",
     "case_progress",
     "case_attempt",
+    "assistant_session",
 )
 
 _TABLE_BY_KEY: dict[str, str] = {
@@ -72,6 +75,7 @@ _TABLE_BY_KEY: dict[str, str] = {
     "visualization_asset": "student_visualization_asset",
     "case_progress": "student_case_progress",
     "case_attempt": "student_case_attempt",
+    "assistant_session": "student_assistant_session",
 }
 
 
@@ -490,6 +494,58 @@ def finish_qa(conn: sqlite3.Connection, qa_id: str, answer: "str | None") -> Non
     )
     conn.commit()
 
+
+
+# --------------------------------------------------------------------------- #
+# B6.7 学习助手会话摘要与最近消息
+# --------------------------------------------------------------------------- #
+def load_assistant_session(conn: sqlite3.Connection, *, user_id: str, session_id: str) -> "dict[str, Any]":
+    row = conn.execute(
+        "SELECT summary_json, recent_messages_json, summary_version, last_turn_id, updated_at"
+        " FROM student_assistant_session WHERE user_id=? AND session_id=?",
+        (user_id, session_id),
+    ).fetchone()
+    if row is None:
+        return {"summary": {}, "recent_messages": [], "summary_version": 1, "last_turn_id": None, "updated_at": None}
+    try:
+        summary = json.loads(row["summary_json"] or "{}")
+    except json.JSONDecodeError:
+        summary = {}
+    try:
+        recent_messages = json.loads(row["recent_messages_json"] or "[]")
+    except json.JSONDecodeError:
+        recent_messages = []
+    return {
+        "summary": summary if isinstance(summary, dict) else {},
+        "recent_messages": recent_messages if isinstance(recent_messages, list) else [],
+        "summary_version": int(row["summary_version"] or 1),
+        "last_turn_id": row["last_turn_id"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def save_assistant_session(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str,
+    session_id: str,
+    summary: Mapping[str, Any],
+    recent_messages: Sequence[Mapping[str, Any]],
+    last_turn_id: "str | None",
+) -> None:
+    now = time.time()
+    summary_json = json.dumps(dict(summary), ensure_ascii=False, sort_keys=True)
+    messages_json = json.dumps([dict(item) for item in recent_messages[-24:]], ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO student_assistant_session"
+        " (user_id, session_id, summary_json, recent_messages_json, summary_version, last_turn_id, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, 1, ?, ?, ?)"
+        " ON CONFLICT(user_id, session_id) DO UPDATE SET"
+        " summary_json=excluded.summary_json, recent_messages_json=excluded.recent_messages_json,"
+        " summary_version=excluded.summary_version, last_turn_id=excluded.last_turn_id, updated_at=excluded.updated_at",
+        (user_id, session_id, summary_json, messages_json, last_turn_id, now, now),
+    )
+    conn.commit()
 
 def latest_qa(conn: sqlite3.Connection, user_id: str) -> "dict[str, Any] | None":
     """最近一次问答流水（告知页的"当前去向"来源）。"""

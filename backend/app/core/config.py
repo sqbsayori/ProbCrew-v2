@@ -43,6 +43,8 @@ DB_FILENAME = "probcrew.sqlite"
 
 ASSISTANT_MODE_ENV = "ASSISTANT_MODE"
 ASSISTANT_MODES = frozenset({"legacy", "agent"})
+ASSISTANT_PLANNER_MODE_ENV = "ASSISTANT_PLANNER_MODE"
+ASSISTANT_PLANNER_MODES = frozenset({"strict", "guided", "adaptive"})
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,7 @@ class Settings:
     rag_embedding_provider: str = "bge-small-zh-v1.5"
     rag_worker_enabled: bool = True
     assistant_mode: str = "legacy"
+    assistant_planner_mode: str = "guided"
     rag_upload_max_bytes: int = 52_428_800
     rag_upload_max_files: int = 20
     rag_upload_total_bytes: int = 1_073_741_824
@@ -79,6 +82,15 @@ def resolve_assistant_mode(env: "dict[str, str] | None" = None) -> str:
     value = source.get(ASSISTANT_MODE_ENV, "legacy").strip().lower()
     if value not in ASSISTANT_MODES:
         raise ValueError(f"{ASSISTANT_MODE_ENV} 必须是 legacy 或 agent")
+    return value
+
+
+def resolve_assistant_planner_mode(env: "dict[str, str] | None" = None) -> str:
+    """解析 Agent 规划模式；缺省 guided，坏值拒绝启动。"""
+    source = os.environ if env is None else env
+    value = source.get(ASSISTANT_PLANNER_MODE_ENV, "guided").strip().lower()
+    if value not in ASSISTANT_PLANNER_MODES:
+        raise ValueError(f"{ASSISTANT_PLANNER_MODE_ENV} 必须是 strict、guided 或 adaptive")
     return value
 
 
@@ -107,6 +119,7 @@ def load_settings(env: "dict[str, str] | None" = None) -> Settings:
         rag_upload_max_files=int(source.get(ENV_PREFIX + "RAG_UPLOAD_MAX_FILES", "20")),
         rag_upload_total_bytes=int(source.get(ENV_PREFIX + "RAG_UPLOAD_TOTAL_BYTES", "1073741824")),
         assistant_mode=resolve_assistant_mode(source),
+        assistant_planner_mode=resolve_assistant_planner_mode(source),
     )
 
 

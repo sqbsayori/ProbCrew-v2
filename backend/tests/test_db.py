@@ -48,7 +48,7 @@ def test_seven_tables_exist(conn):
     }
     for name in db.TABLE_NAMES:
         assert name in found, f"缺少表 {name}（docs/02 §3.1 的七张）"
-    assert len(db.TABLE_NAMES) == 11
+    assert len(db.TABLE_NAMES) == 12
 
 
 # ---- ② 索引与唯一约束 --------------------------------------------------------
@@ -174,7 +174,7 @@ def test_count_user_rows_reads_back_consistent(conn):
     conn.commit()
 
     counted = store.count_user_rows(conn, user_id)
-    assert counted == {"qa_log": 0, "hint_log": 0, "attempt": 3, "mastery": 1, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0}
+    assert counted == {"qa_log": 0, "hint_log": 0, "attempt": 3, "mastery": 1, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
 
 
 def test_delete_user_data_reads_back_zero(conn):
@@ -195,7 +195,7 @@ def test_delete_user_data_reads_back_zero(conn):
     assert store.count_user_rows(conn, victim)["attempt"] == 1
 
     remaining = store.delete_user_data(conn, victim)
-    assert remaining == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0}
+    assert remaining == {"qa_log": 0, "hint_log": 0, "attempt": 0, "mastery": 0, "preference": 0, "visualization_asset": 0, "case_progress": 0, "case_attempt": 0, "assistant_session": 0}
     # 读回是"删除之后重新数的"，所以再数一次也必须全是 0（防"返回常量"式的假通过）。
     assert store.count_user_rows(conn, victim) == remaining
     assert store.count_user_rows(conn, other)["attempt"] == 1

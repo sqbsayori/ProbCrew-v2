@@ -126,12 +126,27 @@ def context_resolved(
 
 
 def plan(
-    *, intent: str, steps: "list[Mapping[str, Any]]", reason: "str | None" = None
+    *,
+    intent: str,
+    steps: "list[Mapping[str, Any]]",
+    reason: "str | None" = None,
+    secondary_intents: "list[str] | None" = None,
+    summary: "str | None" = None,
+    planner_mode: "str | None" = None,
+    replanned: "bool | None" = None,
 ) -> "dict[str, Any]":
-    """``plan`` —— 计划执行的节点序列（``steps[]`` 每项是 ``{node, label}``）。"""
+    """``plan`` —— 计划步骤与可选的任务摘要。"""
     body: "dict[str, Any]" = {"intent": intent, "steps": [dict(step) for step in steps]}
     if reason is not None:
         body["reason"] = reason
+    if secondary_intents:
+        body["secondary_intents"] = [str(item) for item in secondary_intents]
+    if summary is not None:
+        body["summary"] = str(summary)
+    if planner_mode is not None:
+        body["planner_mode"] = str(planner_mode)
+    if replanned is not None:
+        body["replanned"] = bool(replanned)
     return body
 
 
@@ -264,11 +279,24 @@ def hitl_resolved(*, action: str, final: "str | None" = None) -> "dict[str, Any]
     return body
 
 
-def done(*, status: str, final_answer: "str | None" = None) -> "dict[str, Any]":
-    """``done`` —— **终帧之一**。``status="uncertain"`` 时同一次运行里必有 ``uncertain`` 的报告。"""
+def done(
+    *,
+    status: str,
+    final_answer: "str | None" = None,
+    model_status: "str | None" = None,
+    model_error: "str | None" = None,
+    context_usage: "Mapping[str, Any] | None" = None,
+) -> "dict[str, Any]":
+    """``done`` —— **终帧之一**；模型状态与最终回答使用固定短字段。"""
     body: "dict[str, Any]" = {"status": status}
     if final_answer is not None:
         body["final_answer"] = final_answer
+    if model_status is not None:
+        body["model_status"] = model_status
+    if model_error is not None:
+        body["model_error"] = model_error
+    if context_usage is not None:
+        body["context_usage"] = dict(context_usage)
     return body
 
 
