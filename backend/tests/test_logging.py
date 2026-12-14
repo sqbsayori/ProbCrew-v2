@@ -49,3 +49,14 @@ def test_setup_logging_then_log_action_writes(tmp_path) -> None:
     assert "attempt_id=a1" in log
     assert "status=ok" in log
     assert "action=grade attempt_id=a1 status=ok" == line
+
+
+def test_setup_logging_reconfigures_to_a_new_directory(tmp_path) -> None:
+    _clear_audit()
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    setup_logging(first)
+    setup_logging(second)
+    log_action("grade", attempt_id="a2", status="ok")
+    assert (second / "audit.log").exists()
+    assert "attempt_id=a2" in (second / "audit.log").read_text(encoding="utf-8")

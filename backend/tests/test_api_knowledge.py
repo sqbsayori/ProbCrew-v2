@@ -33,7 +33,7 @@ VALIDATOR = Draft7Validator(KNOWLEDGE, registry=_registry())
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, course_corpus):
     monkeypatch.setenv("PROBCREW_DB_PATH", str(tmp_path / "knowledge.sqlite"))
     monkeypatch.setenv("PROBCREW_RAG_INDEX_PATH", str(tmp_path / "rag.sqlite"))
     monkeypatch.setenv("PROBCREW_LOCAL_DOCS_DIR", str(tmp_path / "docs"))

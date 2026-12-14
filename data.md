@@ -219,3 +219,10 @@
 - 修改原因：历史本地记录会把上一轮 contextUsage 带回当前页面，导致首轮未发送时仍显示浮层；圆环内部无数据时仍显示破折号。
 - 修改内容：上下文环只读取当前 state.contextUsage，不再回退历史；无数据时圆环内部为空，title 为空，浮层 hidden 且强制 display:none；首次产生 contextUsage 时恢复浮层显示能力。
 - 验证：前端 35 passed；非 vendor 前端 JS `node --check` 通过；正式服务健康接口保持 200。
+
+## 2026-12-14 17:19:08 +08:00 · CI 七项失败修复
+
+- 修改位置：`requirements.txt`、`backend/app/core/logging.py`、`backend/tests/conftest.py`、`backend/tests/test_api_chat.py`、`backend/tests/test_api_knowledge.py`、`backend/tests/test_logging.py`、`data.md`
+- 修改原因：PR #47 的 Ubuntu / Python 3.11 门禁中，`backend/tests` 共有 7 项失败：PDF/DOCX 解析依赖未安装 3 项、审计日志切换临时目录后仍写旧 handler 1 项、API 测试依赖本机被忽略的 `backend/data/corpus` 3 项。
+- 修改内容：在运行时依赖中钉住 `pypdf==6.18.1` 与 `python-docx==1.2.0`；`setup_logging` 在目标目录变化时关闭旧 handler 并切换到新的 `audit.log`；新增共享 `course_corpus` 测试夹具，为聊天与知识检索接口提供可入库、可重复的最小课程语料；补充日志目录重配置回归用例。
+- 验证：`test_logging + test_api_knowledge + test_api_chat` 30 passed；`test_rag_local` 11 passed；完整后端 487 passed；前端 35 passed；非 vendor 前端 JS `node --check` 通过；官方门禁 29 / 0 / 0。GitHub CI 待推送后复核。
