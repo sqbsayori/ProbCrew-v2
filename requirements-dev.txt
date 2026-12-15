@@ -26,3 +26,5 @@ httpx2==2.13.1
 jsonschema==4.26.0
 referencing==0.37.0
 pytest==9.1.1
+# S2：部署静态测试解析 compose（backend/tests/test_deploy_assets.py）；只归 dev，不进服务进程。
+PyYAML==6.0.3
