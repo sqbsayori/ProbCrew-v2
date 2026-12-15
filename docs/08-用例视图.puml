@@ -1,0 +1,127 @@
+' ProbCrew v2 · 用例视图（与 docs/08-用例视图.md §2 一致）
+' 快照：main @ d46784c（2026-12-15）
+@startuml ProbCrew-v2-use-cases
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam usecase {
+  BackgroundColor<<done>> #E8F5E9
+  BorderColor<<done>> #2E7D32
+  BackgroundColor<<partial>> #FFF8E1
+  BorderColor<<partial>> #EF6C00
+  BackgroundColor<<deferred>> #F1F5F9
+  BorderColor<<deferred>> #64748B
+  BackgroundColor<<enable>> #E3F2FD
+  BorderColor<<enable>> #1565C0
+}
+
+actor "S1 学生（即时求助）" as S1
+actor "S2 学生（备考）" as S2
+actor "S3 教师 / 管理员" as S3
+actor "S4 项目组 / 评委" as S4
+actor "OPS 部署 / 运维" as OPS
+actor "EXT 第三方模型端点" as EXT
+actor "CONTENT 内容资产" as CONTENT
+
+rectangle "ProbCrew v2 · 系统边界" {
+
+  package "账号与个人" {
+    usecase "U01 登录 / 登出 / 改密（F15·N6）" as U01 <<done>>
+    usecase "U02 个人主页与学习概览（F11·F14）" as U02 <<done>>
+    usecase "U03 删除自己的数据（F16）" as U03 <<done>>
+    usecase "U04 模型端点 / 凭据 / 外传告知（N14·N15·N16）" as U04 <<done>>
+  }
+
+  package "答疑与学习闭环" {
+    usecase "U05 带上下文提问（F1·N12）" as U05 <<partial>>
+    usecase "U06 逐步解题 / 结构化拆解（F2·F17）" as U06 <<done>>
+    usecase "U07 正确性声明（F3·N1·N2）" as U07 <<done>>
+    usecase "U08 刷题选题（F4·F19）" as U08 <<done>>
+    usecase "U09 提交作答即时判定（F4）" as U09 <<done>>
+    usecase "U10 错因诊断（F5）" as U10 <<done>>
+    usecase "U11 分级提示（F6·F14）" as U11 <<done>>
+    usecase "U12 作答记录（F7）" as U12 <<done>>
+    usecase "U13 错题本与重做（F8）" as U13 <<done>>
+    usecase "U14 进度 / 薄弱 / 提示透明（F11·F14）" as U14 <<done>>
+  }
+
+  package "知识与内容" {
+    usecase "U15 依赖上溯（F9·F19）" as U15 <<done>>
+    usecase "U16 公式 / 定理检索（F18）" as U16 <<done>>
+    usecase "U17 教材出处（F10）" as U17 <<partial>>
+    usecase "U18 概率可视化（F12）" as U18 <<done>>
+    usecase "U19 案例库互动（F20）" as U19 <<done>>
+  }
+
+  package "教师与管理" {
+    usecase "U20 学生与账号管理（F15）" as U20 <<done>>
+    usecase "U21 学生明细与进度（F11·F14）" as U21 <<done>>
+    usecase "U22 RAG 资料管理（F10·F20）" as U22 <<done>>
+    usecase "U23 审计日志（F15 管理面）" as U23 <<done>>
+  }
+
+  package "平台与运维" {
+    usecase "U24 协作可见（F13）" as U24 <<deferred>>
+    usecase "U25 可复现评测（N9·N13）" as U25 <<done>>
+    usecase "U26 部署形态 / 端点控制（N16·N17）" as U26 <<done>>
+    usecase "U27 备份与恢复（N19）" as U27 <<done>>
+    usecase "U28 容量与并发（N20）" as U28 <<done>>
+    usecase "U29 健康检查（N7 运维面）" as U29 <<done>>
+    usecase "U30 内容资产与 DAG 校验（F19·F20）" as U30 <<enable>>
+    usecase "U31 可寻址 / 可访问 / 免安装（N11·N8·N4）" as U31 <<done>>
+  }
+}
+
+S1 --> U01
+S1 --> U05
+S1 --> U06
+S1 --> U09
+S2 --> U02
+S2 --> U03
+S2 --> U04
+S2 --> U08
+S2 --> U11
+S2 --> U12
+S2 --> U13
+S2 --> U14
+S2 --> U15
+S2 --> U16
+S2 --> U17
+S2 --> U18
+S2 --> U19
+S3 --> U20
+S3 --> U21
+S3 --> U22
+S3 --> U23
+S4 --> U24
+S4 --> U25
+OPS --> U26
+OPS --> U27
+OPS --> U28
+OPS --> U29
+OPS --> U31
+EXT --> U04
+EXT --> U05
+EXT --> U06
+CONTENT --> U08
+CONTENT --> U10
+CONTENT --> U15
+CONTENT --> U16
+CONTENT --> U18
+CONTENT --> U19
+CONTENT --> U30
+
+U06 ..> U07 : <<include>>
+U09 ..> U10 : <<include>>
+U13 ..> U12 : <<include>>
+U14 ..> U12 : <<include>>
+U08 ..> U30 : 依赖内容资产
+U15 ..> U30 : 依赖 DAG
+
+legend bottom
+  ✅ 已交付  🟡 部分  ⏸ 未排期/后置  🛠 使能
+  状态判定见 docs/08 §0.2；"接口存在但无页面"不改档（例：F13）
+endlegend
+@enduml
+
