@@ -365,3 +365,11 @@
 - 修改原因：规划节点此前是规则快道 + 模型规划双轨，任务完成状态分散在 `pending_intents` / `continuation_calls` / `INTENT_REQUIRED_TOOLS` / `allowed_tool_names` / `need_replan` 等多个函数；每增加一种空结果或工具组合都需要补 if，规则候选中还可能限制模型工具可见性或造成 `partial` / 空回答。
 - 修改内容：新增统一 `TaskPlan`（goal 状态 `pending/satisfied/empty/blocked`、GoalPolicy、统一 ToolObservation），新增 `ModelPlannerAdapter` 与 `DeterministicPlannerAdapter` 输出同一 PlannerDecision；模型可视化全部 7 个只读工具，规则只作 `rule_hints`；纯社交短句直达 compose，其他任务统一 loop；validator 增加 pending goal finalize、missing_required_tool_for_pending_goal、重复调用和参数校验；移除旧快道/pending/continuation 逻辑；`ASSISTANT_PLANNER_MODE` 收敛 `strict|guided`；保持 assistant/events 契约、SSE、前端、数据库不变。
 - 验证：后端 `pytest` **524 passed**；前端 `node --test` **43 passed**；`scripts/verify.sh` **29 / 0 / 0**；离线评测 **48/48**；在线全量评测（deepseek-flash）**48/48**，`avg_tools 1.58`，可见资源卡 `15`，平均耗时 `8369.4ms`；正式服务重启 PID `149136`（agent/guided），`/api/health` 200；未自动截图，待用户在正式页面刷新后手动确认。
+
+
+## 2026-12-17 00:56:11 +08:00 · 合并 origin/main 并完成主线收口
+
+- 修改位置：`git merge origin/main`（合并提交 `3b5e78f`）、`data.md`
+- 修改原因：合并前本地 `main` 落后 `origin/main` 8 个提交；需要保留远端新增部署骨架、内容覆盖、前端测试门禁、用例视图等改动，同时把当前 Agent 编排重构提交纳入主线。
+- 修改内容：将 `origin/main` 的 8 个提交合并进 `codex/agent-plan-optimization`（无冲突），保留分支上的 Agent 任务计划、可视化重规划、长会话修复和统一 TaskPlan 重构提交；验证通过后将本地 `main` 快进到该合并提交并推送 `origin/main`，保留原分支不删除。
+- 验证：后端 `pytest` **544 passed**；前端 `node --test` **43 passed**；`scripts/verify.sh` **30 / 0 / 0**；正式服务 PID `149136`，`/api/health` 200。
