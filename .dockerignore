@@ -1,0 +1,25 @@
+# S2 · 构建上下文排除项（镜像不得含密钥 / L1 语料 / 测试 / Git 历史）
+.git
+.gitignore
+.gitattributes
+.github
+docs
+README.md
+data.md
+requirements-dev.txt
+requirements-rag-neural.txt
+
+# L2 库、日志、备份、L1 语料都在 backend/data（compose 用 /data 卷）
+backend/data
+backend/tests
+
+# 前端测试不需要进镜像
+frontend/tests
+
+# 本地配置与密钥：绝不进镜像
+.env
+.env.*
+*.sqlite
+*.sqlite-*
+**/__pycache__
+**/*.pyc

@@ -15,6 +15,7 @@
 #       · R-Q ①②（允许集合不得为 None · 成功标记不得硬编码）· R-J/R-O（日志写入点收敛）
 #       · 依赖方向（`docs/03 §3.1`，前端一并扫）· `api/` 薄（`docs/03 §3.2` 第 1 条）
 #       · R-F③ 对比度（**只对 `tokens.css` 里声明的色对**，N8 的载体）
+#       · **前端单元测试**（`frontend/tests/*.test.js`，node:test；S1-2 接入，35 项）
 #   ★ **仍不在本脚本**（`docs/06 §8` 的"落在哪"列就是这么写的）：R-C（人）· R-M⑥（review）·
 #     R-L / R-N（**只有用例**）· R-F①② / R-G / R-I（**前端冒烟**，要真跑页面）；
 #     运维演练与 `backup.py` / `load_test.py` / 启动校验七条属批次 3 的其余部分。
@@ -67,6 +68,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urljoin
@@ -1237,6 +1240,34 @@ def content_assets() -> str:
     return f"{checked} 个文件过 `content.schema.json` 校验 · " + " · ".join(notes)
 
 
+def frontend_unit_tests() -> str:
+    """`frontend/tests/*.test.js`：node:test 单元测试（S1-2）。
+
+    ★ 必须传**显式文件列表**：Windows 上 `node --test frontend/tests` 会把目录
+      当成测试文件（`test at frontend\\tests:1:1`）。CI/Linux 由 Bash 展开 glob，
+      这里统一用 Python 的 `glob` 列表，三平台同一条命令。
+    """
+    node = shutil.which("node")
+    assert node, "找不到 node —— 前端测试需要 Node ≥ 20（CI 用 actions/setup-node）"
+    files = sorted(glob.glob("frontend/tests/*.test.js"))
+    if not files:
+        raise Skipped("`frontend/tests/*.test.js` 未产出（`docs/07 §2.2`）")
+    proc = subprocess.run(
+        [node, "--test", *files],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+    )
+    if proc.returncode != 0:
+        tail = "\n".join((proc.stdout or proc.stderr).splitlines()[-8:])
+        raise AssertionError(f"前端测试失败（{len(files)} 个文件）：\n{tail}")
+    match = re.search(r"(?:^|\n)\s*(?:#|ℹ)\s*pass\s+(\d+)", proc.stdout or "")
+    count = match.group(1) if match else "?"
+    return f"{len(files)} 个文件 · {count} 项通过"
+
+
 def coverage_ledger() -> str:
     """覆盖台账：**本门禁不覆盖什么**（`docs/06 §8` 的"落在哪"列就是这么划的）。
 
@@ -1315,6 +1346,9 @@ def main() -> int:
         ]),
         ("前端冒烟（ADR-0006：静态面在门禁 · 渲染面留人工）", [
             ("静态面（挂载点 · import 图闭合 · 路由监听 · 尺寸令牌）", frontend_smoke_static),
+        ]),
+        ("前端单元测试（node:test）", [
+            ("frontend/tests/*.test.js 全绿", frontend_unit_tests),
         ]),
         ("覆盖台账（如实登记\"没查什么\"）", [
             ("不在本脚本 / 批次 3 其余部分", coverage_ledger),

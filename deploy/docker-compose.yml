@@ -1,0 +1,63 @@
+# S2 · 单机编排：app（FastAPI + 前端同源） + caddy（反代 / 安全头）
+#
+# 验收：
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   curl http://127.0.0.1:8080/api/health
+#   docker compose -f deploy/docker-compose.yml restart app   # 数据仍在
+#   docker compose -f deploy/docker-compose.yml down -v        # 干净重建
+name: probcrew
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      # ★ 固定 hosted：Caddy 会把服务暴露到 8080；若允许 single，loopback 端点会随反代可达。
+      #   单机形态请不经 Caddy、直接在本机跑 app。
+      PROBCREW_DEPLOYMENT: hosted
+      PROBCREW_DB_PATH: /data/probcrew.sqlite
+      PROBCREW_CORPUS_DIR: /data/corpus
+      PROBCREW_LOG_DIR: /data/logs
+      PROBCREW_CONTENT_DIR: /app/content
+      PROBCREW_LOCAL_DOCS_DIR: /data/local_docs
+      PROBCREW_RAG_INDEX_PATH: /data/rag/index.sqlite
+      PROBCREW_RAG_MANIFESTS_DIR: /data/rag/manifests
+      PROBCREW_RAG_WORKER_ENABLED: "0"
+      WEB_CONCURRENCY: "1"
+    volumes:
+      - probcrew-data:/data
+    # ★ app 仍只监听 127.0.0.1:8000（docs/03 §8.5：HOST 保持回环）。
+    #   Caddy 用 `network_mode: service:app` 共享同一个 netns，所以 8080 由本服务发布。
+    ports:
+      - "8080:8080"
+    expose:
+      - "8000"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    # ★ 与 app 共享 netns：Caddy 监听 8080，反代 127.0.0.1:8000；
+    #   app 的 HOST 不必改成 0.0.0.0，§8.5 的"反代与服务同机"仍然成立。
+    network_mode: "service:app"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  probcrew-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,17 @@
+# S2 · Caddy 反代（HTTP 本地演示口；公网部署请把 :8080 换成域名并启用自动 TLS）
+{
+	auto_https off
+}
+
+:8080 {
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8000
+}

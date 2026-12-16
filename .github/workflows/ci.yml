@@ -62,6 +62,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      # ★ S1-2：`scripts/verify.sh` 现在含前端单元测试（node:test）。
+      #   Node 20 起内置 `--test`，不需要 npm / package.json（本仓前端零依赖）。
+      - name: 安装 Node（前端单元测试）
+        if: steps.preflight.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: 安装依赖
         if: steps.preflight.outputs.ready == 'true'
         run: |
