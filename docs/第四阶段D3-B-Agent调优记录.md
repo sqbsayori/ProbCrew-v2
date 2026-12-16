@@ -185,11 +185,11 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
 
 验证读数：
 
-- 离线：`scripts/assistant_eval.py` → **47/48（97.9%）· contract 47/47 · target 0/1（hid_09）**；原 target 15 条已升为 contract。
+- 离线：`scripts/assistant_eval.py --strict` → **48/48（100%）· contract 48/48 · target 0/0**；原 target 15 条及补齐后的 `hid_09` 均已升为 contract。
 - 在线全量（deepseek-flash）：改造前 **30/48（contract 26/32 · target 4/16）** → 改造后 **48/48（contract 32/32 · target 16/16）**；`avg_tools 1.58`（48 条合计），48 条中仅 8 条出现用户可见资源卡（都是明确请求可视化/案例或触发推荐），普通问答 `visible_cards = 0`。
 - 后端 `pytest`、`node --test frontend/tests/*.test.js`、`node --check`、`scripts/verify.sh` 见提交前最终回归记录。
 
-仍保留的已知差距：`hid_09`（“我做题老是漏掉样本空间，帮我看看问题在哪”）规则层只命中 `learning_status`（`get_learning_snapshot`），未同时命中 `course_question` + `search_course_evidence`；live 因 `accept_intents`/`must_call_tools` 通过，但离线规则评测仍为 GAP。
+无模型规则缺口已补齐（`hid_09`“我做题老是漏掉样本空间，帮我看看问题在哪”）：新增 `CONCEPT_DIAGNOSIS_TERMS`，当“具体概率术语 + 概念性错误线索 + learning_status”同时出现时，保留 `learning_status` 为主任务并追加 `course_question` 次级意图，直接规划 `get_learning_snapshot + search_course_evidence`；泛化“不懂”等词仍不硬判为课程问题。离线 `hid_09` 已由 GAP 转为 PASS，因规则缺口关闭已按测评纪律升为 `contract`，当前无遗留 `target` 差距。
 
 ## 4. 调优顺序
 

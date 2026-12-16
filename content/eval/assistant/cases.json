@@ -1666,7 +1666,7 @@
     {
       "case_id": "hid_09",
       "category": "hidden_semantics",
-      "tier": "target",
+      "tier": "contract",
       "message": "我做题老是漏掉样本空间，帮我看看问题在哪",
       "page_context": {
         "route": "#/assistant"

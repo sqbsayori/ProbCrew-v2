@@ -6,7 +6,7 @@ B6.7 之后 legacy 将被 Agent 模式全面替代，本目录只服务于 **Age
 
 | 文件 | 作用 |
 |---|---|
-| `cases.json` | 48 条消息级测评用例（47 `contract` + 1 `target` 差距 `hid_09`），覆盖 5 层能力 |
+| `cases.json` | 48 条消息级测评用例（全部 `contract`；无遗留 `target` 差距），覆盖 5 层能力 |
 | `scripts/assistant_eval.py` | 离线规则评测 + `--live` 在线 Agent SSE 评测运行器 |
 | `backend/tests/test_assistant_eval.py` | 测评集结构、离线基线与在线判分逻辑的回归 |
 
@@ -29,7 +29,7 @@ B6.7 之后 legacy 将被 Agent 模式全面替代，本目录只服务于 **Age
 - `tier`：
   - `contract`：当前规则基线必须通过，作为回归门禁；
   - `target`：目标行为，当前是差距（GAP），用于驱动优化；关闭后把用例升为 `contract`。
-  - 2026-12-16 规划节点 Phase 1 后：47 条 `contract`（原 target 15 条已升层），仅 `hid_09` 保留 `target`（规则层尚未同时命中 `learning_status` + `course_question`）。
+  - 2026-12-16 规划节点 Phase 1 后：48 条全部 `contract`；原 target 15 条已升层，`hid_09` 的无模型规则缺口补齐后也升为 `contract`。
 
 ## 运行
 

@@ -61,6 +61,7 @@ PAGE = {"route": "#/assistant", "kc_id": "kc_bayes_formula"}
         ("贝叶斯公式可视化", "visualization", {"visualization"}),
         ("全概率公式案例", "case", {"case"}),
         ("学情和错题给我看看", "learning_status", {"learning_status"}),
+        ("我做题老是漏掉样本空间，帮我看看问题在哪", "learning_status", {"learning_status", "course_question"}),
     ],
 )
 def test_fixed_intent_eval_set(message, expected_primary, required_intents):
@@ -244,6 +245,24 @@ def test_detect_intent_candidates_covers_identity_farewell_and_colloquial_hints(
     assert "learning_plan" in course_map and "checkpoint" in course_map
     assert detect_intent_candidates("那个画图的东西在哪看", page)[0].intent == "visualization"
     assert detect_intent_candidates("我想知道自己离及格还差多少", page)[0].intent == "learning_status"
+
+
+def test_concept_diagnosis_combines_learning_status_and_course_question() -> None:
+    page = {"route": "#/assistant"}
+    message = "我做题老是漏掉样本空间，帮我看看问题在哪"
+    candidates = detect_intent_candidates(message, page)
+    assert intent_names(candidates) == ["learning_status", "course_question"]
+    assert not requires_model_planner(candidates, "guided")
+    decision = direct_decision(candidates, message, page)
+    assert [call.name for call in decision.tool_calls] == [
+        "get_learning_snapshot",
+        "search_course_evidence",
+    ]
+
+    # 泛化困惑词 + 案例/进度请求不应被硬判为 course_question。
+    assert "course_question" not in intent_names(
+        detect_intent_candidates("切比雪夫那玩意儿不懂，有案例吗，再看看我的进度", page)
+    )
 
 
 def test_validate_decision_allows_model_intent_outside_rule_candidates() -> None:

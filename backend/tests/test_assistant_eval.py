@@ -23,7 +23,7 @@ def _frame(event_type: str, **payload):
     return {"seq": 1, "type": event_type, "ts": 1.0, "payload": payload}
 
 
-def test_suite_covers_all_five_categories_and_both_tiers() -> None:
+def test_suite_covers_all_five_categories_and_valid_tiers() -> None:
     script = _script()
     document = script.load_suite(script.DEFAULT_CASES)
     cases = document["cases"]
@@ -32,7 +32,8 @@ def test_suite_covers_all_five_categories_and_both_tiers() -> None:
     for category in script.CATEGORIES:
         assert sum(1 for case in cases if case["category"] == category) >= 5
     tiers = {case["tier"] for case in cases}
-    assert tiers == {"contract", "target"}
+    assert tiers <= {"contract", "target"}
+    assert "contract" in tiers
     assert len({case["case_id"] for case in cases}) == len(cases)
     tool_names = set(ENABLED_TOOL_NAMES)
     for case in cases:
@@ -53,29 +54,27 @@ def test_contract_cases_pass_current_rule_baseline() -> None:
     assert failures == []
 
 
-def test_target_cases_keep_known_gaps_visible() -> None:
+def test_target_cases_only_represent_open_gaps() -> None:
     script = _script()
     document = script.load_suite(script.DEFAULT_CASES)
     target_cases = [case for case in document["cases"] if case["tier"] == "target"]
-    assert len(target_cases) >= 1
-    gaps = [case["case_id"] for case in target_cases if not script.evaluate_rule_case(case)["passed"]]
-    assert gaps, "target 层全部通过后应把对应 case 升为 contract，避免测评集失真"
-    assert gaps == ["hid_09"]
+    stale = [case["case_id"] for case in target_cases if script.evaluate_rule_case(case)["passed"]]
+    assert stale == [], "target 层通过后应把对应 case 升为 contract，避免测评集失真"
 
 
-def test_offline_cli_reports_contract_pass_and_strict_gap(tmp_path: Path) -> None:
+def test_offline_cli_reports_contract_pass_and_target_strictness(tmp_path: Path) -> None:
     script = _script()
     report = tmp_path / "report.json"
     assert script.main(["--json-out", str(report)]) == 0
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert payload["mode"] == "offline"
     assert payload["summary"]["by_tier"]["contract"]["passed"] == payload["summary"]["by_tier"]["contract"]["total"]
-    target = payload["summary"]["by_tier"]["target"]
-    assert target["passed"] == 0 and target["total"] >= 1
+    target = payload["summary"]["by_tier"].get("target", {"passed": 0, "total": 0})
+    assert target["passed"] == 0
     assert payload["summary"]["visible_resource_cards"] == 0
     assert payload["summary"]["avg_tool_calls"] > 0
     assert "final_answer" not in report.read_text(encoding="utf-8")
-    assert script.main(["--strict"]) == 1
+    assert script.main(["--strict"]) == (1 if target["total"] else 0)
 
 
 def test_summarize_frames_tracks_intents_tools_and_verification() -> None:

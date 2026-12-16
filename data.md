@@ -333,3 +333,11 @@
 - 修改原因：按产品原则收敛规划节点——无模型走确定性综合工具检索，有模型时充分发挥模型（可用全部 7 个只读工具）同时压减模型/工具调用；防过度调用与每轮展示工具产物；支持基于重复/困惑信号的主动推荐；证据卡条数须符合契约。
 - 修改内容：入口双轨（无模型仅规则+工具、有模型快道+模型道）；guided/adaptive 放开全部 7 只读工具、strict 保留候选白名单；扩充身份/寒暄/口语同义词；validate_decision 取消 intent∈候选、新增 finalize_without_tool_for_actionable_intent、duplicate_prior_tool_call、dropped_pending_intent；预算 MAX_TOOL_CALLS=3、MAX_REPLANS=1、MAX_PLANNER_MODEL_CALLS=2；conversation_signals（focus_kcs/repeat/confusion/last_suggested/proactive_budget）+ 主动推荐策略 + summary.last_proactive_turn 冷却持久化；compose 课程无证据时返回可读追问(status ok, degraded)；verify 放行 clarification/degraded；前端 evidence 改为「查看引用证据（N 条）」链接（点击才开右栏、可一次打开多条 evidence tab），案例/可视化仍为单级 visible 资源卡；assistant_eval 增加 tool_calls/plans/replanned/artifacts/visible_resource_cards 与汇总指标；target 15 条升为 contract（仅 hid_09 保留 target）。
 - 验证：完整后端 517 passed；前端 node --test 42 passed；node --check 通过；scripts/verify.sh 29 / 0 / 0；离线评测 47/48（contract 47/47 · target 0/1，hid_09 规则差距）；在线全量 48 条（deepseek-flash）由改造前 30/48（contract 26/32 · target 4/16）提升到 48/48（contract 32/32 · target 16/16），avg_tools 1.58，48 条中 8 条出现可见资源卡（均属明确请求/主动推荐），普通问答 0 卡；正式服务重启（PID 124948，agent/guided，/api/health 200）。未自动截图，待用户刷新页面后手动验证身份快问、泊松图、案例/证据卡呈现。
+
+
+## 2026-12-16 16:52:13 +08:00 · 补齐 Agent 无模型规则缺口（hid_09）并收口测评集
+
+- 修改位置：`backend/app/graph/assistant_planning.py`、`backend/tests/test_assistant_planning.py`、`content/eval/assistant/cases.json`、`backend/tests/test_assistant_eval.py`、`content/eval/assistant/README.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：离线规则评测为 47/48，`hid_09` 仅命中 `learning_status`，未同时识别 `course_question`，导致无模型降级路径只调用 `get_learning_snapshot`、缺少 `search_course_evidence`，与“漏掉样本空间”所需的概念解释不匹配。
+- 修改内容：新增 `CONCEPT_DIAGNOSIS_TERMS`（漏掉/漏了/老是漏/总是漏/算错/做错/记反等）；当“具体概率术语 + 概念性错误线索 + learning_status”同时出现时，保留 `learning_status` 为主任务并追加 `course_question` 次级意图，确定性规划 `get_learning_snapshot + search_course_evidence`；泛化“不懂”等词仍不硬判为课程问题。`hid_09` 按测评纪律由 `target` 升为 `contract`，当前 48 条用例全部为 contract；同步调整测评单测（target 层只允许保留未关闭差距）与 README/调优记录。
+- 验证：后端 `python -m pytest -q backend/tests` 519 passed；前端 `node --test frontend/tests/*.test.js` 42 passed；`scripts/verify.sh` 29 / 0 / 0；离线 `python scripts/assistant_eval.py --strict` 48/48（contract 48/48 · target 0/0 · avg_tools 1.54）。

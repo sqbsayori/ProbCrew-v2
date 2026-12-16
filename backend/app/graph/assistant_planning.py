@@ -139,6 +139,14 @@ COURSE_EXPLANATION_TERMS = (
     "分不清", "搞混", "不理解", "听不明白", "没看懂",
 )
 
+#: 概念性错误线索：与具体概率术语、learning_status 同时出现时，
+#: 说明不仅查看学情，还需要解释概念本身（不把“不懂”等泛化词硬判为课程问题）。
+CONCEPT_DIAGNOSIS_TERMS = (
+    "漏掉", "漏了", "漏写", "老是漏", "总是漏", "老漏", "总漏",
+    "老是错", "总是错", "老是做错", "总是做错", "老做错", "总做错",
+    "记反", "用反", "反着来", "算错", "做错",
+)
+
 #: 对话信号里判定“困惑”的词典（确定性规则，零模型调用）。
 CONFUSION_TERMS = (
     "还是不懂", "又错", "老是搞混", "搞混", "老混", "为什么总错", "总是错", "总错", "分不清",
@@ -244,12 +252,20 @@ def detect_intent_candidates(message: str, page_context: Mapping[str, Any]) -> "
     strong_course_position = min(strong_positions) if strong_positions else None
     generic_course_position = _first_position(text, GENERIC_COURSE_TERMS)
     explicit_course_position = _first_position(text, COURSE_EXPLANATION_TERMS)
+    concept_diagnosis_position = _first_position(text, CONCEPT_DIAGNOSIS_TERMS)
     other_explanatory_intent = "visualization" in found or "case" in found or "learning_status" in found or "checkpoint" in found
     if other_explanatory_intent:
         if explicit_course_position is not None:
             add("course_question", explicit_course_position, "high")
         elif "learning_plan" in found and strong_course_position is not None:
             add("course_question", strong_course_position, "high")
+        elif (
+            "learning_status" in found
+            and strong_course_position is not None
+            and concept_diagnosis_position is not None
+        ):
+            # 概念性错误 + 学情诊断：保留 learning_status 为主任务，概念解释作为次级意图。
+            add("course_question", found["learning_status"][1] + 1, "high")
     elif generic_course_position is not None:
         add("course_question", generic_course_position, "high" if strong_course_position is not None else "medium")
     elif strong_course_position is not None:
