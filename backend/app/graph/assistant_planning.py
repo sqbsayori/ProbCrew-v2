@@ -9,6 +9,7 @@ from typing import Any, Literal, Mapping, Sequence
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.learning import catalog
+from app.rag import concept_map
 from app.tools.agent import AgentToolRegistry, canonical_char_count
 
 INTENTS = (
@@ -118,16 +119,42 @@ PLANNER_SYSTEM_PROMPT = (
     "格式：{\"intent\":\"主意图\",\"secondary_intents\":[],\"action\":\"call_tools|clarify|finalize\","
     "\"tool_calls\":[{\"name\":\"工具名\",\"arguments\":{}}],"
     "\"clarification_question\":\"可选问题\",\"reason_code\":\"短代码\"}。"
-    "只能选择给定候选工具；最多 3 个工具调用；不得编造 ID。"
-    "动作 call_tools 时必须给出工具；clarify 时必须给出一个具体问题；finalize 时不得调用工具。"
-    "高歧义才澄清；能安全组合多个任务时直接规划。不要输出隐藏推理。"
-    "若入参含 replan：表示上一轮工具没有拿到可用证据，请改写检索词或改选候选工具补证；"
+    "intent 只能取 10 个枚举之一：greeting、course_question、learning_status、learning_plan、case、visualization、checkpoint、unrelated、conversation、clarification。"
+    "只能从 allowed_tools 中选工具；默认最多 2 个工具调用，确有必要最多 3 个；不得编造 ID。"
+    "动作 call_tools 时必须给出工具；clarify 时必须给出一个具体问题；finalize 时不得调用工具，"
+    "且 actionable 意图（course_question/learning_status/learning_plan/case/visualization/checkpoint）在必需工具未完成时不得 finalize。"
+    "高歧义才澄清；能安全组合多个任务时再组合；不要为了展示工具而调用。不要输出隐藏推理。"
+    "若消息用口语描述课程概念（如“反推的公式”“画图的东西”“筛查的例子”），优先把候选词改写成规范术语后调用检索/目录工具验证，不要直接澄清；只有完全无法判断主题时才 clarify。"
+    "若入参含 signals：仅当 signals.proactive_budget=allowed 时最多主动推荐 1 个资源（案例优先→可视化），不得重复 signals.last_suggested；"
+    "需要判断掌握/错题时可调用 1 次 get_learning_snapshot（kc_ids=focus_kcs, limit=3），否则不要额外调用。"
+    "若入参含 replan：表示上一轮工具没有拿到可用证据，请改写检索词或改选工具补证；"
     "仍无法确定具体知识点时用 clarify 提一个具体问题，不要重复完全相同的工具调用。"
 )
 
 PROBABILITY_HINTS = ("概率", "贝叶斯", "条件", "分布", "随机", "样本", "检验", "期望", "方差")
 GENERIC_COURSE_TERMS = ("公式", "定理", "定义", "区别", "为什么", "怎么算", "如何计算")
-COURSE_EXPLANATION_TERMS = ("解释", "区别", "为什么", "怎么算", "如何计算", "定义", "含义", "解决什么", "推导", "证明", "证据")
+COURSE_EXPLANATION_TERMS = (
+    "解释", "区别", "为什么", "怎么算", "如何计算", "定义", "含义", "解决什么", "推导", "证明", "证据",
+    # 仅收“明确指向概念混淆”的短语；"不懂/老混"可能只是案例/进度请求的铺垫，不在此硬判为课程问题。
+    "分不清", "搞混", "不理解", "听不明白", "没看懂",
+)
+
+#: 对话信号里判定“困惑”的词典（确定性规则，零模型调用）。
+CONFUSION_TERMS = (
+    "还是不懂", "又错", "老是搞混", "搞混", "老混", "为什么总错", "总是错", "总错", "分不清",
+    "不理解", "听不懂", "听不明白", "没看懂", "不会做", "老错", "又错了", "懵", "混了",
+)
+PROACTIVE_COOLDOWN_TURNS = 3
+
+#: 每个 actionable 意图“必需完成”的工具；供 validate_decision 拒绝无工具 finalize。
+INTENT_REQUIRED_TOOLS: "Mapping[str, tuple[str, ...]]" = {
+    "course_question": ("search_course_evidence",),
+    "checkpoint": ("search_course_evidence",),
+    "learning_status": ("get_learning_snapshot",),
+    "learning_plan": ("get_learning_snapshot", "search_course_evidence"),
+    "case": ("query_case_catalog",),
+    "visualization": ("query_visualization_catalog",),
+}
 
 
 @dataclass(frozen=True)
@@ -181,19 +208,35 @@ def detect_intent_candidates(message: str, page_context: Mapping[str, Any]) -> "
             found[intent] = (confidence, position)
 
     lowered = text.lower()
-    if lowered in {"你好", "hello", "hi", "嗨", "在吗"}:
+    if lowered in {"你好", "您好", "hello", "hi", "嗨", "哈喽", "在吗", "早上好", "晚上好", "下午好", "早安", "晚安"}:
         add("greeting", 0)
     conversation_terms = (
         "好的", "好呀", "嗯", "谢谢", "继续", "再说一遍", "再讲一遍", "再通俗", "再简单",
         "明白了吗", "懂了吗", "这个呢", "那个呢", "随便聊聊", "今天", "累了", "可以吗",
+        # 身份 / 能力 / 告别：确定性快道 → 直接成文，不进规划模型
+        "你是谁", "介绍一下你自己", "介绍一下你", "你叫什么", "你能做什么", "你会做什么",
+        "你会什么", "你有什么功能", "怎么用你", "你可以帮我做什么", "你能帮我什么",
+        "再见", "拜拜", "bye", "goodbye", "下次见", "回头见", "辛苦了",
     )
     if any(term in text for term in conversation_terms):
         add("conversation", _first_position(text, conversation_terms), "medium")
-    add("case", _first_position(text, ("案例", "实例", "情境题")))
-    add("visualization", _first_position(text, ("可视化", "分布图", "图表", "动态图")))
-    add("checkpoint", _first_position(text, ("检查", "测验", "测试题", "练习")))
-    add("learning_plan", _first_position(text, ("复习", "计划", "两周", "安排", "目标", "学习路径")))
-    add("learning_status", _first_position(text, ("薄弱", "缺什么", "掌握", "进度", "错题", "学情")))
+    add("case", _first_position(text, ("案例", "实例", "情境题", "例子", "筛查", "病患", "那个题")))
+    add("visualization", _first_position(text, (
+        "可视化", "分布图", "图表", "动态图", "曲线图", "曲线", "长啥样", "画图", "弄张图",
+        "给个图", "整个图", "来张图", "的图", "个图", "张图", "有没有图", "图能看",
+    )))
+    add("checkpoint", _first_position(text, (
+        "检查", "测验", "测试题", "测试", "练习", "测我", "小测", "考考我", "例题",
+        "能练", "练一下", "练练", "刷题", "做点题",
+    )))
+    add("learning_plan", _first_position(text, (
+        "复习", "计划", "两周", "安排", "目标", "学习路径", "学到哪", "章节", "课程地图",
+        "知识结构", "课程结构", "地图",
+    )))
+    add("learning_status", _first_position(text, (
+        "薄弱", "缺什么", "掌握", "进度", "错题", "学情", "丢分", "哪不行", "错哪", "算错",
+        "做错", "又错", "离及格", "问题在哪", "哪有问题", "掌握得咋样",
+    )))
 
     knowledge = _knowledge_candidates(text)
     strong_positions = [text.find(term) for term in PROBABILITY_HINTS if term in text]
@@ -250,8 +293,10 @@ def allowed_tool_names(
     registry: AgentToolRegistry,
 ) -> "list[str]":
     available = set(registry.names())
-    if planner_mode == "adaptive":
+    # guided / adaptive：模型道可用全部已注册只读工具（规则候选只作提示，不再做白名单门禁）。
+    if planner_mode != "strict":
         return [name for name in registry.names() if name in available]
+    # strict：确定性档，仅按规则候选意图取工具。
     allowed: "set[str]" = set()
     for candidate in candidates[:MAX_INTENTS]:
         allowed.update(CANDIDATE_TOOLS.get(candidate.intent, ()))
@@ -353,6 +398,7 @@ def planner_messages(
     summary: "Mapping[str, Any] | None" = None,
     observation_context: Mapping[str, Any] | None = None,
     replan_context: Mapping[str, Any] | None = None,
+    signals: Mapping[str, Any] | None = None,
 ) -> "list[dict[str, str]]":
     cards = [{"name": name, **dict(TOOL_CAPABILITY_CARDS[name])} for name in allowed_tools if name in TOOL_CAPABILITY_CARDS]
     payload = {
@@ -371,6 +417,8 @@ def planner_messages(
         payload["observations"] = dict(observation_context)
     if replan_context:
         payload["replan"] = dict(replan_context)
+    if signals:
+        payload["signals"] = dict(signals)
     return [
         {"role": "system", "content": PLANNER_SYSTEM_PROMPT},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -402,17 +450,25 @@ def validate_decision(
     candidates: Sequence[IntentCandidate],
     allowed_tools: Sequence[str],
     registry: AgentToolRegistry,
+    executed_calls: "Sequence[Mapping[str, Any]]" = (),
+    completed_tools: "Sequence[str] | set[str] | None" = None,
+    evidence_refs: "Sequence[str] | None" = None,
+    required_intents: "Sequence[str]" = (),
 ) -> "list[str]":
+    """校验规划决策的不变量。
+
+    模型道放开工具后，不再要求 ``intent`` 必须来自规则候选（规则可能漏掉口语/隐含语义）；
+    但必须守住：枚举合法、工具在注册表与白名单、参数过 schema、数量/去重、clarify 必带问题、
+    actionable 意图未完成必需工具时不得 finalize、重规划不得重复已执行调用。
+    """
+    del candidates  # 候选只作为提示；保留参数以兼容现有调用方与测试。
     errors = []
-    candidate_names = {item.intent for item in candidates[:MAX_INTENTS]}
     if decision.intent not in INTENTS:
         errors.append("intent_not_allowed")
-    elif candidate_names and decision.intent not in candidate_names and decision.intent not in {"clarification", "greeting", "unrelated"}:
-        errors.append("intent_outside_candidates")
     if len(set(decision.secondary_intents)) != len(decision.secondary_intents):
         errors.append("secondary_intents_duplicate")
-    if any(item not in candidate_names for item in decision.secondary_intents):
-        errors.append("secondary_intent_outside_candidates")
+    if any(item not in INTENTS for item in decision.secondary_intents):
+        errors.append("secondary_intent_not_allowed")
     if decision.intent in decision.secondary_intents:
         errors.append("primary_intent_repeated")
     if decision.action == "call_tools" and (not decision.tool_calls or len(decision.tool_calls) > MAX_PLAN_TOOLS):
@@ -421,10 +477,28 @@ def validate_decision(
         errors.append("unexpected_tool_calls")
     if decision.action == "clarify" and not str(decision.clarification_question or "").strip():
         errors.append("clarification_question_missing")
+    if decision.action != "clarify" and required_intents:
+        present = {decision.intent, *decision.secondary_intents}
+        if any(intent in ACTIONABLE_INTENTS and intent not in present for intent in required_intents):
+            errors.append("dropped_pending_intent")
+    if decision.action == "finalize" and decision.intent in ACTIONABLE_INTENTS:
+        have = set(completed_tools or ())
+        missing_tools = [name for name in INTENT_REQUIRED_TOOLS.get(decision.intent, ()) if name not in have]
+        if "search_course_evidence" in INTENT_REQUIRED_TOOLS.get(decision.intent, ()) and evidence_refs is not None and not evidence_refs:
+            missing_tools.append("evidence")
+        if missing_tools:
+            errors.append("finalize_without_tool_for_actionable_intent")
+    executed: "set[str]" = set()
+    for item in executed_calls or ():
+        if isinstance(item, Mapping) and item.get("name") and isinstance(item.get("arguments") or {}, Mapping):
+            executed.add(json.dumps(
+                {"name": str(item.get("name")), "arguments": dict(item.get("arguments") or {})},
+                ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            ))
     signatures: "set[str]" = set()
     for call in decision.tool_calls:
         if call.name not in allowed_tools:
-            errors.append("tool_outside_candidates")
+            errors.append("tool_not_found" if registry.get(call.name) is None else "tool_outside_candidates")
             continue
         spec = registry.get(call.name)
         if spec is None:
@@ -437,6 +511,8 @@ def validate_decision(
         signature = json.dumps({"name": call.name, "arguments": call.arguments}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         if signature in signatures:
             errors.append("duplicate_tool_call")
+        if signature in executed:
+            errors.append("duplicate_prior_tool_call")
         signatures.add(signature)
     return list(dict.fromkeys(errors))
 
@@ -592,14 +668,15 @@ def pending_intents(
     # 检索工具执行成功但零命中（evidence_refs 为空）不算完成：课程类意图需要真实证据才能收口，
     # 否则 observe 不会触发 replan，compose 写出的回答会被 verify 以“无课程证据”清空。
     # evidence_refs 未提供时（旧调用方）保持“只看工具状态”的兼容行为。
-    search_ready = "search_course_evidence" in done and (evidence_refs is None or bool(evidence_refs))
+    search_executed = "search_course_evidence" in done
+    search_ready = search_executed and (evidence_refs is None or bool(evidence_refs))
     pending = []
     for intent in intents[:MAX_INTENTS]:
         if intent == "learning_status" and "get_learning_snapshot" not in done:
             pending.append(intent)
         elif intent == "learning_plan" and (
             "get_learning_snapshot" not in done
-            or not search_ready
+            or not search_executed
             or (bool(kc_id) and "get_course_context" not in done)
         ):
             pending.append(intent)
@@ -640,6 +717,77 @@ def continuation_calls(
     return filtered[:MAX_PLAN_TOOLS]
 
 
+def _kc_match_terms(kc_id: str) -> "list[str]":
+    terms: "list[str]" = []
+    for node in catalog.knowledge_tree().get("nodes") or []:
+        if str(node.get("kc_id") or "") == kc_id:
+            name = str(node.get("name") or "").strip()
+            if name and name not in terms:
+                terms.append(name)
+            break
+    for alias in concept_map.CONCEPT_ALIASES.get(kc_id, ()):
+        term = str(alias).strip()
+        if len(term) >= 2 and term not in terms:
+            terms.append(term)
+    return terms
+
+
+def conversation_signals(
+    *,
+    message: str,
+    history: Sequence[Mapping[str, Any]],
+    summary: Mapping[str, Any] | None,
+    page_context: Mapping[str, Any] | None,
+    cooldown_turns: int = PROACTIVE_COOLDOWN_TURNS,
+) -> "dict[str, Any]":
+    """确定性对话信号（零模型调用）：供模型道判断是否主动推荐/查学情。"""
+    text = str(message or "")
+    focus: "list[str]" = []
+
+    def add_focus(kc: "str | None") -> None:
+        if kc and kc.startswith("kc_") and kc not in focus:
+            focus.append(kc)
+
+    add_focus(infer_kc_id(text, page_context or {}))
+    names = sorted(_knowledge_candidates(text), key=lambda item: item[1])
+    if names:
+        by_name = {
+            str(node.get("name") or ""): str(node.get("kc_id") or "")
+            for node in catalog.knowledge_tree().get("nodes") or []
+        }
+        for name, _pos in names:
+            add_focus(by_name.get(name))
+    focus = focus[:3]
+    focus_terms = [term for kc in focus for term in _kc_match_terms(kc)]
+    history_list = [item for item in (history or []) if isinstance(item, Mapping)]
+    user_messages = [str(item.get("content") or "") for item in history_list if item.get("role") == "user"][-4:]
+    repeat = sum(1 for content in user_messages if any(term in content for term in focus_terms)) if focus_terms else 0
+    confusion = any(term in text for term in CONFUSION_TERMS)
+    summary_map = summary if isinstance(summary, Mapping) else {}
+    last_suggested = [
+        str(item) for item in (summary_map.get("resource_ids") or [])
+        if str(item).startswith(("case_", "vizstd_", "vizusr_"))
+    ][:10]
+    turn_index = len(history_list) // 2 + 1
+    try:
+        last_turn = int(summary_map.get("last_proactive_turn") or 0)
+    except (TypeError, ValueError):
+        last_turn = 0
+    if not (repeat >= 2 or confusion):
+        budget = "off"
+    elif last_turn and turn_index - last_turn < cooldown_turns:
+        budget = "cooldown"
+    else:
+        budget = "allowed"
+    return {
+        "focus_kcs": focus,
+        "repeat_same_kc_4turns": repeat,
+        "confusion": confusion,
+        "last_suggested": last_suggested,
+        "proactive_budget": budget,
+    }
+
+
 __all__ = [
     "ACTIONABLE_INTENTS",
     "CANDIDATE_TOOLS",
@@ -650,8 +798,11 @@ __all__ = [
     "PlannerToolCall",
     "allowed_tool_names",
     "compact_page_context",
+    "CONFUSION_TERMS",
+    "INTENT_REQUIRED_TOOLS",
     "completed_tool_names",
     "continuation_calls",
+    "conversation_signals",
     "detect_intent_candidates",
     "deterministic_calls",
     "direct_decision",

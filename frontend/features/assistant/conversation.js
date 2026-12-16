@@ -104,6 +104,22 @@ export function renderAnswer(state) {
   ].filter(Boolean))
 }
 
+function visibleArtifacts(artifacts) {
+  return (Array.isArray(artifacts) ? artifacts : []).filter((artifact) => artifact?.artifact_kind !== 'evidence')
+}
+
+function evidenceLink(artifacts, onOpenEvidence) {
+  const evidence = (Array.isArray(artifacts) ? artifacts : []).filter((artifact) => artifact?.artifact_kind === 'evidence')
+  if (!evidence.length) return null
+  const count = evidence.reduce((total, artifact) => total + (Array.isArray(artifact?.payload?.items) ? artifact.payload.items.length : 0), 0)
+  return el('button', {
+    class: 'assistant__evidence-link',
+    type: 'button',
+    text: `查看引用证据（${count} 条）`,
+    onclick: () => onOpenEvidence?.(evidence[0], evidence),
+  })
+}
+
 export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = {}) {
   if (state.phase === 'idle') return null
   return agentMessage({
@@ -113,10 +129,11 @@ export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = 
     children: [
       agentToolTrace({ trace: state.trace, plan: state.plan, running: state.phase === 'searching' || state.phase === 'generating' }),
       renderAnswer(state),
-      assistantArtifactList(state.artifacts, {
+      assistantArtifactList(visibleArtifacts(state.artifacts), {
         onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, state.artifacts),
         onOpenArtifact: (artifact, resource) => onOpenArtifact?.(artifact, state.artifacts, resource),
       }),
+      evidenceLink(state.artifacts, onOpenEvidence),
     ],
   })
 }
@@ -132,10 +149,11 @@ export function historyView(history, { onOpenEvidence, onOpenArtifact } = {}) {
         modelWarning({ modelStatus: turn.modelStatus }),
         agentToolTrace({ trace: turn.trace, plan: turn.plan, running: false }),
         turn.answer ? el('div', { class: 'assistant__answer-body' }, [renderMixedMath(turn.answer)]) : el('p', { text: historyFallback(turn.status) }),
-        assistantArtifactList(turn.artifacts, {
+        assistantArtifactList(visibleArtifacts(turn.artifacts), {
           onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, turn.artifacts),
           onOpenArtifact: (artifact, resource) => onOpenArtifact?.(artifact, turn.artifacts, resource),
         }),
+        evidenceLink(turn.artifacts, onOpenEvidence),
         el('p', { class: 'assistant__note', text: historyStatus(turn) }),
       ].filter(Boolean),
     }),

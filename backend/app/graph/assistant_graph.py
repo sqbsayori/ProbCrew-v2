@@ -35,7 +35,9 @@ from app.graph.assistant_planning import (
     PlannerDecision,
     PlannerToolCall,
     allowed_tool_names,
+    completed_tool_names,
     continuation_calls,
+    conversation_signals,
     detect_intent_candidates,
     direct_decision,
     fallback_clarification,
@@ -52,10 +54,10 @@ from app.core.logging import log_action
 from app.tools.agent import AgentToolRegistry, ObservationBudget, ObservationPack, ToolContext
 from app.tools.llm import call_model, call_model_stream
 
-MAX_TOOL_CALLS = 5
-MAX_REPLANS = 2
+MAX_TOOL_CALLS = 3
+MAX_REPLANS = 1
 MAX_AGENT_TURNS = 6
-MAX_PLANNER_MODEL_CALLS = 3
+MAX_PLANNER_MODEL_CALLS = 2
 MAX_HISTORY_MESSAGES = 24
 
 
@@ -107,6 +109,10 @@ class TutorGraphState(TypedDict, total=False):
     need_replan: bool
     replan_reason: str
     error_code: str
+    turn_index: int
+    conversation_signals: dict[str, Any]
+    proactive_recommended: bool
+    degraded: bool
 
 
 @dataclass
@@ -216,6 +222,7 @@ async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
         "turn_id": str(state.get("turn_id") or f"turn_{uuid.uuid4().hex[:12]}"),
         "session_id": runtime.session_id,
         "history": history[-MAX_HISTORY_MESSAGES:],
+        "turn_index": len(history) // 2 + 1,
         "context_summary": dict(runtime.context_summary),
         "context_usage": {},
         "intent": "",
@@ -284,17 +291,19 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
     if not first_plan:
         budget["replans_used"] = min(MAX_REPLANS, int(budget.get("replans_used") or 0) + 1)
 
+    message = str(state.get("message") or "")
+    page_context = state.get("page_context") or {}
     candidates = _candidate_models(state)
     if not candidates:
-        candidates = detect_intent_candidates(str(state.get("message") or ""), state.get("page_context") or {})
+        candidates = detect_intent_candidates(message, page_context)
     candidate_dicts = [
         {"intent": item.intent, "confidence": item.confidence, "position": item.position}
         for item in candidates
     ]
     allowed = allowed_tool_names(runtime.planner_mode, candidates, runtime.tools)
     context_bundle = build_context_bundle(
-        message=str(state.get("message") or ""),
-        page_context=state.get("page_context") or {},
+        message=message,
+        page_context=page_context,
         history=state.get("history") or runtime.recent_messages or [],
         summary=runtime.context_summary,
         observations=(state.get("observations") or [{}])[0] if state.get("observations") else {},
@@ -303,9 +312,43 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
     )
     remaining_tools = max(0, MAX_TOOL_CALLS - int(budget.get("tool_calls_used") or 0))
     continuation = [PlannerToolCall.model_validate(item) for item in (state.get("continuation_calls") or [])]
+    signals = conversation_signals(
+        message=message,
+        history=state.get("history") or runtime.recent_messages or [],
+        summary=runtime.context_summary,
+        page_context=page_context,
+    )
+    executed_calls = state.get("tool_calls") or []
+    completed_tools = completed_tool_names(executed_calls)
+    evidence_refs = state.get("evidence_refs") or []
+
+    required_intents: "list[str]" = []
+    if not first_plan:
+        required_intents = pending_intents(
+            [str(state.get("intent") or ""), *list(state.get("secondary_intents") or [])],
+            executed_calls,
+            message,
+            state.get("catalog_items") or [],
+            kc_id=infer_kc_id(message, page_context),
+            evidence_refs=evidence_refs,
+        )
+
+    def check(parsed: PlannerDecision) -> "list[str]":
+        return validate_decision(
+            parsed,
+            candidates=candidates,
+            allowed_tools=allowed,
+            registry=runtime.tools,
+            executed_calls=executed_calls,
+            completed_tools=completed_tools,
+            evidence_refs=evidence_refs,
+            required_intents=required_intents,
+        )
+
     decision: "PlannerDecision | None" = None
     planner_status = "ok"
     planner_errors: "list[str]" = []
+    model_available = runtime.endpoint is not None
 
     if continuation:
         names = [item.intent for item in candidates]
@@ -317,20 +360,23 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
             reason_code="observation_continuation",
         )
     elif first_plan:
-        direct = direct_decision(candidates, str(state.get("message") or ""), state.get("page_context") or {})
-        if runtime.planner_mode == "strict" or not requires_model_planner(candidates, runtime.planner_mode):
+        direct = direct_decision(candidates, message, page_context)
+        proactive_due = signals.get("proactive_budget") == "allowed"
+        needs_model = requires_model_planner(candidates, runtime.planner_mode) or proactive_due
+        if runtime.planner_mode == "strict" or not needs_model:
             decision = direct
-        elif runtime.endpoint is None:
+        elif not model_available:
             decision = fallback_clarification(candidates) if candidates[0].intent == "clarification" else direct
             planner_status = "fallback_strict"
         else:
             messages = planner_messages(
-                message=str(state.get("message") or ""),
+                message=message,
                 history=context_bundle["history"],
                 page_context=context_bundle["page_context"],
                 candidates=candidates,
                 allowed_tools=allowed,
                 summary=context_bundle["summary"],
+                signals=signals,
             )
 
             async def ask(raw_messages: "list[dict[str, str]]") -> "tuple[PlannerDecision | None, str, list[str], str]":
@@ -348,7 +394,7 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
                     parsed = PlannerDecision.model_validate(raw)
                 except Exception:
                     return None, "invalid_plan_contract", ["invalid_plan_contract"], text
-                errors = validate_decision(parsed, candidates=candidates, allowed_tools=allowed, registry=runtime.tools)
+                errors = check(parsed)
                 return parsed, "" if not errors else "invalid_plan_contract", errors, text
 
             parsed, error, errors, invalid_text = await ask(messages)
@@ -368,9 +414,10 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
             if decision is None:
                 decision = fallback_clarification(candidates) if candidates[0].intent == "clarification" else direct
     else:
-        if runtime.planner_mode != "strict" and runtime.endpoint is not None and state.get("need_replan"):
+        model_error = ""
+        if runtime.planner_mode != "strict" and model_available and state.get("need_replan"):
             messages = planner_messages(
-                message=str(state.get("message") or ""),
+                message=message,
                 history=context_bundle["history"],
                 page_context=context_bundle["page_context"],
                 candidates=candidates,
@@ -381,6 +428,7 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
                     "reason": str(state.get("replan_reason") or ""),
                     "pending": list(state.get("missing") or [])[:5],
                 },
+                signals=signals,
             )
             if int(budget.get("planner_calls_used") or 0) < MAX_PLANNER_MODEL_CALLS:
                 budget["planner_calls_used"] = int(budget.get("planner_calls_used") or 0) + 1
@@ -392,29 +440,33 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
                     except Exception:
                         parsed = None
                     if parsed is not None:
-                        errors = validate_decision(parsed, candidates=candidates, allowed_tools=allowed, registry=runtime.tools)
+                        errors = check(parsed)
                         if not errors:
                             decision = parsed
                         else:
                             planner_errors = errors
-                if decision is None:
-                    planner_status = "fallback_strict"
-                    planner_errors = planner_errors or [model_error or "invalid_plan_contract"]
+            if decision is None:
+                planner_status = "fallback_strict"
+                planner_errors = planner_errors or [model_error or "invalid_plan_contract"]
         if decision is None:
-            names = [item.intent for item in candidates]
-            decision = PlannerDecision(
-                intent=names[0] if names else "clarification",
-                secondary_intents=names[1:MAX_PLAN_TOOLS],
-                action="finalize",
-                reason_code=state.get("replan_reason") or "stop_after_observation",
-            )
+            if state.get("missing"):
+                decision = fallback_clarification(candidates)
+                planner_status = "fallback_strict"
+            else:
+                names = [item.intent for item in candidates]
+                decision = PlannerDecision(
+                    intent=names[0] if names else "clarification",
+                    secondary_intents=names[1:MAX_PLAN_TOOLS],
+                    action="finalize",
+                    reason_code=state.get("replan_reason") or "stop_after_observation",
+                )
 
     calls = [call.model_dump() for call in decision.tool_calls[: min(MAX_PLAN_TOOLS, remaining_tools)]]
     plan_action = decision.action
     if plan_action == "call_tools" and not calls:
         plan_action = "finalize"
     names = [decision.intent, *decision.secondary_intents][:MAX_PLAN_TOOLS]
-    summary = task_summary(names, decision.tool_calls, str(state.get("message") or ""))
+    summary = task_summary(names, decision.tool_calls, message)
     steps = [
         {"node": call["name"], "label": TOOL_LABELS.get(call["name"], call["name"])}
         for call in calls
@@ -449,6 +501,8 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
         "need_replan": False,
         "replan_reason": "",
         "missing": [],
+        "conversation_signals": signals,
+        "proactive_recommended": False,
     }
 
 
@@ -467,6 +521,8 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
     catalog_items = list(state.get("catalog_items") or [])
     resource_ids = list(state.get("resource_ids") or [])
     tool_summaries = list(state.get("tool_summaries") or [])
+    proactive = bool(state.get("proactive_recommended"))
+    signals = state.get("conversation_signals") or {}
     seen_signatures = {
         (
             str(item.get("name") or ""),
@@ -517,6 +573,12 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
             runtime.frames.emit("artifact", kind="assistant_artifact", payload=artifact)
             if artifact.get("artifact_kind") == "tool_result":
                 catalog_artifacts.append(artifact)
+        if (
+            execution.status == "ok"
+            and name in {"query_case_catalog", "get_case", "query_visualization_catalog"}
+            and signals.get("proactive_budget") == "allowed"
+        ):
+            proactive = True
         summary = deterministic_summary(name, data)
         if summary:
             tool_summaries.append({"tool": name, "summary": summary, "status": execution.status})
@@ -564,6 +626,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
         "catalog_items": catalog_items[:5],
         "resource_ids": list(dict.fromkeys(resource_ids))[:20],
         "tool_summaries": tool_summaries[-10:],
+        "proactive_recommended": proactive,
     }
 async def observe(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
@@ -690,23 +753,43 @@ async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
             "context_usage": context_bundle["context_usage"],
         }
 
+    if "course_question" in intents_for_context and not state.get("evidence_refs"):
+        # 课程事实无证据 → 可读追问降级（不静默清空、不让模型无证据作答，也不判 partial）。
+        degrade = "本轮没有检索到可用于核对的课程证据。请补充更具体的知识点或公式名称（例如“贝叶斯公式”）后再问。"
+        return {
+            "answer": degrade,
+            "citation_ids": [],
+            "missing": missing,
+            "next_steps": [],
+            "status": "ok",
+            "model_status": "ok",
+            "model_error": "",
+            "context_usage": context_bundle["context_usage"],
+            "degraded": True,
+        }
+
+    payload: "dict[str, Any]" = {
+        "message": state.get("message"),
+        "intent": state.get("intent"),
+        "secondary_intents": state.get("secondary_intents") or [],
+        "task_summary": state.get("plan_summary") or "",
+        "history": context_bundle["history"],
+        "observations": observations,
+        "session_summary": context_bundle["summary"],
+        "missing": missing,
+    }
+    if state.get("conversation_signals"):
+        payload["signals"] = state.get("conversation_signals")
     messages = [
         {"role": "system", "content": (
             "你是概率论学习助手。只使用本轮 observations 与 evidence 回答，不得编造课程事实、资源 ID 或引用。"
             "使用安全 Markdown 输出中文正文，可用标题、列表、表格、代码块和 LaTeX 公式。"
             "若 missing 非空，说明已完成部分和未完成能力，不得假装完成。不要输出 JSON、HTML 或隐藏推理。"
             "面向用户时把观察数据中的内部字段名（如 wrong_questions、truncated 等）翻译成自然语言（例如“还有更多错题未展示”），不要直接写出字段名或 JSON 键。"
+            "不要把工具返回的整张学情表或证据清单照搬进正文，只总结与问题相关的要点。"
+            "仅当 signals.proactive_budget=allowed 时，可在回答末尾用一句话推荐 1 个本轮工具返回的案例或可视化（不得重复 signals.last_suggested），不要自动打开资源；无信号时不要主动推荐。"
         )},
-        {"role": "user", "content": json.dumps({
-            "message": state.get("message"),
-            "intent": state.get("intent"),
-            "secondary_intents": state.get("secondary_intents") or [],
-            "task_summary": state.get("plan_summary") or "",
-            "history": context_bundle["history"],
-            "observations": observations,
-            "session_summary": context_bundle["summary"],
-            "missing": missing,
-        }, ensure_ascii=False)},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     loop = asyncio.get_running_loop()
     chunks: "list[str]" = []
@@ -811,7 +894,13 @@ async def verify(state: TutorGraphState, config: RunnableConfig) -> "dict[str, A
     elif invalid_resources:
         passed, status, reason = False, "citation_rejected", "回答引用了本轮工具结果之外的资源标识。"
         reason_code = "invalid_resource"
-    elif answer and "course_question" in intents and not allowed and not str(state.get("clarification_question") or "").strip():
+    elif (
+        answer
+        and "course_question" in intents
+        and not allowed
+        and not str(state.get("clarification_question") or "").strip()
+        and not bool(state.get("degraded"))
+    ):
         passed, status, reason = False, "empty", "课程类回答没有实际工具证据。"
         reason_code = "missing_evidence"
     else:

@@ -394,8 +394,10 @@ def test_tool_failures_stop_at_hard_budget(assistant_client, monkeypatch):
     frames = _frames(response.text)
     assert sum(frame["type"] == "tool.call" for frame in frames) == 3
     assert 2 <= sum(frame["type"] == "plan" for frame in frames) <= 3
-    assert frames[-1]["payload"]["status"] == "empty"
     assert frames[-1]["type"] == "done"
+    # 工具全部失败 + 重规划重复调用被拒 → 回退为可读澄清，而不是静默 empty。
+    assert frames[-1]["payload"]["status"] == "ok"
+    assert "请再具体说明" in (frames[-1]["payload"].get("final_answer") or "")
 
 
 def test_agent_turn_without_endpoint_uses_tools_without_model(assistant_client):
@@ -570,7 +572,7 @@ def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, mo
                 self.planner_calls += 1
                 payload = {
                     "intent": "course_question",
-                    "secondary_intents": [],
+                    "secondary_intents": ["checkpoint"],
                     "action": "call_tools",
                     "tool_calls": [
                         {"name": "search_course_evidence", "arguments": {"query": "贝叶斯公式", "k": 1}}
@@ -734,4 +736,198 @@ def test_evidence_artifact_is_capped_to_contract_three_items() -> None:
         {**artifact["payload"]["items"][0], "cite_id": "cite_4"}
     ]}}
     assert list(validator.iter_errors(oversized))
+
+
+def test_identity_question_uses_conversation_fast_lane_without_planner(assistant_client):
+    client, headers, fake_model = assistant_client
+    body = _request("ses_identity_fast")
+    body["message"] = "介绍一下你自己"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    planner_calls = [
+        call for call in fake_model.calls if "工具规划器" in str((call[0] or {}).get("content") or "")
+    ]
+    assert planner_calls == []
+    assert sum(frame["type"] == "tool.call" for frame in frames) == 0
+    plan = next(frame for frame in frames if frame["type"] == "plan")
+    assert plan["payload"]["intent"] == "conversation"
+    assert frames[-1]["payload"]["status"] == "ok"
+
+
+def test_model_lane_allows_planner_intent_and_tools_outside_rule_candidates(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    class ModelLaneModel:
+        def __init__(self) -> None:
+            self.planner_calls = 0
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                payload = {
+                    "intent": "learning_status",
+                    "secondary_intents": [],
+                    "action": "call_tools",
+                    "tool_calls": [{"name": "get_learning_snapshot", "arguments": {"limit": 3}}],
+                    "reason_code": "model_lane_plan",
+                }
+                return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "模型道回答。"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            text = "模型道回答。"
+            if callable(on_delta):
+                on_delta(text)
+            return ToolResult(ok=True, value={"text": text})
+
+    model = ModelLaneModel()
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    body = _request("ses_model_lane")
+    body["message"] = "这个我还不太明白，帮帮我"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert model.planner_calls == 1
+    plan = next(frame for frame in frames if frame["type"] == "plan")
+    assert plan["payload"]["intent"] == "learning_status"
+    assert sum(frame["type"] == "tool.call" for frame in frames) == 1
+    assert frames[-1]["payload"]["status"] == "ok"
+
+
+def test_actionable_finalize_is_rejected_and_falls_back_to_clarify(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    class InvalidFinalizeModel:
+        def __init__(self) -> None:
+            self.planner_calls = 0
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                payload = {"intent": "course_question", "action": "finalize", "tool_calls": []}
+                return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "不应走到 compose 模型"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            raise AssertionError("clarify 兜底不应调用 compose 流式模型")
+
+    model = InvalidFinalizeModel()
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    body = _request("ses_invalid_finalize")
+    body["message"] = "这个我还不太明白，帮帮我"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    # 首轮 + 1 次修复都返回 invalid finalize → 回退 clarify
+    assert model.planner_calls == 2
+    assert sum(frame["type"] == "tool.call" for frame in frames) == 0
+    done = frames[-1]["payload"]
+    assert done["status"] == "ok"
+    assert "请再具体说明" in (done.get("final_answer") or "")
+
+
+def test_proactive_signal_switches_fast_lane_to_model_and_persists_cooldown(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+    from app.learning import store
+
+    class CaseCatalogInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        scope: str = "teacher"
+        query: str = ""
+        limit: int = 3
+
+    def case_registry():
+        registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+        def handler(_ctx, _args):
+            item = {
+                "case_id": "case_bayes_screening",
+                "title": "贝叶斯公式",
+                "display_label": "患病检测",
+                "summary": "案例摘要",
+                "concept_ids": ["kc_bayes_formula"],
+            }
+            return ToolPayload({}, {"status": "ok", "scope": "teacher", "items": [item], "personal_status": "not_requested"})
+
+        registry.register(ToolSpec("query_case_catalog", CaseCatalogInput, handler, timeout_seconds=1))
+        return registry
+
+    class ProactiveModel:
+        def __init__(self) -> None:
+            self.planner_calls = 0
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                payload = {
+                    "intent": "case",
+                    "action": "call_tools",
+                    "tool_calls": [{"name": "query_case_catalog", "arguments": {"scope": "teacher", "query": "贝叶斯", "limit": 3}}],
+                    "reason_code": "proactive_case_recommend",
+                }
+                return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "可以看看这个案例：贝叶斯公式。"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            text = "可以看看这个案例：贝叶斯公式。"
+            if callable(on_delta):
+                on_delta(text)
+            return ToolResult(ok=True, value={"text": text})
+
+    conn = db.initialize()
+    try:
+        user_id = conn.execute(
+            "SELECT user_id FROM student_user WHERE username = ?", ("assistant_user",)
+        ).fetchone()["user_id"]
+        store.save_assistant_session(
+            conn,
+            user_id=user_id,
+            session_id="ses_proactive",
+            summary={},
+            recent_messages=[
+                {"role": "user", "content": "贝叶斯公式怎么理解"},
+                {"role": "assistant", "content": "贝叶斯公式是由结果反推原因。"},
+            ],
+            last_turn_id=None,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    model = ProactiveModel()
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", case_registry)
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+
+    body = _request("ses_proactive")
+    body["message"] = "贝叶斯公式我还是不懂"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert model.planner_calls == 1
+    assert any(frame["type"] == "tool.call" and frame["payload"]["tool"] == "query_case_catalog" for frame in frames)
+    assert frames[-1]["payload"]["status"] == "ok"
+
+    conn = db.initialize()
+    try:
+        row = conn.execute(
+            "SELECT summary_json FROM student_assistant_session WHERE user_id = ? AND session_id = ?",
+            (user_id, "ses_proactive"),
+        ).fetchone()
+        summary = json.loads(row["summary_json"])
+    finally:
+        conn.close()
+    assert summary.get("last_proactive_turn") == 2
+    assert "case_bayes_screening" in (summary.get("resource_ids") or [])
 

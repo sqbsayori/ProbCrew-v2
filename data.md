@@ -325,3 +325,11 @@
 - 修改原因：契约 `assistantEvidencePayload.items.maxItems = 3`，但 `artifact_for_tool_result` 的 `search_course_evidence` 分支取了 `hits[:5]`；当模型传 k=4/5 且命中 ≥4 条时证据卡超契约上限，存在被严格校验拒绝的隐患。
 - 修改内容：证据卡改为 `hits[:3]`；新增回归用例（k=5 命中 5 条 → items=3，通过 assistantArtifact validator，且人为加第 4 条会被同一 validator 拦截）。
 - 验证：`test_api_assistant.py -k evidence_artifact` 1 passed。
+
+## 2026-12-16 16:33:50 +08:00 · 规划节点 Phase 1（分支 codex/agent-plan-optimization）
+
+- 分支与基线：main 先提交基线 38eb320（工具层/编排修复/引用校验/渲染修复/测评集/架构图等全部既有改动）；切出 codex/agent-plan-optimization；分支首个提交 08a5b71 将 evidence artifact 条数收口到契约上限 3 条。
+- 修改位置：`backend/app/graph/assistant_planning.py`、`backend/app/graph/assistant_graph.py`、`backend/app/graph/context_manager.py`、`backend/tests/test_assistant_planning.py`、`backend/tests/test_api_assistant.py`、`backend/tests/test_assistant_eval.py`、`frontend/features/assistant/conversation.js`、`frontend/features/assistant/index.js`、`frontend/features/assistant/styles.css`、`frontend/tests/ui-foundation.test.js`、`scripts/assistant_eval.py`、`content/eval/assistant/cases.json`、`content/eval/assistant/README.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：按产品原则收敛规划节点——无模型走确定性综合工具检索，有模型时充分发挥模型（可用全部 7 个只读工具）同时压减模型/工具调用；防过度调用与每轮展示工具产物；支持基于重复/困惑信号的主动推荐；证据卡条数须符合契约。
+- 修改内容：入口双轨（无模型仅规则+工具、有模型快道+模型道）；guided/adaptive 放开全部 7 只读工具、strict 保留候选白名单；扩充身份/寒暄/口语同义词；validate_decision 取消 intent∈候选、新增 finalize_without_tool_for_actionable_intent、duplicate_prior_tool_call、dropped_pending_intent；预算 MAX_TOOL_CALLS=3、MAX_REPLANS=1、MAX_PLANNER_MODEL_CALLS=2；conversation_signals（focus_kcs/repeat/confusion/last_suggested/proactive_budget）+ 主动推荐策略 + summary.last_proactive_turn 冷却持久化；compose 课程无证据时返回可读追问(status ok, degraded)；verify 放行 clarification/degraded；前端 evidence 改为「查看引用证据（N 条）」链接（点击才开右栏、可一次打开多条 evidence tab），案例/可视化仍为单级 visible 资源卡；assistant_eval 增加 tool_calls/plans/replanned/artifacts/visible_resource_cards 与汇总指标；target 15 条升为 contract（仅 hid_09 保留 target）。
+- 验证：完整后端 517 passed；前端 node --test 42 passed；node --check 通过；scripts/verify.sh 29 / 0 / 0；离线评测 47/48（contract 47/47 · target 0/1，hid_09 规则差距）；在线全量 48 条（deepseek-flash）由改造前 30/48（contract 26/32 · target 4/16）提升到 48/48（contract 32/32 · target 16/16），avg_tools 1.58，48 条中 8 条出现可见资源卡（均属明确请求/主动推荐），普通问答 0 卡；正式服务重启（PID 124948，agent/guided，/api/health 200）。未自动截图，待用户刷新页面后手动验证身份快问、泊松图、案例/证据卡呈现。

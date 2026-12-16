@@ -330,6 +330,8 @@ def summarize_frames(frames: Sequence[Mapping[str, Any]]) -> "dict[str, Any]":
     done: "Mapping[str, Any] | None" = None
     error: "Mapping[str, Any] | None" = None
     deltas: "list[str]" = []
+    artifacts: "dict[str, int]" = {}
+    visible_resource_cards = 0
 
     def add_intent(name: Any) -> None:
         if isinstance(name, str) and name and name not in intents:
@@ -344,6 +346,7 @@ def summarize_frames(frames: Sequence[Mapping[str, Any]]) -> "dict[str, Any]":
                 "secondary_intents": list(payload.get("secondary_intents") or []),
                 "reason": payload.get("reason"),
                 "summary": payload.get("summary"),
+                "replanned": bool(payload.get("replanned")),
             })
             add_intent(payload.get("intent"))
             for item in payload.get("secondary_intents") or []:
@@ -357,6 +360,16 @@ def summarize_frames(frames: Sequence[Mapping[str, Any]]) -> "dict[str, Any]":
                 name = payload.get("tool")
                 if isinstance(name, str) and name and name not in ok_tools:
                     ok_tools.append(name)
+        elif event_type == "artifact":
+            artifact = payload.get("payload") if isinstance(payload.get("payload"), Mapping) else {}
+            kind = str(artifact.get("artifact_kind") or payload.get("kind") or "")
+            if kind:
+                artifacts[kind] = artifacts.get(kind, 0) + 1
+            inner = artifact.get("payload") if isinstance(artifact.get("payload"), Mapping) else {}
+            if kind in {"case", "visualization"}:
+                visible_resource_cards += 1
+            elif kind == "tool_result" and str(inner.get("tool") or "") in {"query_case_catalog", "query_visualization_catalog"}:
+                visible_resource_cards += 1
         elif event_type == "verification.report":
             verification_ok = bool(payload.get("ok", (payload.get("report") or {}).get("passed")))
         elif event_type == "node.delta":
@@ -376,6 +389,8 @@ def summarize_frames(frames: Sequence[Mapping[str, Any]]) -> "dict[str, Any]":
         "model_status": (done or {}).get("model_status"),
         "answer_chars": len(answer.strip()),
         "error": error.get("code") if isinstance(error, Mapping) else None,
+        "artifacts": artifacts,
+        "visible_resource_cards": visible_resource_cards,
     }
 
 
@@ -436,9 +451,14 @@ def evaluate_live_case(
         "actual": {
             "intents": summary["intents"],
             "tools": summary["tools"],
+            "tool_calls": len(summary["tools"]),
+            "plans": len(summary["plans"]),
+            "replanned": any(plan.get("replanned") for plan in summary["plans"]),
             "status": summary["status"],
             "model_status": summary["model_status"],
             "answer_chars": summary["answer_chars"],
+            "artifacts": summary["artifacts"],
+            "visible_resource_cards": summary["visible_resource_cards"],
         },
     }
 
@@ -456,14 +476,24 @@ def _summarize(results: Sequence[Mapping[str, Any]]) -> "dict[str, Any]":
             entry["passed"] += 1 if result["passed"] else 0
     total = len(results)
     passed = sum(1 for item in results if item["passed"])
-    return {
+    tool_counts = [len(result.get("actual", {}).get("tools") or []) for result in results]
+    visible_cards = sum(
+        int(result.get("actual", {}).get("visible_resource_cards") or 0) for result in results
+    )
+    latencies = [result["latency_ms"] for result in results if isinstance(result.get("latency_ms"), (int, float))]
+    summary: "dict[str, Any]" = {
         "total": total,
         "passed": passed,
         "failed": total - passed,
         "pass_rate": round(passed / total, 4) if total else 0.0,
         "by_category": by_category,
         "by_tier": by_tier,
+        "avg_tool_calls": round(sum(tool_counts) / total, 2) if total else 0.0,
+        "visible_resource_cards": visible_cards,
     }
+    if latencies:
+        summary["avg_latency_ms"] = round(sum(latencies) / len(latencies), 1)
+    return summary
 
 
 def _select_cases(document: Mapping[str, Any], args: argparse.Namespace) -> "list[Mapping[str, Any]]":
@@ -480,7 +510,9 @@ def _print_results(results: Sequence[Mapping[str, Any]], summary: Mapping[str, A
         if live:
             detail = (
                 f"intent={actual.get('intents')} tools={actual.get('tools')} "
-                f"status={actual.get('status')} latency={result.get('latency_ms')}ms"
+                f"plans={actual.get('plans')} replanned={actual.get('replanned')} "
+                f"cards={actual.get('visible_resource_cards')} status={actual.get('status')} "
+                f"latency={result.get('latency_ms')}ms"
             )
         else:
             detail = (
@@ -501,6 +533,8 @@ def _print_results(results: Sequence[Mapping[str, Any]], summary: Mapping[str, A
         f"  合计 {summary['passed']}/{summary['total']}（{summary['pass_rate'] * 100:.1f}%）"
         f" · contract {contract['passed']}/{contract['total']}"
         f" · target {target['passed']}/{target['total']}"
+        f" · avg_tools {summary.get('avg_tool_calls', 0)}"
+        f" · visible_cards {summary.get('visible_resource_cards', 0)}"
     )
 
 

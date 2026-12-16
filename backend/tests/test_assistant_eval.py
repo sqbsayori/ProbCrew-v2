@@ -57,9 +57,10 @@ def test_target_cases_keep_known_gaps_visible() -> None:
     script = _script()
     document = script.load_suite(script.DEFAULT_CASES)
     target_cases = [case for case in document["cases"] if case["tier"] == "target"]
-    assert len(target_cases) >= 10
+    assert len(target_cases) >= 1
     gaps = [case["case_id"] for case in target_cases if not script.evaluate_rule_case(case)["passed"]]
     assert gaps, "target 层全部通过后应把对应 case 升为 contract，避免测评集失真"
+    assert gaps == ["hid_09"]
 
 
 def test_offline_cli_reports_contract_pass_and_strict_gap(tmp_path: Path) -> None:
@@ -69,7 +70,10 @@ def test_offline_cli_reports_contract_pass_and_strict_gap(tmp_path: Path) -> Non
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert payload["mode"] == "offline"
     assert payload["summary"]["by_tier"]["contract"]["passed"] == payload["summary"]["by_tier"]["contract"]["total"]
-    assert payload["summary"]["by_tier"]["target"]["passed"] == 0
+    target = payload["summary"]["by_tier"]["target"]
+    assert target["passed"] == 0 and target["total"] >= 1
+    assert payload["summary"]["visible_resource_cards"] == 0
+    assert payload["summary"]["avg_tool_calls"] > 0
     assert "final_answer" not in report.read_text(encoding="utf-8")
     assert script.main(["--strict"]) == 1
 

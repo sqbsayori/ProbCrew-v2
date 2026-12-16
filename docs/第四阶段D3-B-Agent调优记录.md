@@ -167,6 +167,30 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
 - **呈现策略合并**：`suggest` 与 `open` 合并为单一 `visible` 级——案例/可视化只挂 1 张资源卡，点击才打开右栏、不自动打开；`internal` 工具（证据/上下文/地图/学情）不再挂产物卡，仅行内引用可点开 + 轨迹折叠。主动推荐受 `repeat/confusion` 信号与频控约束。
 - **移除**：`strict/guided/adaptive` 三档（仅保留 `strict` 回退）、独立规划 JSON + 修复、`pending_intents` 记账与 replan 循环、规则白名单门禁。
 
+## 3.7 规划节点 Phase 1 实施记录（2026-12-16，分支 `codex/agent-plan-optimization`）
+
+分支与提交：先在 `main` 提交基线 `38eb320`，再开分支；分支首个提交 `08a5b71` 把 evidence artifact 条数收口到 3 条；其余规划节点 Phase 1 改动见本分支后续提交。
+
+改动内容：
+
+- **双轨入口**：无模型（endpoint 为空）只走规则 `direct_decision → 工具（≤3）→ 确定性摘要/产物`（0 模型调用、不 replan）；有模型走快道或模型道。
+- **快道**：规则高置信且未触发主动推荐信号 → `direct_decision` →（0–2 工具）→ `compose` 1 次模型调用；身份/能力/寒暄/告别（你是谁、介绍一下你自己、你能做什么、再见）确定性映射 `conversation`/`greeting`，不进规划模型。
+- **模型道**：`allowed_tools` 放开为全部 7 个只读工具（`guided`/`adaptive` 统一；`strict` 保留确定性回退）；规则候选只作 hints；规划器 intent 不再要求来自规则候选，但仍须在 10 枚举内。
+- **validate_decision 不变量**：工具注册表/schema/数量/去重、clarify 必填问题、`finalize_without_tool_for_actionable_intent`（actionable 意图未完成必需工具或证据仍为 0 命中时禁止 finalize）、`duplicate_prior_tool_call`（重规划不得重复已执行 name+args）、`dropped_pending_intent`（重规划不得丢掉仍 pending 的 actionable 意图，clarify 例外）。
+- **预算**：`MAX_TOOL_CALLS=3`（默认提示 ≤2）、`MAX_REPLANS=1`、`MAX_PLANNER_MODEL_CALLS=2`（典型模型调用：无工具 1 次、有工具 2 次、含一次修复/重规划 ≤3 次）。
+- **零命中与降级**：检索零命中算 pending → 最多 1 次 replan（带 observations + replan{reason,pending} 与改写查询提示）；`learning_plan` 只要求检索工具执行、不要求命中；仍无课程证据时 compose 返回可读追问（status ok，`degraded=True`），verify 放行该确定性降级；澄清回答免证据。
+- **对话信号 `conversation_signals`（零模型调用）**：`focus_kcs / repeat_same_kc_4turns / confusion / last_suggested / proactive_budget`；`proactive_budget=allowed` 仅在 repeat≥2 或 confusion 且距上次主动推荐 ≥3 轮时成立，否则 cooldown/off；`proactive_budget=allowed` 会禁用快道、交给模型道决定是否主动推荐（最多 1 个案例优先→可视化，必要时 1 次 `get_learning_snapshot(kc_ids=focus, limit=3)`）。`last_proactive_turn` 持久化到会话摘要（`SUMMARY_KEYS` 新增该内部字段），由 `act` 的 `proactive_recommended` 触发写入 `finalize`。
+- **呈现策略（internal / visible）**：evidence artifact 不再在消息内渲染证据卡，改为「查看引用证据（N 条）」链接，点击才在右栏证据页打开（支持一次打开多条 evidence tab）；案例/可视化/资源目录保持一张资源卡（suggest 与 open 合并为 visible），点击才打开右栏、不自动打开；工具轨迹仍为折叠摘要。
+- **评测指标**：`scripts/assistant_eval.py --live` 每条新增 `tool_calls / plans / replanned / artifacts / visible_resource_cards`，汇总新增 `avg_tool_calls / visible_resource_cards / avg_latency_ms`。
+
+验证读数：
+
+- 离线：`scripts/assistant_eval.py` → **47/48（97.9%）· contract 47/47 · target 0/1（hid_09）**；原 target 15 条已升为 contract。
+- 在线全量（deepseek-flash）：改造前 **30/48（contract 26/32 · target 4/16）** → 改造后 **48/48（contract 32/32 · target 16/16）**；`avg_tools 1.58`（48 条合计），48 条中仅 8 条出现用户可见资源卡（都是明确请求可视化/案例或触发推荐），普通问答 `visible_cards = 0`。
+- 后端 `pytest`、`node --test frontend/tests/*.test.js`、`node --check`、`scripts/verify.sh` 见提交前最终回归记录。
+
+仍保留的已知差距：`hid_09`（“我做题老是漏掉样本空间，帮我看看问题在哪”）规则层只命中 `learning_status`（`get_learning_snapshot`），未同时命中 `course_question` + `search_course_evidence`；live 因 `accept_intents`/`must_call_tools` 通过，但离线规则评测仍为 GAP。
+
 ## 4. 调优顺序
 
 1. P0-1 / P0-2（手测 #5、#3 的直接问题）

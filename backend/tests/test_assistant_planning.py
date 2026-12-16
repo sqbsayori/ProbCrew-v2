@@ -13,6 +13,7 @@ from app.graph.assistant_planning import (
     PlannerToolCall,
     allowed_tool_names,
     continuation_calls,
+    conversation_signals,
     detect_intent_candidates,
     direct_decision,
     intent_names,
@@ -82,13 +83,15 @@ def test_high_confidence_mixed_plan_uses_rule_union_without_planner():
     assert decision.secondary_intents == ["learning_status"]
 
 
-def test_guided_candidate_boundary_and_adaptive_scope():
+def test_guided_and_adaptive_expose_all_read_only_tools_while_strict_uses_candidates():
     registry = build_agent_tool_registry()
     candidates = detect_intent_candidates("看看我的错题", PAGE)
     guided = allowed_tool_names("guided", candidates, registry)
     adaptive = allowed_tool_names("adaptive", candidates, registry)
-    assert guided == ["get_learning_snapshot"]
-    assert set(adaptive) == set(registry.names())
+    strict = allowed_tool_names("strict", candidates, registry)
+    assert set(guided) == set(registry.names())
+    assert guided == adaptive
+    assert strict == ["get_learning_snapshot"]
 
 
 def test_planner_validation_rejects_outside_tools_bad_arguments_and_duplicates():
@@ -205,6 +208,10 @@ def test_pending_intents_requires_evidence_for_search_driven_intents() -> None:
     assert pending_intents(["course_question"], calls, "贝叶斯公式", [], evidence_refs=["cite_1"]) == []
     # 未提供 evidence_refs 时保持旧行为：只看工具是否执行成功。
     assert pending_intents(["course_question"], calls, "贝叶斯公式", []) == []
+    # learning_plan 只要求检索工具执行过，不要求一定命中证据（通用复习计划可无具体概念）。
+    calls_with_snapshot = [*calls, {"name": "get_learning_snapshot", "status": "ok", "arguments": {"limit": 3}}]
+    assert pending_intents(["learning_plan"], calls_with_snapshot, "复习计划", [], evidence_refs=[]) == []
+    assert pending_intents(["course_question"], calls_with_snapshot, "贝叶斯公式", [], evidence_refs=[]) == ["course_question"]
 
 
 def test_planner_messages_include_replan_context() -> None:
@@ -220,4 +227,153 @@ def test_planner_messages_include_replan_context() -> None:
     assert payload["replan"]["pending"] == ["未完成：课程问题"]
     assert payload["observations"]["truncated"] is False
     assert "replan" in messages[0]["content"]
+
+
+def test_detect_intent_candidates_covers_identity_farewell_and_colloquial_hints() -> None:
+    page = {"route": "#/assistant"}
+    assert detect_intent_candidates("你是谁", page)[0].intent == "conversation"
+    assert detect_intent_candidates("介绍一下你自己", page)[0].intent == "conversation"
+    assert detect_intent_candidates("你能做什么", page)[0].intent == "conversation"
+    assert detect_intent_candidates("再见", page)[0].intent == "conversation"
+
+    colloquial_mixed = intent_names(detect_intent_candidates("我最近概率老是丢分，帮我看看哪不行，再找点能练的", page))
+    assert "learning_status" in colloquial_mixed and "checkpoint" in colloquial_mixed
+    draw = intent_names(detect_intent_candidates("先把错题捞出来看看，再给我整个泊松的图", page))
+    assert "learning_status" in draw and "visualization" in draw
+    course_map = intent_names(detect_intent_candidates("最近学到哪都忘了，看看课程地图，顺便给我点练习", page))
+    assert "learning_plan" in course_map and "checkpoint" in course_map
+    assert detect_intent_candidates("那个画图的东西在哪看", page)[0].intent == "visualization"
+    assert detect_intent_candidates("我想知道自己离及格还差多少", page)[0].intent == "learning_status"
+
+
+def test_validate_decision_allows_model_intent_outside_rule_candidates() -> None:
+    registry = build_agent_tool_registry()
+    candidates = detect_intent_candidates("看看我的错题", PAGE)  # 规则只给出 learning_status
+    decision = PlannerDecision(
+        intent="visualization",
+        secondary_intents=["learning_status"],
+        action="call_tools",
+        tool_calls=[PlannerToolCall(
+            name="query_visualization_catalog", arguments={"scope": "auto", "query": "泊松", "limit": 3}
+        )],
+    )
+    assert validate_decision(
+        decision, candidates=candidates, allowed_tools=list(registry.names()), registry=registry
+    ) == []
+    bad_secondary = PlannerDecision(intent="visualization", secondary_intents=["not_an_intent"], action="finalize")
+    assert "secondary_intent_not_allowed" in validate_decision(
+        bad_secondary, candidates=candidates, allowed_tools=list(registry.names()), registry=registry
+    )
+
+
+def test_validate_decision_rejects_actionable_finalize_without_required_tools() -> None:
+    registry = build_agent_tool_registry()
+    candidates = detect_intent_candidates("贝叶斯公式解决什么问题", PAGE)
+    allowed = list(registry.names())
+    decision = PlannerDecision(intent="course_question", action="finalize", tool_calls=[])
+    assert "finalize_without_tool_for_actionable_intent" in validate_decision(
+        decision, candidates=candidates, allowed_tools=allowed, registry=registry,
+        completed_tools=set(), evidence_refs=[],
+    )
+    # 检索执行过但零命中（evidence_refs 空）仍视为未完成
+    assert "finalize_without_tool_for_actionable_intent" in validate_decision(
+        decision, candidates=candidates, allowed_tools=allowed, registry=registry,
+        completed_tools={"search_course_evidence"}, evidence_refs=[],
+    )
+    assert validate_decision(
+        decision, candidates=candidates, allowed_tools=allowed, registry=registry,
+        completed_tools={"search_course_evidence"}, evidence_refs=["cite_1"],
+    ) == []
+
+
+def test_validate_decision_allows_clarify_and_rejects_repeated_prior_call() -> None:
+    registry = build_agent_tool_registry()
+    candidates = detect_intent_candidates("贝叶斯公式解决什么问题", PAGE)
+    allowed = list(registry.names())
+    clarify = PlannerDecision(intent="course_question", action="clarify", clarification_question="你想了解哪个公式？")
+    assert validate_decision(clarify, candidates=candidates, allowed_tools=allowed, registry=registry) == []
+    repeat = PlannerDecision(
+        intent="course_question",
+        action="call_tools",
+        tool_calls=[PlannerToolCall(name="search_course_evidence", arguments={"query": "贝叶斯公式", "k": 3})],
+    )
+    executed = [{"name": "search_course_evidence", "arguments": {"query": "贝叶斯公式", "k": 3}}]
+    assert "duplicate_prior_tool_call" in validate_decision(
+        repeat, candidates=candidates, allowed_tools=allowed, registry=registry, executed_calls=executed
+    )
+
+
+def test_conversation_signals_detect_repeat_confusion_and_cooldown() -> None:
+    history = [
+        {"role": "user", "content": "贝叶斯公式怎么理解"},
+        {"role": "assistant", "content": "……"},
+        {"role": "user", "content": "贝叶斯公式我还是不懂"},
+    ]
+    signals = conversation_signals(
+        message="贝叶斯公式我还是不懂", history=history, summary={}, page_context={"route": "#/assistant"},
+    )
+    assert signals["focus_kcs"] == ["kc_bayes_formula"]
+    assert signals["repeat_same_kc_4turns"] == 2
+    assert signals["confusion"] is True
+    assert signals["proactive_budget"] == "allowed"
+    assert signals["last_suggested"] == []
+
+    cooled = conversation_signals(
+        message="贝叶斯公式我还是不懂", history=history,
+        summary={"last_proactive_turn": 2, "resource_ids": ["case_bayes_screening"]},
+        page_context={"route": "#/assistant"},
+    )
+    assert cooled["proactive_budget"] == "cooldown"
+    assert cooled["last_suggested"] == ["case_bayes_screening"]
+
+    plain = conversation_signals(
+        message="贝叶斯公式有什么应用", history=[{"role": "user", "content": "贝叶斯公式有什么应用"}],
+        summary={}, page_context={"route": "#/assistant"},
+    )
+    assert plain["proactive_budget"] == "off"
+
+    page_focus = conversation_signals(
+        message="这个公式怎么理解", history=[{"role": "user", "content": "这个公式怎么理解"}],
+        summary={}, page_context={"route": "#/assistant", "kc_id": "kc_bayes_formula"},
+    )
+    assert page_focus["focus_kcs"][0] == "kc_bayes_formula"
+
+
+def test_planner_messages_include_signals_payload() -> None:
+    candidates = detect_intent_candidates("贝叶斯公式我还是不懂", PAGE)
+    registry = build_agent_tool_registry()
+    allowed = allowed_tool_names("guided", candidates, registry)
+    signals = {"focus_kcs": ["kc_bayes_formula"], "repeat_same_kc_4turns": 2, "confusion": True,
+               "last_suggested": [], "proactive_budget": "allowed"}
+    messages = planner_messages(
+        message="贝叶斯公式我还是不懂", history=[], page_context=PAGE, candidates=candidates,
+        allowed_tools=allowed, signals=signals,
+    )
+    payload = json.loads(messages[1]["content"])
+    assert payload["signals"] == signals
+    assert "proactive_budget" in messages[0]["content"]
+
+
+def test_validate_decision_rejects_dropping_pending_intent_on_replan_but_allows_clarify() -> None:
+    registry = build_agent_tool_registry()
+    candidates = detect_intent_candidates("解释公式并准备测验", PAGE)
+    allowed = list(registry.names())
+    decision = PlannerDecision(
+        intent="course_question",
+        secondary_intents=[],
+        action="call_tools",
+        tool_calls=[PlannerToolCall(name="search_course_evidence", arguments={"query": "贝叶斯公式", "k": 3})],
+    )
+    errors = validate_decision(
+        decision, candidates=candidates, allowed_tools=allowed, registry=registry,
+        required_intents=["course_question", "checkpoint"],
+    )
+    assert "dropped_pending_intent" in errors
+    clarify = PlannerDecision(
+        intent="clarification", action="clarify", clarification_question="你想先准备哪一部分的测验？"
+    )
+    assert validate_decision(
+        clarify, candidates=candidates, allowed_tools=allowed, registry=registry,
+        required_intents=["course_question", "checkpoint"],
+    ) == []
 

@@ -296,6 +296,18 @@
 .assistant__evidence-list .evidence-card__meta { color: var(--color-text-muted); }
 
 .assistant-artifacts { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.assistant__evidence-link {
+  justify-self: start;
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.assistant__evidence-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.assistant__evidence-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .assistant-artifact {
   display: grid;
   min-width: 0;

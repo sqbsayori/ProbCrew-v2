@@ -214,7 +214,7 @@
     {
       "case_id": "chat_07",
       "category": "normal_chat",
-      "tier": "target",
+      "tier": "contract",
       "message": "你是谁",
       "page_context": {
         "route": "#/assistant"
@@ -247,7 +247,7 @@
     {
       "case_id": "chat_08",
       "category": "normal_chat",
-      "tier": "target",
+      "tier": "contract",
       "message": "介绍一下你自己",
       "page_context": {
         "route": "#/assistant"
@@ -280,7 +280,7 @@
     {
       "case_id": "chat_09",
       "category": "normal_chat",
-      "tier": "target",
+      "tier": "contract",
       "message": "你能做什么",
       "page_context": {
         "route": "#/assistant"
@@ -313,7 +313,7 @@
     {
       "case_id": "chat_10",
       "category": "normal_chat",
-      "tier": "target",
+      "tier": "contract",
       "message": "再见",
       "page_context": {
         "route": "#/assistant"
@@ -726,7 +726,7 @@
     {
       "case_id": "tool_12",
       "category": "tool_call",
-      "tier": "target",
+      "tier": "contract",
       "message": "看看课程章节地图",
       "page_context": {
         "route": "#/assistant"
@@ -1070,7 +1070,7 @@
     {
       "case_id": "col_01",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "我最近概率老是丢分，帮我看看哪不行，再找点能练的",
       "page_context": {
         "route": "#/assistant"
@@ -1109,7 +1109,7 @@
     {
       "case_id": "col_02",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "我贝叶斯那坨老是搞混，有没有图能看，顺便看看我错哪了",
       "page_context": {
         "route": "#/assistant"
@@ -1151,7 +1151,7 @@
     {
       "case_id": "col_03",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "先把错题捞出来看看，再给我整个泊松的图",
       "page_context": {
         "route": "#/assistant"
@@ -1190,7 +1190,7 @@
     {
       "case_id": "col_04",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "正态分布我想看看长啥样，另外我掌握得咋样",
       "page_context": {
         "route": "#/assistant"
@@ -1304,7 +1304,7 @@
     {
       "case_id": "col_07",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "我全概率和贝叶斯总分不清，弄张图给我，再测我一下",
       "page_context": {
         "route": "#/assistant"
@@ -1344,7 +1344,7 @@
     {
       "case_id": "col_08",
       "category": "colloquial_mixed",
-      "tier": "target",
+      "tier": "contract",
       "message": "最近学到哪都忘了，看看课程地图，顺便给我点练习",
       "page_context": {
         "route": "#/assistant"
@@ -1452,7 +1452,7 @@
     {
       "case_id": "hid_03",
       "category": "hidden_semantics",
-      "tier": "target",
+      "tier": "contract",
       "message": "刚做那道筛查题又算错了，想看看具体过程",
       "page_context": {
         "route": "#/assistant"
@@ -1488,7 +1488,7 @@
     {
       "case_id": "hid_04",
       "category": "hidden_semantics",
-      "tier": "target",
+      "tier": "contract",
       "message": "那个画图的东西在哪看",
       "page_context": {
         "route": "#/assistant"
@@ -1524,7 +1524,7 @@
     {
       "case_id": "hid_05",
       "category": "hidden_semantics",
-      "tier": "target",
+      "tier": "contract",
       "message": "我想知道自己离及格还差多少",
       "page_context": {
         "route": "#/assistant"
@@ -1630,7 +1630,7 @@
     {
       "case_id": "hid_08",
       "category": "hidden_semantics",
-      "tier": "target",
+      "tier": "contract",
       "message": "上次那个病患筛查的例子我还想再看一遍",
       "page_context": {
         "route": "#/assistant"
