@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1120" viewBox="0 0 1520 1120">
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1520" height="1120" rx="0" fill="#f5f7fb" stroke="none" stroke-width="1.2"/>
+<rect x="0" y="0" width="1520" height="100" rx="0" fill="#0f172a" stroke="none" stroke-width="1.2"/>
+<text x="36" y="44" font-size="25" fill="#ffffff" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">ProbCrew 学习助手 · Agent 编排架构与实测问题标记</text>
+<text x="36" y="74" font-size="13.5" fill="#cbd5e1" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">2026-12-16 · 在线评测 48 条（deepseek-flash，demo_student）· 合计 30/48 · contract 26/32 · target 4/16 · 手测 6 条中 4 条符合、2 条暴露 P0</text>
+<rect x="1130" y="26" width="360" height="52" rx="10" fill="#1e293b" stroke="#334155"/>
+<rect x="1144" y="40" width="34" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="1161.0" y="55.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0</text>
+<text x="1186" y="55" font-size="12" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">真实坏体验（contract 失败 / 手测）</text>
+<rect x="1144" y="60" width="34" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="1161.0" y="75.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1</text>
+<text x="1186" y="75" font-size="12" fill="#e2e8f0" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">目标差距（target 层，能力未达）</text>
+<rect x="24" y="114" width="1472" height="122" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="44" y="140" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">① 浏览器前端 · frontend/features/assistant（同源 SPA）</text>
+<rect x="44" y="154" width="230" height="62" rx="12" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.2"/>
+<text x="58" y="180" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">学习助手页 #/assistant</text>
+<text x="58" y="201" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">刷新后重新拉取配置</text>
+<rect x="314" y="154" width="330" height="62" rx="12" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.2"/>
+<text x="328" y="180" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">GET /api/assistant/config</text>
+<text x="328" y="201" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ { mode: agent, planner_mode: guided }</text>
+<rect x="684" y="154" width="320" height="62" rx="12" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.2"/>
+<text x="698" y="180" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">POST /api/assistant/turn</text>
+<text x="698" y="201" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">SSE 14 类帧 · 流式 node.delta</text>
+<rect x="1044" y="154" width="432" height="62" rx="12" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.2"/>
+<text x="1058" y="180" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">工具轨迹 · Markdown/KaTeX · 右栏资源</text>
+<text x="1058" y="201" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">按 plan / tool / artifact 事件渲染</text>
+<line x1="274" y1="185" x2="314" y2="185" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="644" y1="185" x2="684" y2="185" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="1004" y1="185" x2="1044" y2="185" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<rect x="24" y="252" width="1030" height="560" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="44" y="280" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">② LangGraph 编排 · backend/app/graph/assistant_graph.py</text>
+<text x="1036" y="280" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="end" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算上限：turns 6 · tools 5 · replans 2 · planner calls 3</text>
+<rect x="44" y="316" width="110" height="80" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="99" y="350" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">receive</text>
+<text x="99" y="372" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">消息 + 历史</text>
+<rect x="192" y="316" width="160" height="80" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="272" y="344" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">resolve_context</text>
+<text x="272" y="364" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">24 条原文 + 摘要</text>
+<text x="272" y="382" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ context_usage</text>
+<rect x="390" y="308" width="310" height="92" rx="12" fill="#fffbf5" stroke="#f59e0b" stroke-width="1.2"/>
+<text x="406" y="334" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">plan 规划</text>
+<text x="406" y="353" font-size="10.8" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">规则候选 → guided 工具白名单 → 必要时模型规划</text>
+<rect x="406" y="364" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="426.0" y="379.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-5</text>
+<rect x="451" y="364" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="471.0" y="379.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-1</text>
+<rect x="496" y="364" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="516.0" y="379.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-2</text>
+<rect x="541" y="364" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="561.0" y="379.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-3</text>
+<rect x="738" y="316" width="256" height="80" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="866" y="348" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">act 执行工具</text>
+<text x="866" y="370" font-size="10.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">ToolContext · 参数校验 · 超时 · 审计</text>
+<rect x="44" y="486" width="230" height="104" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="159" y="518" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">compose 流式成文</text>
+<text x="159" y="540" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">只读 observations / evidence</text>
+<text x="159" y="560" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">status = ok / partial / empty</text>
+<rect x="420" y="486" width="200" height="104" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="520" y="520" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">decide 循环判定</text>
+<text x="520" y="542" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">need_replan ?</text>
+<text x="520" y="562" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ plan : → compose</text>
+<rect x="760" y="486" width="234" height="104" rx="12" fill="#fffbf5" stroke="#f59e0b" stroke-width="1.2"/>
+<text x="877" y="518" font-size="13.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">observe ObservationPack</text>
+<text x="877" y="539" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算 3,000 字 · evidence 去重</text>
+<rect x="836" y="550" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="856.0" y="565.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-3</text>
+<rect x="390" y="676" width="250" height="80" rx="12" fill="#fffbf5" stroke="#f59e0b" stroke-width="1.2"/>
+<text x="515" y="708" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">verify 证据边界</text>
+<text x="515" y="728" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">cite_id / 资源 ID / 课程证据</text>
+<rect x="505" y="736" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="525.0" y="751.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-4</text>
+<rect x="690" y="676" width="240" height="80" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="810" y="710" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">finalize 摘要 / 落库</text>
+<text x="810" y="731" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">student_assistant_session</text>
+<circle cx="972" cy="716" r="24" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="972" y="721" font-size="11" fill="#334155" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">END</text>
+<line x1="154" y1="356" x2="192" y2="356" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="352" y1="356" x2="390" y2="356" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="700" y1="354" x2="738" y2="354" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="866" y1="396" x2="866" y2="486" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<text x="876" y="446" font-size="11" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">tool.result</text>
+<line x1="760" y1="538" x2="620" y2="538" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<text x="690" y="530" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">观察摘要</text>
+<line x1="520" y1="486" x2="520" y2="400" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<text x="530" y="452" font-size="11" fill="#b45309" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">need_replan（≤2 次 / ≤6 turns）</text>
+<line x1="420" y1="538" x2="274" y2="538" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<text x="347" y="530" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">结束循环</text>
+<polyline points="159,590 159,630 515,630 515,676" fill="none" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)" stroke-linejoin="round"/>
+<line x1="640" y1="716" x2="690" y2="716" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<line x1="930" y1="716" x2="948" y2="716" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow)"/>
+<polyline points="430,400 430,452 200,452 200,486" fill="none" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arrow)" stroke-dasharray="6 5" stroke-linejoin="round"/>
+<text x="290" y="444" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">plan = finalize / clarify 直通</text>
+<line x1="994" y1="356" x2="1070" y2="356" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="1032" y="342" font-size="10.5" fill="#2563eb" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">execute</text>
+<text x="1032" y="375" font-size="10" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">call_id</text>
+<rect x="1070" y="252" width="426" height="560" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="1090" y="280" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">③ 只读工具层 · AgentToolRegistry（7 个）</text>
+<text x="1090" y="301" font-size="11" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">guided：仅候选意图对应工具；clarification → 白名单为空</text>
+<rect x="1090" y="312" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="334" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">search_course_evidence</text>
+<text x="1102" y="354" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">检索教材证据 · 8s 超时</text>
+<rect x="1426" y="318" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="1446.0" y="333.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-4</text>
+<rect x="1090" y="372" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="394" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">get_course_map</text>
+<text x="1102" y="414" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">课程章节地图</text>
+<rect x="1426" y="378" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="1446.0" y="393.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-1</text>
+<rect x="1090" y="432" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="454" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">get_course_context</text>
+<text x="1102" y="474" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">知识点前置 / 公式</text>
+<rect x="1090" y="492" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="514" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">get_learning_snapshot</text>
+<text x="1102" y="534" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">学情 / 错题 / 掌握度</text>
+<rect x="1426" y="498" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="1446.0" y="513.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-2</text>
+<rect x="1381" y="498" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="1401.0" y="513.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-1</text>
+<rect x="1090" y="552" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="574" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">query_case_catalog</text>
+<text x="1102" y="594" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">教师案例目录</text>
+<rect x="1426" y="558" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="1446.0" y="573.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-2</text>
+<rect x="1090" y="612" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="634" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">get_case</text>
+<text x="1102" y="654" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">案例详情（目录唯一命中后续接）</text>
+<rect x="1426" y="618" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="1446.0" y="633.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-2</text>
+<rect x="1090" y="672" width="386" height="54" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="694" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">query_visualization_catalog</text>
+<text x="1102" y="714" font-size="10.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">可视化目录（含个人资产授权）</text>
+<rect x="1426" y="678" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="1446.0" y="693.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-2</text>
+<rect x="1381" y="678" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="1401.0" y="693.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-1</text>
+<rect x="1090" y="738" width="386" height="58" rx="9" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="1102" y="760" font-size="11" fill="#475569" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">act 单轮最多执行 3 个 planned_calls；总调用 ≤5</text>
+<text x="1102" y="779" font-size="11" fill="#475569" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">单工具投影 ≤1500 字；raw_result 不进入模型上下文</text>
+<rect x="24" y="828" width="1472" height="268" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="44" y="856" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">④ 问题索引（编号与上图中的角标对应）</text>
+<text x="1476" y="856" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="end" font-family="Microsoft YaHei, Segoe UI, sans-serif">调优顺序：P0-1 / P0-2 / P0-4 / P0-3 / P0-5 → P1-1 / P1-2 / P1-3</text>
+<rect x="44" y="872" width="700" height="38" rx="8" fill="#fff5f5" stroke="#fecaca" stroke-width="1.2"/>
+<rect x="54" y="880" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="74.0" y="895.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-1</text>
+<text x="120" y="896" font-size="12.2" fill="#7f1d1d" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">get_learning_snapshot：错题按作答重复 + 1450 字截断（手测 #5）</text>
+<rect x="44" y="914" width="700" height="38" rx="8" fill="#fff5f5" stroke="#fecaca" stroke-width="1.2"/>
+<rect x="54" y="922" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="74.0" y="937.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-2</text>
+<text x="120" y="938" font-size="12.2" fill="#7f1d1d" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">query_case_catalog：整句 / 简称不匹配 → 0 命中，不续接 get_case（手测 #3）</text>
+<rect x="44" y="956" width="700" height="38" rx="8" fill="#fff5f5" stroke="#fecaca" stroke-width="1.2"/>
+<rect x="54" y="964" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="74.0" y="979.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-3</text>
+<text x="120" y="980" font-size="12.2" fill="#7f1d1d" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">observe：观察截断被算作「能力未完成」→ status=partial（mix_03 / mix_08）</text>
+<rect x="44" y="998" width="700" height="38" rx="8" fill="#fff5f5" stroke="#fecaca" stroke-width="1.2"/>
+<rect x="54" y="1006" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="74.0" y="1021.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-4</text>
+<text x="120" y="1022" font-size="12.2" fill="#7f1d1d" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">search_course_evidence：整句检索 0 命中 → verify 清空回答（mix_05/06/07 等）</text>
+<rect x="44" y="1040" width="700" height="38" rx="8" fill="#fff5f5" stroke="#fecaca" stroke-width="1.2"/>
+<rect x="54" y="1048" width="40" height="19" rx="9.5" fill="#fee2e2" stroke="#ef4444" stroke-width="1"/>
+<text x="74.0" y="1063.325" font-size="10.5" fill="#b91c1c" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-5</text>
+<text x="120" y="1064" font-size="12.2" fill="#7f1d1d" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">plan：规划模型无工具 finalize → 无证据空回答（hid_02 抖动）</text>
+<rect x="764" y="872" width="712" height="38" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1.2"/>
+<rect x="774" y="880" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="794.0" y="895.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-1</text>
+<text x="840" y="896" font-size="12.2" fill="#78350f" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">detect_intent_candidates：口语化 / 隐藏语义只命中单意图 → guided 白名单缺项（col_01..08、tool_12）</text>
+<rect x="764" y="914" width="712" height="38" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1.2"/>
+<rect x="774" y="922" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="794.0" y="937.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-2</text>
+<text x="840" y="938" font-size="12.2" fill="#78350f" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">clarification 候选：allowed_tools=[] → 规划模型无法调用任何工具（hid_03/04/05/08、tool_12）</text>
+<rect x="764" y="956" width="712" height="38" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1.2"/>
+<rect x="774" y="964" width="40" height="19" rx="9.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="794.0" y="979.325" font-size="10.5" fill="#b45309" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-3</text>
+<text x="840" y="980" font-size="12.2" fill="#78350f" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">身份 / 寒暄仍落入 clarification → 多调 1 次规划模型，4–7s（chat_07..10，live 回答正常）</text>
+<rect x="764" y="1002" width="712" height="74" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="778" y="1026" font-size="12" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">说明：角标标在问题发生的节点或工具上；红色 = P0 真实坏体验，橙色 = P1 目标差距。</text>
+<text x="778" y="1048" font-size="12" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">完整问题、根因与调优方案见 docs/第四阶段D3-B-Agent调优记录.md；复跑评测：</text>
+<text x="778" y="1068" font-size="11.5" fill="#475569" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">python scripts/assistant_eval.py [--live ...] → output/assistant-eval-live.json</text>
+</svg>

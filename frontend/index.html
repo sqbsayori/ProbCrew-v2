@@ -16,52 +16,54 @@
 <body>
   <!-- ★ v2 不设 bootstrap.js —— 入口就是这个文件本身（docs/03 §5.1） -->
   <div class="app-shell" data-sidebar-collapsed="false">
-    <header class="app-topbar">
-      <a class="app-topbar__brand" href="#/home" aria-label="ProbCrew 首页">
-        <span class="app-brand__logo" aria-hidden="true">
-          <svg viewBox="0 0 32 32" fill="none">
-            <path d="M7 23.5 15.8 7l3.1 7.2 6.1 2.1L7 23.5Z" fill="currentColor" opacity=".2"/>
-            <circle cx="8" cy="24" r="3" fill="currentColor"/>
-            <circle cx="16" cy="7" r="3" fill="currentColor"/>
-            <circle cx="19" cy="15" r="2.4" fill="currentColor"/>
-            <circle cx="25" cy="17" r="2.4" fill="currentColor"/>
-            <path d="m9.7 21.6 4.8-12 2.7 5.5 5.2 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </span>
-        <span class="app-brand__copy">
-          <span class="app-brand__name">ProbCrew</span>
-          <span class="app-brand__tagline">概率论伴学空间</span>
-        </span>
-      </a>
-      <button class="app-icon-button" id="app-sidebar-toggle" type="button" aria-label="折叠侧栏" aria-controls="app-sidebar" aria-expanded="true" title="折叠侧栏">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-      </button>
-      <span class="app-topbar__spacer"></span>
-      <div class="app-account-wrap" id="app-account-wrap">
-        <button class="app-account-button" id="app-account-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-account-menu">
-          <span class="app-avatar" id="app-avatar">访</span>
-          <span class="app-account-copy">
-            <span class="app-account-name" id="app-account-name">未登录</span>
-            <span class="app-account-role" id="app-session">访问者</span>
-          </span>
-          <svg class="app-account-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="app-account-menu" id="app-account-menu" role="menu" hidden>
-          <div class="app-account-menu__meta" id="app-account-meta">当前账号</div>
-          <a class="app-account-menu__item" role="menuitem" href="#/profile">个人主页</a>
-          <a class="app-account-menu__item" role="menuitem" href="#/settings">设置</a>
-          <button class="app-account-menu__logout" id="app-logout" type="button" role="menuitem">退出登录</button>
-        </div>
-      </div>
-    </header>
-
     <aside class="app-sidebar" id="app-sidebar" aria-label="主导航">
+      <div class="app-sidebar__head">
+        <a class="app-sidebar__brand" href="#/home" aria-label="ProbCrew 首页">
+          <span class="app-brand__logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M7 23.5 15.8 7l3.1 7.2 6.1 2.1L7 23.5Z" fill="currentColor" opacity=".2"/>
+              <circle cx="8" cy="24" r="3" fill="currentColor"/>
+              <circle cx="16" cy="7" r="3" fill="currentColor"/>
+              <circle cx="19" cy="15" r="2.4" fill="currentColor"/>
+              <circle cx="25" cy="17" r="2.4" fill="currentColor"/>
+              <path d="m9.7 21.6 4.8-12 2.7 5.5 5.2 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="app-brand__copy">
+            <span class="app-brand__name">ProbCrew</span>
+            <span class="app-brand__tagline">概率论伴学空间</span>
+          </span>
+        </a>
+        <button class="app-icon-button app-sidebar__toggle" id="app-sidebar-toggle" type="button" aria-label="折叠侧栏" aria-controls="app-sidebar" aria-expanded="true" title="折叠侧栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
       <nav>
         <ul class="app-nav" id="app-nav"></ul>
       </nav>
-      <div class="app-sidebar__foot">概率论与数理统计 · 课程学习空间</div>
+      <div class="app-sidebar__account">
+        <div class="app-account-wrap" id="app-account-wrap">
+          <button class="app-account-button" id="app-account-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-account-menu">
+            <span class="app-avatar" id="app-avatar">访</span>
+            <span class="app-account-copy">
+              <span class="app-account-name" id="app-account-name">未登录</span>
+              <span class="app-account-role" id="app-session">访问者</span>
+            </span>
+            <svg class="app-account-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 10 4-4 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="app-account-menu" id="app-account-menu" role="menu" hidden>
+            <div class="app-account-menu__meta" id="app-account-meta">当前账号</div>
+            <a class="app-account-menu__item" role="menuitem" href="#/profile">个人主页</a>
+            <a class="app-account-menu__item" role="menuitem" href="#/settings">设置</a>
+            <button class="app-account-menu__logout" id="app-logout" type="button" role="menuitem">退出登录</button>
+          </div>
+        </div>
+      </div>
       <div class="app-sidebar__resizer" id="app-sidebar-resizer" role="separator" tabindex="0" aria-label="调整侧栏宽度" aria-orientation="vertical" title="拖动或使用方向键调整"></div>
     </aside>
+    <button class="app-sidebar-fab" id="app-sidebar-fab" type="button" aria-label="打开主导航" aria-controls="app-sidebar" aria-expanded="false" title="打开主导航">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
     <div class="app-sidebar-backdrop" id="app-sidebar-backdrop" aria-hidden="true"></div>
 
     <!-- ★ DOM 挂载点：外壳唯一渲染目标（docs/03 §5.1） -->
@@ -120,6 +122,7 @@
     const navList = qs('#app-nav')
     const sidebar = qs('#app-sidebar')
     const sidebarToggle = qs('#app-sidebar-toggle')
+    const sidebarFab = qs('#app-sidebar-fab')
     const sidebarResizer = qs('#app-sidebar-resizer')
     const sidebarBackdrop = qs('#app-sidebar-backdrop')
     const accountWrap = qs('#app-account-wrap')
@@ -173,6 +176,11 @@
       sidebarToggle.setAttribute('aria-expanded', String(expanded))
       sidebarToggle.setAttribute('aria-label', expanded ? '收起侧栏' : '展开侧栏')
       sidebarToggle.title = expanded ? '收起侧栏' : '展开侧栏'
+      if (sidebarFab) {
+        sidebarFab.setAttribute('aria-expanded', String(drawerOpen))
+        sidebarFab.setAttribute('aria-label', drawerOpen ? '关闭主导航' : '打开主导航')
+        sidebarFab.title = drawerOpen ? '关闭主导航' : '打开主导航'
+      }
     }
 
     function setSidebarCollapsed(next, { persist = true } = {}) {
@@ -254,6 +262,10 @@
       if (mobileShell.matches) setSidebarDrawer(shell.dataset.sidebarDrawerOpen !== 'true')
       else setSidebarCollapsed(shell.dataset.sidebarCollapsed !== 'true')
     })
+    sidebarFab?.addEventListener('click', () => {
+      closeAccountMenu()
+      if (mobileShell.matches) setSidebarDrawer(true)
+    })
     sidebarBackdrop.addEventListener('click', () => setSidebarDrawer(false))
     accountButton.addEventListener('click', () => setAccountMenu(accountMenu.hidden))
     accountMenu.addEventListener('click', (event) => {
@@ -273,7 +285,8 @@
       if (!accountMenu.hidden) closeAccountMenu({ restoreFocus: true })
       else if (shell.dataset.sidebarDrawerOpen === 'true') {
         setSidebarDrawer(false)
-        sidebarToggle.focus()
+        const focusTarget = mobileShell.matches ? sidebarFab : sidebarToggle
+        focusTarget?.focus()
       }
     })
     mobileShell.addEventListener('change', () => {

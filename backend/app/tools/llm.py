@@ -77,7 +77,9 @@ _FORBIDDEN_PAYLOAD_KEYS: tuple[str, ...] = (
 )
 
 _ALLOWED_ROLES = frozenset({"system", "user", "assistant"})
-_MESSAGE_CONTENT_MAX = 8000  # 与 `qa-log.schema.json` 的 answer 上界同量级
+#: 单条消息字符上界；真正的上下文预算由 `graph/context_manager.py` 按 token 控制。
+#: 该值需覆盖 16K 窗口下的完整 Agent compose 载荷，避免长会话被误判为 invalid_request。
+_MESSAGE_CONTENT_MAX = 131072
 
 
 class PayloadRejected(RuntimeError):
@@ -400,9 +402,12 @@ def call_model_stream(
         transport(request, timeout_s=timeout_s, max_bytes=MAX_RESPONSE_BYTES, on_delta=emit)
     except StreamUnsupported as exc:
         return ToolResult(ok=False, reason=str(exc) or "stream_unavailable")
+    except urllib.error.HTTPError as exc:
+        reason = "stream_interrupted" if chunks else (_code_for_status(int(exc.code)) or MODEL_UNREACHABLE)
+        return ToolResult(ok=False, reason=reason, value={"text": "".join(chunks)})
     except EgressRejected:
         return ToolResult(ok=False, reason=MODEL_UNREACHABLE, value={"text": "".join(chunks)})
-    except (OSError, TimeoutError, urllib.error.URLError, urllib.error.HTTPError):
+    except (OSError, TimeoutError, urllib.error.URLError):
         reason = "stream_interrupted" if chunks else MODEL_UNREACHABLE
         return ToolResult(ok=False, reason=reason, value={"text": "".join(chunks)})
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError):

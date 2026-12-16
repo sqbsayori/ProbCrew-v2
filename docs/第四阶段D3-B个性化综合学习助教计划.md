@@ -1102,6 +1102,9 @@ receive
 
 **实施状态（2026-12-14）**：✅ 完成。已实现 `ASSISTANT_PLANNER_MODE=strict|guided|adaptive`，Agent 模式默认 guided；规则分别识别课程、学情、计划、案例、可视化、测验和混合意图，高置信度任务由规则直接组合，guided 模型只能在意图候选工具集内规划，adaptive 才能选择完整 7 个只读工具。单轮最多 3 次规划模型调用，首次非法 JSON/契约允许一次修复；支持 ObservationPack 驱动的规则续规划、案例目录唯一命中后读取详情、部分失败返回 partial、无模型确定性降级。工具观察合并为不超过 3,000 字的紧凑包，Evidence 去重；回答继续执行引用和案例/可视化资源 ID 边界校验。`assistant.schema.json` 升至 v1.9，`events.schema.json` 升至 v1.8，事件仍为 14 类；`GET /api/assistant/config` 返回 `planner_mode`，不新增数据库表或 HTTP path。前端工具轨迹显示确定性任务摘要并随本地历史保存。验证读数：完整后端 478 passed（含固定规划评测 39 passed）；前端 34 passed；非 vendor 前端 JS 语法检查通过；官方门禁 29 / 0 / 0。
 
+> 2026-12-16 统一 TaskPlan 重构后：`ASSISTANT_PLANNER_MODE` 收敛为 `strict | guided`；guided 的所有非纯社交工具任务走统一任务计划循环，规则只作 hints，`strict` / 无端点走确定性 Planner Adapter；详见《D3-B-Agent 调优记录》的「编排层统一 TaskPlan 重构」。
+
+
 ### D3-B6.6 · Agent 前端工作区收口（首版已完成）
 
 > **优先级（2026-12-09 提案）：B6.5 后、B7 前。** B6 已完成 Agent 运行时和最小 SSE 消费，但正式学习助手仍保留独立的对话 DOM、状态逻辑和样式，没有复用组件预览页已经验证的聊天壳、工具轨迹、Artifact 卡和侧栏结构。本阶段先收口前端，再进入 Journey 和画像，避免继续在现有单文件实现上叠加能力。B6.6.0 为零行为变更的结构盘点，可在 B6.5 前单独执行；B6.6.1～B6.6.4 在 B6.5 的工具轨迹字段稳定后实施。
@@ -1231,6 +1234,15 @@ frontend/features/assistant/
 - 不提供历史会话列表；新对话创建新 session，旧摘要保留但不进入默认上下文。
 
 **实施状态（2026-12-14）**：✅ 完成。完整后端 485 passed；上下文专项测试 6 passed；前端 35 passed；非 vendor 前端 JS 语法检查通过；官方门禁 29 / 0 / 0。
+### D3-B6.8 · Agent 模式切流与分层测评集
+
+> 2026-12-15 决策：legacy 后续由 Agent 全面替代，不再为 legacy 补意图规则或求解模板；后续质量调优只针对 Agent 模式。
+
+- 正式服务启用 `ASSISTANT_MODE=agent`（`ASSISTANT_PLANNER_MODE=guided`），启动日志打印当前学习助手模式，便于确认切流生效。
+- 新增 `content/eval/assistant/cases.json`：48 条消息级用例，覆盖五层能力（正常交流、调用工具、混合任务、口语化混合任务、隐藏语义）；每条含 `rule`（离线规则期望）与 `live`（在线 Agent 期望），并分 `contract`（当前基线）与 `target`（目标差距）两层。
+- 新增 `scripts/assistant_eval.py`：离线规则评测（不触网，可用于 CI）与 `--live` 在线 SSE 评测（校验意图、工具调用、终态、引用检查与延迟）；报告不回显回答正文与凭据。
+- 新增 `backend/tests/test_assistant_eval.py`：守测评集结构、离线 contract 基线与在线判分逻辑。
+- 当前读数（2026-12-15）：离线 contract 32/32 通过；target 差距 16 条（正常交流身份类 4、课程地图 1、口语化混合 6、隐藏语义 5），作为下一轮 Agent 调优输入。
 ### Journey 与个性化轨道（D3-B7～D3-B8）
 
 ### D3-B7 · Course Journey

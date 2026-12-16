@@ -1,5 +1,6 @@
 /** 学习助手消息、回答和历史记录渲染。 */
 import { el } from '../../core/dom.js'
+import { modelWarningMessage } from './model-status.js'
 import { agentMessage, agentToolTrace } from '../../components/agent-chat.js'
 import {
   assistantArtifactList,
@@ -12,12 +13,8 @@ import {
 export const CITATION_REJECTED = '回答未通过课程引用校验，不能作为有依据的课程回答展示。'
 
 function modelWarning(state) {
-  if (!['unavailable', 'stream_unavailable', 'stream_interrupted'].includes(state.modelStatus)) return null
-  const message = state.modelStatus === 'stream_interrupted'
-    ? '模型回答中途中断，已保留已生成内容；可重新提问或查看工具证据。'
-    : state.modelStatus === 'stream_unavailable'
-      ? '当前模型不支持流式输出，已完整返回回答。'
-      : '当前模型不可用，已切换为课程检索。'
+  const message = modelWarningMessage(state.modelStatus, state.modelError)
+  if (!message) return null
   const box = notice({ message, tone: 'warn' })
   box.append(el('a', { class: 'assistant-model-warning__link', href: '#/settings?tab=model', text: '前往模型设置' }))
   return box
@@ -78,7 +75,8 @@ export function renderAnswer(state) {
     ].filter(Boolean))
   }
   if (state.phase === 'citation_rejected') {
-    return notice({ message: CITATION_REJECTED, tone: 'danger' })
+    const detail = state.verification?.checks?.find((check) => check && check.passed === false)?.detail
+    return notice({ message: detail || CITATION_REJECTED, tone: 'danger' })
   }
   if (state.phase === 'error') {
     return el('div', { class: 'assistant__answer' }, [
@@ -103,6 +101,22 @@ export function renderAnswer(state) {
   ].filter(Boolean))
 }
 
+function visibleArtifacts(artifacts) {
+  return (Array.isArray(artifacts) ? artifacts : []).filter((artifact) => artifact?.artifact_kind !== 'evidence')
+}
+
+function evidenceLink(artifacts, onOpenEvidence) {
+  const evidence = (Array.isArray(artifacts) ? artifacts : []).filter((artifact) => artifact?.artifact_kind === 'evidence')
+  if (!evidence.length) return null
+  const count = evidence.reduce((total, artifact) => total + (Array.isArray(artifact?.payload?.items) ? artifact.payload.items.length : 0), 0)
+  return el('button', {
+    class: 'assistant__evidence-link',
+    type: 'button',
+    text: `查看引用证据（${count} 条）`,
+    onclick: () => onOpenEvidence?.(evidence[0], evidence),
+  })
+}
+
 export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = {}) {
   if (state.phase === 'idle') return null
   return agentMessage({
@@ -112,10 +126,11 @@ export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = 
     children: [
       agentToolTrace({ trace: state.trace, plan: state.plan, running: state.phase === 'searching' || state.phase === 'generating' }),
       renderAnswer(state),
-      assistantArtifactList(state.artifacts, {
+      assistantArtifactList(visibleArtifacts(state.artifacts), {
         onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, state.artifacts),
         onOpenArtifact: (artifact, resource) => onOpenArtifact?.(artifact, state.artifacts, resource),
       }),
+      evidenceLink(state.artifacts, onOpenEvidence),
     ],
   })
 }
@@ -128,13 +143,14 @@ export function historyView(history, { onOpenEvidence, onOpenArtifact } = {}) {
       role: 'assistant',
       meta: '学习助手',
       children: [
-        modelWarning({ modelStatus: turn.modelStatus }),
+        modelWarning({ modelStatus: turn.modelStatus, modelError: turn.modelError }),
         agentToolTrace({ trace: turn.trace, plan: turn.plan, running: false }),
         turn.answer ? el('div', { class: 'assistant__answer-body' }, [renderMixedMath(turn.answer)]) : el('p', { text: historyFallback(turn.status) }),
-        assistantArtifactList(turn.artifacts, {
+        assistantArtifactList(visibleArtifacts(turn.artifacts), {
           onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, turn.artifacts),
           onOpenArtifact: (artifact, resource) => onOpenArtifact?.(artifact, turn.artifacts, resource),
         }),
+        evidenceLink(turn.artifacts, onOpenEvidence),
         el('p', { class: 'assistant__note', text: historyStatus(turn) }),
       ].filter(Boolean),
     }),

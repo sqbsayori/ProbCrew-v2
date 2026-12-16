@@ -333,6 +333,7 @@ def main() -> None:
             sys.stderr.write(f"  - {violation}\n")
         raise SystemExit(REFUSE_EXIT_CODE) from exc
     print(describe_deployment(deployment), flush=True)
+    print(f"学习助手模式：{settings.assistant_mode}（规划模式：{settings.assistant_planner_mode}）", flush=True)
     # ★ 审计日志（R-O）：跑业务前先挂上 handler —— 否则 `core/logging.log_action` 会当场拒绝写入
     #   （不接受「静默丢日志」，docs/02 §1.4 规则 1 · ADR-0005）。
     setup_logging(settings.log_dir)
@@ -343,3 +344,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

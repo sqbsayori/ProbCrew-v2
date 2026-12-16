@@ -182,6 +182,18 @@ def test_personal_recall_requires_consent_or_one_time_selection(client):
         conn.close()
 
 
+def test_auto_catalog_empty_does_not_become_personal_assets_disabled(client):
+    user_id = _seed("viz_catalog_empty")
+    conn = db.initialize()
+    try:
+        result = visualization.query_visualization_catalog(conn, user_id, scope="auto", query="先看错题再推荐可视化", limit=3)
+        assert result["status"] == "empty"
+        assert result["items"] == []
+        assert result["personal_status"] == "personal_assets_disabled"
+    finally:
+        conn.close()
+
+
 def test_agent_catalog_query_keeps_standard_first_and_returns_compact_items(client):
     user_id = _seed("viz_catalog_query")
     conn = db.initialize()

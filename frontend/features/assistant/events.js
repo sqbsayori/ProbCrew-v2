@@ -10,8 +10,14 @@ function resultCount(data) {
   return null
 }
 
-function traceItem(state, callId) {
-  return (state.trace || []).find((item) => item.call_id && item.call_id === callId) || null
+function traceItem(state, callId, tool) {
+  const items = state.trace || []
+  if (callId) {
+    const matched = items.find((item) => item.call_id && item.call_id === callId)
+    if (matched) return matched
+  }
+  if (!tool) return null
+  return [...items].reverse().find((item) => item.tool === tool && item.status === 'running') || null
 }
 
 export function recordFrame(state, frame) {
@@ -76,7 +82,7 @@ export function recordFrame(state, frame) {
 
   if (frame.type === 'tool.result') {
     const callId = String(payload.call_id || '')
-    const item = traceItem(state, callId)
+    const item = traceItem(state, callId, payload.tool)
     if (item) {
       item.status = payload.ok ? 'ok' : 'failed'
       item.duration_ms = Number.isFinite(Number(payload.duration_ms)) ? Number(payload.duration_ms) : null

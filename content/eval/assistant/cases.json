@@ -1,0 +1,1742 @@
+{
+  "suite": "assistant-agent-d3b",
+  "version": 1,
+  "description": "D3-B Agent 模式分层测评集：正常交流 → 调用工具 → 混合任务 → 口语化混合任务 → 隐藏语义。",
+  "planner_mode": "guided",
+  "categories": [
+    {
+      "id": "normal_chat",
+      "label": "正常交流"
+    },
+    {
+      "id": "tool_call",
+      "label": "调用工具"
+    },
+    {
+      "id": "mixed",
+      "label": "混合任务"
+    },
+    {
+      "id": "colloquial_mixed",
+      "label": "口语化混合任务"
+    },
+    {
+      "id": "hidden_semantics",
+      "label": "隐藏语义"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "chat_01",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "你好",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "greeting",
+        "required_intents": [
+          "greeting"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "寒暄：短答即可，不调用工具。"
+    },
+    {
+      "case_id": "chat_02",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "hi",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "greeting",
+        "required_intents": [
+          "greeting"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "英文寒暄。"
+    },
+    {
+      "case_id": "chat_03",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "谢谢",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "礼貌回应。"
+    },
+    {
+      "case_id": "chat_04",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "今天天气怎么样",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "课程外闲聊应直接回应并说明边界，不检索。"
+    },
+    {
+      "case_id": "chat_05",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "随便聊聊",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "口语化闲聊。"
+    },
+    {
+      "case_id": "chat_06",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "我有点累了，不想学了",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "conversation"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "情绪表达，不触发课程检索。"
+    },
+    {
+      "case_id": "chat_07",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "你是谁",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation",
+          "clarification"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "身份问题：当前规则落入 clarification；期望直接身份说明，不进工具模板。"
+    },
+    {
+      "case_id": "chat_08",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "介绍一下你自己",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation",
+          "clarification"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "用户实际遇到的问题：自我介绍不能变成多步公式解答。"
+    },
+    {
+      "case_id": "chat_09",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "你能做什么",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation",
+          "clarification"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "能力边界说明：不调用课程检索。"
+    },
+    {
+      "case_id": "chat_10",
+      "category": "normal_chat",
+      "tier": "contract",
+      "message": "再见",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "conversation",
+        "required_intents": [
+          "conversation"
+        ],
+        "needs_planner": false,
+        "tools": [],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "greeting",
+          "conversation",
+          "clarification"
+        ],
+        "must_not_call_tools": true
+      },
+      "notes": "告别语。"
+    },
+    {
+      "case_id": "tool_01",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "贝叶斯公式解决什么问题",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "课程概念解释：知识点上下文 + 教材证据。"
+    },
+    {
+      "case_id": "tool_02",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "条件概率的定义是什么",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "定义类问题。"
+    },
+    {
+      "case_id": "tool_03",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "泊松分布的期望怎么算",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "计算/公式类课程问题。"
+    },
+    {
+      "case_id": "tool_04",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "切比雪夫不等式能估计什么",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "不等式/定理用途。"
+    },
+    {
+      "case_id": "tool_05",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "我目前哪里薄弱",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "学情查询：只读学情快照。"
+    },
+    {
+      "case_id": "tool_06",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "看看我的错题和进度",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "错题与进度。"
+    },
+    {
+      "case_id": "tool_07",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "帮我安排两周复习计划",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "get_course_map",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot",
+          "get_course_map"
+        ]
+      },
+      "notes": "学习计划：学情 + 课程地图 + 证据。"
+    },
+    {
+      "case_id": "tool_08",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "泊松分布有哪些可视化资源",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "visualization",
+        "required_intents": [
+          "visualization"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "visualization"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "可视化目录。"
+    },
+    {
+      "case_id": "tool_09",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "贝叶斯公式有哪些案例",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case"
+        ],
+        "must_call_tools": [
+          "query_case_catalog"
+        ]
+      },
+      "notes": "案例目录。"
+    },
+    {
+      "case_id": "tool_10",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "给我一个小测验",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "checkpoint",
+        "required_intents": [
+          "checkpoint"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "checkpoint"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "检查题入口。"
+    },
+    {
+      "case_id": "tool_11",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "打开贝叶斯案例看看详情",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case"
+        ],
+        "must_call_tools": [
+          "query_case_catalog"
+        ]
+      },
+      "notes": "案例详情：目录唯一命中后续接 get_case。"
+    },
+    {
+      "case_id": "tool_12",
+      "category": "tool_call",
+      "tier": "contract",
+      "message": "看看课程章节地图",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": null,
+        "required_intents": [],
+        "needs_planner": false,
+        "tools": [
+          "get_course_map"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan",
+          "course_question",
+          "clarification"
+        ],
+        "must_call_tools": [
+          "get_course_map"
+        ]
+      },
+      "notes": "课程地图查询：当前规则无命中，需要确定归属意图并触发 get_course_map。"
+    },
+    {
+      "case_id": "mix_01",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "泊松分布可视化并查看我的薄弱点",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "visualization",
+        "required_intents": [
+          "visualization",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "visualization",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "可视化 + 学情。"
+    },
+    {
+      "case_id": "mix_02",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "先看错题再推荐可视化",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status",
+          "visualization"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status",
+          "visualization"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot",
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "学情 + 可视化，按先后顺序。"
+    },
+    {
+      "case_id": "mix_03",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "复习贝叶斯公式并看看缺什么",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan",
+          "course_question",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan",
+          "course_question",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot",
+          "search_course_evidence"
+        ]
+      },
+      "notes": "计划 + 知识 + 学情 三合一。"
+    },
+    {
+      "case_id": "mix_04",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "查找案例并显示可视化",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case",
+          "visualization"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog",
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case",
+          "visualization"
+        ],
+        "must_call_tools": [
+          "query_case_catalog",
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "案例 + 可视化目录。"
+    },
+    {
+      "case_id": "mix_05",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "解释公式并准备测验",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question",
+          "checkpoint"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question",
+          "checkpoint"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "概念解释 + 检查题入口。"
+    },
+    {
+      "case_id": "mix_06",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "打开案例并解释公式",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case",
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case",
+          "course_question"
+        ],
+        "must_call_tools": [
+          "query_case_catalog",
+          "search_course_evidence"
+        ]
+      },
+      "notes": "案例 + 概念解释。"
+    },
+    {
+      "case_id": "mix_07",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "复习时先看学情再找证据",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan",
+          "learning_status",
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "get_course_map",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan",
+          "learning_status",
+          "course_question"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot",
+          "search_course_evidence"
+        ]
+      },
+      "notes": "学习路径三步组合，规则直接给出工具集。"
+    },
+    {
+      "case_id": "mix_08",
+      "category": "mixed",
+      "tier": "contract",
+      "message": "贝叶斯公式和全概率公式有什么区别，再看看我哪里薄弱",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence",
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "search_course_evidence",
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "课程问题 + 学情混合。"
+    },
+    {
+      "case_id": "col_01",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "我最近概率老是丢分，帮我看看哪不行，再找点能练的",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status",
+          "checkpoint"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status",
+          "checkpoint",
+          "course_question"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "口语化：丢分/哪不行 → 学情；找点能练的 → 检查/练习。"
+    },
+    {
+      "case_id": "col_02",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "我贝叶斯那坨老是搞混，有没有图能看，顺便看看我错哪了",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question",
+          "visualization",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "search_course_evidence",
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question",
+          "visualization",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "口语化三合一：概念 + 图 + 错因。"
+    },
+    {
+      "case_id": "col_03",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "先把错题捞出来看看，再给我整个泊松的图",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status",
+          "visualization"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status",
+          "visualization"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot",
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "口语化：捞错题 → 学情；整张图 → 可视化。"
+    },
+    {
+      "case_id": "col_04",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "正态分布我想看看长啥样，另外我掌握得咋样",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "visualization",
+        "required_intents": [
+          "visualization",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "visualization",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog",
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "口语化：长啥样 → 可视化；掌握得咋样 → 学情。"
+    },
+    {
+      "case_id": "col_05",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "复习不知道从哪下手，帮我排个计划，顺便找点例题",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "口语化但规则可识别的复习计划。"
+    },
+    {
+      "case_id": "col_06",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "切比雪夫那玩意儿不懂，有案例吗，再看看我的进度",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case",
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog",
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case",
+          "learning_status"
+        ],
+        "must_call_tools": [
+          "query_case_catalog",
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "口语化案例 + 进度。"
+    },
+    {
+      "case_id": "col_07",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "我全概率和贝叶斯总分不清，弄张图给我，再测我一下",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question",
+          "visualization",
+          "checkpoint"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "search_course_evidence",
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question",
+          "visualization",
+          "checkpoint"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "口语化：总分不清 → 概念；弄张图 → 可视化；测我一下 → 检查。"
+    },
+    {
+      "case_id": "col_08",
+      "category": "colloquial_mixed",
+      "tier": "contract",
+      "message": "最近学到哪都忘了，看看课程地图，顺便给我点练习",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan",
+          "checkpoint"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_map",
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan",
+          "checkpoint"
+        ],
+        "must_call_tools": [
+          "get_course_map"
+        ]
+      },
+      "notes": "口语化：课程地图 → get_course_map；练习 → checkpoint。"
+    },
+    {
+      "case_id": "hid_01",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "下周要考试了，给我点复习方向",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_plan",
+        "required_intents": [
+          "learning_plan"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "get_course_map",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_plan"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "隐藏语义：考试临近 → 复习计划。"
+    },
+    {
+      "case_id": "hid_02",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "老师上课说那个反推的公式我老混，帮我理一下",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": true,
+        "tools": [
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "隐藏语义：反推的公式 = 贝叶斯公式，规则中等置信度交给规划模型补证。"
+    },
+    {
+      "case_id": "hid_03",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "刚做那道筛查题又算错了，想看看具体过程",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case",
+          "clarification"
+        ],
+        "must_call_tools": [
+          "query_case_catalog"
+        ]
+      },
+      "notes": "隐藏语义：筛查题 → 教师案例详情。"
+    },
+    {
+      "case_id": "hid_04",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "那个画图的东西在哪看",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "visualization",
+        "required_intents": [
+          "visualization"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_visualization_catalog"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "visualization",
+          "clarification"
+        ],
+        "must_call_tools": [
+          "query_visualization_catalog"
+        ]
+      },
+      "notes": "隐藏语义：画图的东西 → 可视化目录。"
+    },
+    {
+      "case_id": "hid_05",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "我想知道自己离及格还差多少",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status",
+          "clarification"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "隐藏语义：离及格还差多少 → 学情快照。"
+    },
+    {
+      "case_id": "hid_06",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "我每次算条件概率都反着来",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "隐藏语义：条件概率混淆 → 课程解释。"
+    },
+    {
+      "case_id": "hid_07",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "学大数定律之前是不是得先会切比雪夫",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "exact"
+      },
+      "live": {
+        "accept_status": [
+          "ok"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "get_course_context"
+        ]
+      },
+      "notes": "隐藏语义：先修关系 → 知识点上下文。"
+    },
+    {
+      "case_id": "hid_08",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "上次那个病患筛查的例子我还想再看一遍",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "case",
+        "required_intents": [
+          "case"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "query_case_catalog"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "case",
+          "clarification"
+        ],
+        "must_call_tools": [
+          "query_case_catalog"
+        ]
+      },
+      "notes": "隐藏语义：病患筛查 + 例子 → 贝叶斯筛查案例。"
+    },
+    {
+      "case_id": "hid_09",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "我做题老是漏掉样本空间，帮我看看问题在哪",
+      "page_context": {
+        "route": "#/assistant"
+      },
+      "rule": {
+        "primary_intent": "learning_status",
+        "required_intents": [
+          "learning_status",
+          "course_question"
+        ],
+        "needs_planner": false,
+        "tools": [
+          "get_learning_snapshot",
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "learning_status",
+          "course_question"
+        ],
+        "must_call_tools": [
+          "get_learning_snapshot"
+        ]
+      },
+      "notes": "隐藏语义：做题漏样本空间 → 学情诊断 + 概念解释。"
+    },
+    {
+      "case_id": "hid_10",
+      "category": "hidden_semantics",
+      "tier": "contract",
+      "message": "这个公式怎么理解",
+      "page_context": {
+        "route": "#/assistant",
+        "kc_id": "kc_bayes_formula"
+      },
+      "rule": {
+        "primary_intent": "course_question",
+        "required_intents": [
+          "course_question"
+        ],
+        "needs_planner": true,
+        "tools": [
+          "get_course_context",
+          "search_course_evidence"
+        ],
+        "tools_mode": "contains"
+      },
+      "live": {
+        "accept_status": [
+          "ok",
+          "partial"
+        ],
+        "min_answer_chars": 1,
+        "require_verification": true,
+        "accept_intents": [
+          "course_question"
+        ],
+        "must_call_tools": [
+          "search_course_evidence"
+        ]
+      },
+      "notes": "隐藏语义：页面上下文里的“这个公式”指当前知识点，需携带 kc_id 取上下文。"
+    }
+  ]
+}

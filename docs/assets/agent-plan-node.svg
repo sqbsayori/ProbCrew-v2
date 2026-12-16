@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1660" viewBox="0 0 1600 1660">
+<defs>
+  <marker id="arrow-64748b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/></marker>
+  <marker id="arrow-2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/></marker>
+  <marker id="arrow-d97706" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d97706"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1660" rx="0" fill="#f5f7fb" stroke="#f5f7fb" stroke-width="1.2"/>
+<rect x="0" y="0" width="1600" height="96" rx="0" fill="#0f172a" stroke="#0f172a" stroke-width="1.2"/>
+<text x="36" y="42" font-size="25" fill="#ffffff" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">Agent 规划节点（plan）设计图 · D3-B 学习助手</text>
+<text x="36" y="72" font-size="12.5" fill="#cbd5e1" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">候选意图 → 模式 / 白名单 → 直接决策 · 模型规划 → validate_decision → 计划输出；observe → decide 触发 replan 时回到本节点（2026-12-16 现状，含 P0-4 重规划修复）</text>
+<rect x="24" y="110" width="392" height="440" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="42" y="138" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">① 输入 Inputs（plan 拿到什么）</text>
+<text x="42" y="168" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">message：用户问题（≤4000 字）</text>
+<text x="42" y="189" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">page_context：route / kc_id / problem_id / asset_id</text>
+<text x="42" y="210" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">history：最近 24 条原文（planner 只给最后 4 条）</text>
+<text x="42" y="231" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">session summary：goal / topics / unresolved /</text>
+<text x="42" y="252" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　evidence_ids / resource_ids / completed_tasks</text>
+<text x="42" y="273" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">observations + replan{reason, pending}：仅重规划</text>
+<text x="42" y="294" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">runtime：planner_mode ∈ strict|guided|adaptive</text>
+<text x="42" y="315" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　　endpoint · credential（模型配置）</text>
+<text x="42" y="336" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">budget：turns_used · replans_used ·</text>
+<text x="42" y="357" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　　planner_calls_used · tool_calls_used</text>
+<text x="42" y="378" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">state.intent_candidates：重规划复用首轮候选</text>
+<text x="42" y="399" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">tools：7 个只读工具注册表（白名单从中取）</text>
+<rect x="432" y="110" width="592" height="440" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="450" y="138" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">② 意图候选 detect_intent_candidates(message, page_context)</text>
+<text x="450" y="162" font-size="11.5" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">输出 ≤3 个 IntentCandidate{intent, confidence(high|medium|low), position}</text>
+<text x="450" y="192" font-size="11.5" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">actionable（需要工具落地 → 有 CANDIDATE_TOOLS）</text>
+<rect x="450" y="202" width="104" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="502.0" y="218.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">course_question</text>
+<rect x="560" y="202" width="101" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="610.5" y="218.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">learning_status</text>
+<rect x="667" y="202" width="86" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="710.0" y="218.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">learning_plan</text>
+<rect x="450" y="230" width="40" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="470.0" y="246.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">case</text>
+<rect x="496" y="230" width="84" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="538.0" y="246.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">visualization</text>
+<rect x="586" y="230" width="74" height="21" rx="10" fill="#eef4ff" stroke="#93b4f5" stroke-width="1"/>
+<text x="623.0" y="246.275" font-size="10.5" fill="#1d4ed8" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">checkpoint</text>
+<text x="450" y="280" font-size="11.5" fill="#475569" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">非动作 / 安全兜底（无工具或澄清）</text>
+<rect x="450" y="290" width="61" height="21" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="480.5" y="306.275" font-size="10.5" fill="#334155" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">greeting</text>
+<rect x="517" y="290" width="86" height="21" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="560.0" y="306.275" font-size="10.5" fill="#334155" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">conversation</text>
+<rect x="609" y="290" width="68" height="21" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="643.0" y="306.275" font-size="10.5" fill="#334155" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">unrelated</text>
+<rect x="683" y="290" width="84" height="21" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="725.0" y="306.275" font-size="10.5" fill="#334155" font-weight="700" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">clarification</text>
+<text x="450" y="346" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">规则：关键词词典 + 知识树节点名；按在消息中最早出现位置排序</text>
+<text x="450" y="365" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">无 actionable → conversation / greeting；再无 → clarification</text>
+<text x="450" y="384" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">重规划不重新识别：直接复用 state.intent_candidates</text>
+<text x="450" y="403" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">confidence 影响 requires_model_planner（见 ③）</text>
+<text x="450" y="440" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">CANDIDATE_TOOLS 工具映射见 ③ 底部</text>
+<rect x="1040" y="110" width="536" height="440" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="1058" y="138" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">③ 模式与工具白名单</text>
+<text x="1058" y="164" font-size="11.5" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">planner_mode（决定是否请规划模型；默认 guided）</text>
+<text x="1058" y="183" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">strict：不调规划模型；白名单 = 候选意图对应工具</text>
+<text x="1058" y="202" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">guided：高置信规则直通；低/中置信、clarification、</text>
+<text x="1058" y="221" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　unrelated 才调模型；白名单 = 候选意图工具并集</text>
+<text x="1058" y="240" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">adaptive：需要模型规划时白名单 = 全部 7 个只读工具</text>
+<line x1="1058" y1="276" x2="1560" y2="276" stroke="#e2e8f0"/>
+<text x="1058" y="296" font-size="11.2" fill="#334155" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">requires_model_planner(candidates, mode)</text>
+<text x="1058" y="315" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">strict → false；candidates[0] ∈ {clarification, unrelated} → true</text>
+<text x="1058" y="334" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">candidates[0] ∈ {conversation, greeting} → false</text>
+<text x="1058" y="353" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">任一候选 confidence ≠ high → true；否则 false</text>
+<line x1="1058" y1="360" x2="1560" y2="360" stroke="#e2e8f0"/>
+<text x="1058" y="384" font-size="11.5" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">CANDIDATE_TOOLS（guided / strict 的白名单来源）</text>
+<text x="1058" y="402" font-size="9.4" fill="#64748b" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">缩写：search=search_course_evidence · ctx=get_course_context · map=get_course_map</text>
+<text x="1058" y="417" font-size="9.4" fill="#64748b" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">snap=get_learning_snapshot · casecat=query_case_catalog · getcase=get_case</text>
+<text x="1058" y="432" font-size="9.4" fill="#64748b" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">viz=query_visualization_catalog</text>
+<text x="1058" y="456" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">course_question → search, ctx, map</text>
+<text x="1058" y="471.5" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">learning_status → snap</text>
+<text x="1058" y="487.0" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">learning_plan → snap, map, ctx, search</text>
+<text x="1058" y="502.5" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">case → casecat, getcase, search</text>
+<text x="1058" y="518.0" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">visualization → viz, ctx, search</text>
+<text x="1058" y="533.5" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">checkpoint → snap, ctx, search</text>
+<text x="24" y="576" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">④ 决策来源（优先级：continuation_calls → 首轮 direct_decision / 模型规划 → 重规划 replan）</text>
+<rect x="24" y="588" width="370" height="380" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="42" y="616" font-size="14" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">① continuation_calls（规则续调，最先）</text>
+<text x="42" y="642" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">来源：上一轮 observe() 在 act 之后计算</text>
+<text x="42" y="660.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">当前规则：案例目录唯一命中 + 想看详情</text>
+<text x="42" y="679.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ 续接 get_case（continuation_calls）</text>
+<text x="42" y="697.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">命中即直接构造 PlannerDecision：</text>
+<rect x="42" y="720" width="334" height="92" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="54" y="740" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">action = call_tools</text>
+<text x="54" y="757" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">tool_calls = continuation_calls</text>
+<text x="54" y="774" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">intent = 候选主意图</text>
+<text x="54" y="791" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">reason_code = observation_continuation</text>
+<text x="42" y="836" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">命中即不进入模型规划。</text>
+<text x="42" y="855" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算不足（tool_calls_used ≥ 5）→ continuation=[]</text>
+<text x="42" y="874" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ 不走续调，交给 observe 判 pending / 重规划</text>
+<rect x="410" y="588" width="370" height="380" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="428" y="616" font-size="14" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">② 首轮直接决策 direct_decision</text>
+<text x="428" y="642" font-size="11.8" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">触发：first_plan 且 (strict 或</text>
+<text x="428" y="660.5" font-size="11.8" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　requires_model_planner = false)</text>
+<text x="428" y="679.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">或 endpoint 为空时的兜底</text>
+<text x="428" y="697.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">deterministic_calls(intents, message, page_context)</text>
+<text x="428" y="716.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ 按意图顺序生成最多 3 个只读工具调用</text>
+<text x="428" y="734.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">例 learning_plan：snapshot + get_course_map + search</text>
+<text x="428" y="753.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　（带 kc_id 时再加 get_course_context，截到 3）</text>
+<text x="428" y="771.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">action = call_tools（有调用）| finalize（无调用）</text>
+<text x="428" y="790.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">reason_code = high_confidence_rule | direct_answer</text>
+<text x="428" y="808.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">endpoint 为空：clarification → fallback_clarification；</text>
+<text x="428" y="827.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　否则 direct；planner_status = fallback_strict</text>
+<rect x="428" y="846" width="334" height="72" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="440" y="866" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">intent = candidates[0].intent</text>
+<text x="440" y="884" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">secondary = candidates[1:3]</text>
+<text x="440" y="902" font-size="11.8" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">不调规划模型（0 次 planner 调用）</text>
+<rect x="796" y="588" width="370" height="380" rx="12" fill="#ffffff" stroke="#bcd0f5" stroke-width="1.2"/>
+<text x="814" y="616" font-size="14" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">③ 首轮模型规划（first_plan）</text>
+<text x="814" y="640" font-size="11.5" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">触发：mode ≠ strict ∧ requires_model_planner=true</text>
+<text x="814" y="657.5" font-size="11.5" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　∧ endpoint 存在</text>
+<text x="814" y="675.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">planner_messages：</text>
+<text x="814" y="692.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">  system = PLANNER_SYSTEM_PROMPT</text>
+<text x="814" y="710.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    只输出 JSON；只能选白名单工具；</text>
+<text x="814" y="727.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    call_tools 必带工具；clarify 必带问题；</text>
+<text x="814" y="745.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    finalize 不带工具；高歧义才澄清</text>
+<text x="814" y="762.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">  user = JSON{message, history[-4], page_context,</text>
+<text x="814" y="780.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    intent_candidates(confidence),</text>
+<text x="814" y="797.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    allowed_tools=能力卡(purpose/use_when/required/avoid),</text>
+<text x="814" y="815.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">    session_summary?}</text>
+<text x="814" y="832.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">→ LLM（JSON）→ PlannerDecision → validate_decision</text>
+<text x="814" y="850.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">失败 → planner_repair_messages（原输出+errors，1 次）</text>
+<text x="814" y="867.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">仍失败 → fallback direct / clarification；</text>
+<text x="814" y="885.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">planner_status = fallback_strict</text>
+<text x="814" y="902.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算：planner_calls_used +1（≤3；首次+修复 ≤2 次）</text>
+<rect x="1182" y="588" width="394" height="380" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="1200" y="616" font-size="14" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">④ 重规划 replan（need_replan）</text>
+<text x="1200" y="640" font-size="11.8" fill="#b45309" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">触发：not first_plan ∧ mode ≠ strict ∧ endpoint</text>
+<text x="1200" y="658.5" font-size="11.8" fill="#b45309" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　∧ state.need_replan ∧ planner_calls &lt; 3</text>
+<text x="1200" y="677.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">输入 = planner_messages + observations</text>
+<text x="1200" y="695.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　 + replan{reason, pending}</text>
+<text x="1200" y="714.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">observations = 合并观察（≤3000 字，证据去重）</text>
+<text x="1200" y="732.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">replan.reason：model_continuation / rule_continuation</text>
+<text x="1200" y="751.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">提示：零命中 → 改写检索词 / 换候选工具；</text>
+<text x="1200" y="769.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">　　　仍不确定 → clarify；不要重复相同调用</text>
+<text x="1200" y="788.0" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">校验：1 次（无修复）</text>
+<text x="1200" y="806.5" font-size="11.8" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">失败 / 预算耗尽 → 回退：</text>
+<rect x="1200" y="834" width="358" height="58" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.2"/>
+<text x="1212" y="854" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">intent = 候选[0] · action = finalize</text>
+<text x="1212" y="871" font-size="11" fill="#334155" font-weight="400" text-anchor="start" font-family="Consolas, Menlo, monospace">reason_code = replan_reason | stop_after_observation</text>
+<text x="1200" y="916" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算：turns_used +1；replans_used +1</text>
+<text x="1200" y="933.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">同一轮最多 3 次规划模型调用（首轮+修复+重规划）</text>
+<rect x="24" y="984" width="780" height="318" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="42" y="1012" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">⑤ validate_decision（每个 PlannerDecision 必过）</text>
+<text x="42" y="1038" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">1. intent ∈ INTENTS（10 个固定枚举）</text>
+<text x="42" y="1057" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">2. intent ∈ 本轮候选意图；例外：clarification / greeting / unrelated 可作安全回退</text>
+<text x="42" y="1076" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">3. secondary_intents ⊆ 候选，≤2 个，无重复，≠ intent</text>
+<text x="42" y="1095" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">4. action = call_tools → 1–3 个 tool_calls；其它 action → 不得带 tool_calls</text>
+<text x="42" y="1114" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">5. action = clarify → clarification_question 非空（≤300 字）</text>
+<text x="42" y="1133" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">6. tool.name ∈ allowed_tools ∧ registry；arguments 过该工具 Pydantic 输入校验；无重复 (name+args) 签名</text>
+<text x="42" y="1152" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">7. 参数业务约束：k 1–5 / limit 1–5 / max_items 1–5 / include 白名单等</text>
+<line x1="42" y1="1180" x2="786" y2="1180" stroke="#e2e8f0"/>
+<text x="42" y="1200" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">结果：errors=[] → 采用；首轮失败 → 1 次修复；仍失败 / 重规划失败 → 回退（direct / clarification / finalize）</text>
+<text x="42" y="1219" font-size="11.6" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">裁剪：tool_calls[:min(3, 剩余工具预算)]；action=call_tools 但 calls 为空 → plan_action = finalize</text>
+<text x="42" y="1238" font-size="11.2" fill="#475569" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算：MAX_PLANNER_MODEL_CALLS=3 · MAX_PLAN_TOOLS=3 · MAX_TOOL_CALLS=5 · MAX_REPLANS=2 · MAX_AGENT_TURNS=6</text>
+<rect x="820" y="984" width="756" height="318" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="838" y="1012" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">⑥ PlannerDecision 字段与 plan 输出</text>
+<text x="838" y="1039" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">intent</text>
+<text x="1002" y="1039" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">主意图（10 枚举之一；actionable 6 + 安全兜底 4）</text>
+<line x1="838" y1="1047" x2="1558" y2="1047" stroke="#eef2f7"/>
+<text x="838" y="1063" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">secondary_intents</text>
+<text x="1002" y="1063" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">次要/并列意图（≤2，必须来自候选类别）</text>
+<line x1="838" y1="1071" x2="1558" y2="1071" stroke="#eef2f7"/>
+<text x="838" y="1087" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">action</text>
+<text x="1002" y="1087" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">call_tools | clarify | finalize（本轮规划动作）</text>
+<line x1="838" y1="1095" x2="1558" y2="1095" stroke="#eef2f7"/>
+<text x="838" y="1111" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">tool_calls</text>
+<text x="1002" y="1111" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">[{name, arguments}]（≤3，必须在 allowed_tools 内）</text>
+<line x1="838" y1="1119" x2="1558" y2="1119" stroke="#eef2f7"/>
+<text x="838" y="1135" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">clarification_question</text>
+<text x="1002" y="1135" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">clarify 时给用户的具体问题（≤300 字）</text>
+<line x1="838" y1="1143" x2="1558" y2="1143" stroke="#eef2f7"/>
+<text x="838" y="1159" font-size="11.2" fill="#1d4ed8" font-weight="700" text-anchor="start" font-family="Consolas, Menlo, monospace">reason_code</text>
+<text x="1002" y="1159" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">可观测短码（default: agent_plan；只进 plan 事件与审计）</text>
+<line x1="838" y1="1167" x2="1558" y2="1167" stroke="#eef2f7"/>
+<line x1="838" y1="1180" x2="1558" y2="1180" stroke="#e2e8f0"/>
+<text x="838" y="1200" font-size="11.3" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">plan 输出 state：intent · secondary_intents · intent_candidates · planned_calls ·</text>
+<text x="838" y="1217.5" font-size="11.3" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">continuation_calls=[] · plan_action · plan_reason · plan_summary · clarification_question ·</text>
+<text x="838" y="1235.0" font-size="11.3" fill="#334155" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">planner_status(ok|fallback_strict) · planner_mode · budget · need_replan=false</text>
+<text x="838" y="1252.5" font-size="11.3" fill="#475569" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">发事件 plan：intent · secondary_intents? · steps[{node,label}] · reason · summary · planner_mode · replanned</text>
+<rect x="24" y="1318" width="1552" height="204" rx="12" fill="#ffffff" stroke="#dbe3ef" stroke-width="1.2"/>
+<text x="42" y="1346" font-size="15" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">⑦ 与上下游的回路（plan 的输出进入 act / compose；observe → decide 决定是否回到 plan）</text>
+<rect x="42" y="1360" width="150" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="117.0" y="1380" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">plan</text>
+<text x="117.0" y="1396" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">call_tools 且有调用</text>
+<line x1="192" y1="1383" x2="236" y2="1383" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="236" y="1360" width="180" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="326.0" y="1380" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">act</text>
+<text x="326.0" y="1396" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">执行 planned_calls（≤3）</text>
+<line x1="416" y1="1383" x2="460" y2="1383" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="460" y="1360" width="300" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="610.0" y="1380" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">observe</text>
+<text x="610.0" y="1396" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">合并观察 ≤3000 字 · pending_intents · continuation_calls</text>
+<line x1="760" y1="1383" x2="804" y2="1383" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="804" y="1360" width="190" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="899.0" y="1380" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">decide</text>
+<text x="899.0" y="1396" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">need_replan ? plan : compose</text>
+<line x1="994" y1="1383" x2="1038" y2="1383" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="1038" y="1360" width="300" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="1188.0" y="1380" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">plan（replan）</text>
+<text x="1188.0" y="1396" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">need_replan ∧ replans_used&lt;2 ∧ turns_used&lt;6</text>
+<text x="1348" y="1378" font-size="11" fill="#d97706" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">← 回到本图</text>
+<text x="1348" y="1396" font-size="10" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">最多 2 次 replan / 6 turns</text>
+<rect x="42" y="1428" width="190" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="137.0" y="1448" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">plan</text>
+<text x="137.0" y="1464" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">finalize / clarify（或 calls 为空）</text>
+<line x1="232" y1="1451" x2="276" y2="1451" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="276" y="1428" width="190" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="371.0" y="1448" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">compose</text>
+<text x="371.0" y="1464" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">流式成文 / clarification 直出</text>
+<line x1="466" y1="1451" x2="510" y2="1451" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="510" y="1428" width="190" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="605.0" y="1448" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">verify</text>
+<text x="605.0" y="1464" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">证据/资源边界校验</text>
+<line x1="700" y1="1451" x2="744" y2="1451" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="744" y="1428" width="190" height="46" rx="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="839.0" y="1448" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">finalize</text>
+<text x="839.0" y="1464" font-size="9.8" fill="#64748b" font-weight="400" text-anchor="middle" font-family="Microsoft YaHei, Segoe UI, sans-serif">摘要/最近消息/审计</text>
+<line x1="934" y1="1451" x2="978" y2="1451" stroke="#64748b" stroke-width="2.0" marker-end="url(#arrow-64748b)"/>
+<rect x="978" y="1428" width="90" height="46" rx="9" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
+<text x="1023.0" y="1448" font-size="11.5" fill="#0f172a" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">END</text>
+<text x="1090" y="1448" font-size="10.8" fill="#64748b" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">decide 不需要重规划 → compose（同一 compose）</text>
+<text x="1090" y="1468" font-size="10.8" fill="#475569" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">observe：search 零命中（evidence_refs 空）算 pending → 可触发 replan（P0-4 已修）</text>
+<text x="42" y="1498" font-size="11" fill="#334155" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">预算上限：</text>
+<rect x="108" y="1484" width="92" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="154.0" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_INTENTS=3</text>
+<rect x="206" y="1484" width="110" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="261.0" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_PLAN_TOOLS=3</text>
+<rect x="322" y="1484" width="110" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="377.0" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_TOOL_CALLS=5</text>
+<rect x="438" y="1484" width="92" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="484.0" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_REPLANS=2</text>
+<rect x="536" y="1484" width="116" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="594.0" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_AGENT_TURNS=6</text>
+<rect x="658" y="1484" width="163" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="739.5" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_PLANNER_MODEL_CALLS=3</text>
+<rect x="827" y="1484" width="169" height="20" rx="10" fill="#eef4ff" stroke="#bfd3f7" stroke-width="1"/>
+<text x="911.5" y="1499.41" font-size="10.2" fill="#1e40af" font-weight="600" text-anchor="middle" font-family="Consolas, Menlo, monospace">MAX_OBSERVATION_CHARS=3000</text>
+<rect x="24" y="1536" width="1552" height="112" rx="12" fill="#fffbf5" stroke="#fcd9a8" stroke-width="1.2"/>
+<text x="42" y="1562" font-size="14" fill="#9a3412" font-weight="700" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">⑧ 当前边界（下一轮规划优化）</text>
+<text x="42" y="1584" font-size="11.4" fill="#7c2d12" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-1 / P1-2：白名单只来自规则候选；clarification → allowed_tools=[] → 规划模型看得到问题却调不了工具（例：泊松的图）。建议：低置信/澄清放宽到 7 个只读工具 + 口语词表。</text>
+<text x="42" y="1601.5" font-size="11.4" fill="#7c2d12" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">P0-5：actionable 意图下允许无工具 finalize → 偶发空回答。建议：validate_decision 拒绝 finalize_without_tool，回退 clarify / direct。</text>
+<text x="42" y="1619.0" font-size="11.4" fill="#7c2d12" font-weight="400" text-anchor="start" font-family="Microsoft YaHei, Segoe UI, sans-serif">P1-3：身份 / 寒暄仍落入 clarification → 多调 1 次规划模型（4–7s）。建议：确定性 conversation / greeting 直通 compose。</text>
+</svg>

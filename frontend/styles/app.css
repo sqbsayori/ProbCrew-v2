@@ -1,4 +1,4 @@
-/* app.css —— 外壳骨架：布局 / 侧栏 / 顶栏（docs/02 §7.3）。
+/* app.css —— 外壳骨架：布局 / 侧栏 / 主区（docs/02 §7.3）。
  * 只允许用 tokens.css 的变量（R-D）；这里不出现任何色值字面量。
  */
 
@@ -18,39 +18,15 @@ body {
   line-height: var(--line-height-base);
 }
 
-/* ---- 外壳栅格：顶栏 + 侧栏 + 内容区 -------------------------------------- */
+/* ---- 外壳栅格：侧栏 + 内容区 ---------------------------------------------- */
 
 .app-shell {
   display: grid;
-  grid-template-areas:
-    "topbar topbar"
-    "sidebar main";
+  grid-template-areas: "sidebar main";
   grid-template-columns: var(--layout-sidebar-width) 1fr;
-  grid-template-rows: var(--layout-topbar-height) 1fr;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 100vh;
 }
-
-.app-topbar {
-  grid-area: topbar;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-4);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.app-topbar__brand {
-  display: inline-flex;                 /* ★ 2026-09-27 补：真实渲染实测 84×28 ⇒ 高度不足 32 */
-  align-items: center;
-  min-height: var(--target-min);        /* N8①：点击目标 ≥ 32px（与导航项 · 按钮同一口径） */
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.app-topbar__spacer { flex: 1; }
 
 .app-sidebar {
   grid-area: sidebar;
@@ -112,8 +88,8 @@ body {
   grid-template-rows: 1fr;
 }
 
-.app-shell--auth .app-topbar,
-.app-shell--auth .app-sidebar { display: none; }
+.app-shell--auth .app-sidebar,
+.app-shell--auth .app-sidebar-fab { display: none; }
 
 .app-shell--auth .app-main {
   grid-area: main;
@@ -142,33 +118,6 @@ body {
   white-space: nowrap;
 }
 
-@media (max-width: 1024px) {
-  .app-shell {
-    grid-template-areas:
-      "topbar"
-      "sidebar"
-      "main";
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
-  }
-
-  .app-sidebar {
-    padding: var(--space-2) var(--space-3);
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .app-nav { flex-direction: row; flex-wrap: wrap; }
-  .app-nav__link, .app-nav__button { justify-content: center; }
-  .app-main { padding: var(--space-3); }
-}
-
-@media (max-width: 640px) {
-  .app-topbar { padding: 0 var(--space-3); }
-  .app-topbar__brand { font-size: var(--font-size-base); }
-  .app-nav__link { padding: 0 var(--space-2); }
-}
-
 /* ---- B3 正式应用外壳（与 preview 独立，类名不复用）------------------------- */
 
 html { color-scheme: light; }
@@ -181,34 +130,25 @@ body {
 }
 
 .app-shell {
-  grid-template-areas:
-    "topbar topbar"
-    "sidebar main";
+  grid-template-areas: "sidebar main";
   grid-template-columns: var(--layout-sidebar-width) minmax(0, 1fr);
-  grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 100vh;
   background: var(--color-bg);
 }
 
 .app-shell[data-sidebar-collapsed="true"] { grid-template-columns: var(--layout-sidebar-collapsed) minmax(0, 1fr); }
 
-.app-topbar {
-  position: sticky;
-  z-index: 40;
-  top: 0;
-  min-width: 0;
-  padding: 0 var(--space-5);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-  backdrop-filter: blur(12px);
-}
-
-.app-topbar__brand {
+.app-sidebar__brand {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  min-height: var(--target-min);
   color: var(--color-text);
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-base);
   font-weight: 650;
+  text-decoration: none;
 }
 
 .app-brand__logo {
@@ -226,7 +166,6 @@ body {
 .app-brand__copy { display: grid; line-height: 1.05; }
 .app-brand__name { font-size: var(--font-size-base); }
 .app-brand__tagline { margin-top: 3px; color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 400; }
-.app-topbar__spacer { flex: 1; }
 
 .app-icon-button {
   display: inline-grid;
@@ -248,18 +187,44 @@ body {
 
 .app-sidebar {
   position: sticky;
-  top: var(--layout-topbar-height);
+  top: 0;
   align-self: start;
-  height: calc(100vh - var(--layout-topbar-height));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100vh;
+  height: 100dvh;
   min-width: 0;
   padding: var(--space-4) var(--space-3);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: visible;
   border-right: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+
+.app-sidebar > nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-color: var(--color-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
+
+.app-sidebar__head {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.app-sidebar__account {
+  flex: 0 0 auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.app-sidebar__account .app-account-wrap { width: 100%; }
+.app-sidebar__account .app-account-button { width: 100%; }
 
 .app-nav { gap: 3px; }
 .app-nav__link {
@@ -280,16 +245,18 @@ body {
 .app-nav__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .app-shell[data-sidebar-collapsed="true"] .app-nav__label,
-.app-shell[data-sidebar-collapsed="true"] .app-sidebar__foot { display: none; }
+.app-shell[data-sidebar-collapsed="true"] .app-sidebar__brand .app-brand__copy,
+.app-shell[data-sidebar-collapsed="true"] .app-account-copy,
+.app-shell[data-sidebar-collapsed="true"] .app-account-chevron { display: none; }
 .app-shell[data-sidebar-collapsed="true"] .app-nav__link { justify-content: center; padding: 0; }
-
-.app-sidebar__foot {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-4);
-  left: var(--space-3);
-  color: var(--color-text-faint);
-  font-size: var(--font-size-caption);
+.app-shell[data-sidebar-collapsed="true"] .app-sidebar__head { flex-direction: column; gap: var(--space-1); }
+.app-shell[data-sidebar-collapsed="true"] .app-sidebar__brand { justify-content: center; }
+.app-shell[data-sidebar-collapsed="true"] .app-account-button {
+  width: var(--target-min);
+  justify-content: center;
+  padding: 4px;
+  border-color: transparent;
+  background: transparent;
 }
 
 .app-sidebar__resizer {
@@ -318,7 +285,7 @@ body {
   gap: var(--space-2);
   padding: 4px 10px 4px 4px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -336,16 +303,18 @@ body {
   color: var(--color-text-inverse);
   font-weight: 700;
 }
-.app-account-copy { display: grid; min-width: 0; text-align: left; line-height: 1.15; }
+.app-account-copy { display: grid; flex: 1 1 auto; min-width: 0; text-align: left; line-height: 1.15; }
 .app-account-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); font-weight: 600; }
 .app-account-role { color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 400; }
-.app-account-chevron { width: 16px; height: 16px; flex: 0 0 16px; color: var(--color-text-muted); }
+.app-account-chevron { width: 16px; height: 16px; flex: 0 0 16px; margin-left: auto; color: var(--color-text-muted); transition: transform var(--transition-fast); }
+.app-account-button[aria-expanded="true"] .app-account-chevron { transform: rotate(180deg); }
 
 .app-account-menu {
   position: absolute;
   z-index: 50;
-  top: calc(100% + 8px);
-  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  right: auto;
   width: 210px;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
@@ -378,10 +347,11 @@ body {
 .app-sidebar-backdrop {
   position: fixed;
   z-index: 34;
-  inset: var(--layout-topbar-height) 0 0;
+  inset: 0;
   display: none;
   background: var(--color-backdrop);
 }
+.app-sidebar-fab { display: none; }
 .app-sidebar-backdrop.is-open { display: block; }
 
 .toast-region {
@@ -423,38 +393,66 @@ body {
 @media (max-width: 900px) {
   .app-shell,
   .app-shell[data-sidebar-collapsed="true"] {
-    grid-template-areas: "topbar" "main";
+    grid-template-areas: "main";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
   .app-sidebar {
     position: fixed;
     z-index: 35;
-    top: var(--layout-topbar-height);
-    bottom: auto;
+    top: 0;
+    bottom: 0;
     left: 0;
     width: min(280px, calc(100vw - 48px));
-    height: calc(100vh - var(--layout-topbar-height));
-    height: calc(100dvh - var(--layout-topbar-height));
+    height: 100vh;
+    height: 100dvh;
     transform: translateX(-105%);
     transition: transform var(--transition-base);
+    box-shadow: var(--shadow-md);
   }
   .app-shell[data-sidebar-drawer-open="true"] .app-sidebar { transform: translateX(0); }
-  .app-shell[data-sidebar-collapsed="true"] .app-nav__label,
-  .app-shell[data-sidebar-collapsed="true"] .app-sidebar__foot { display: inline; }
+  .app-shell[data-sidebar-collapsed="true"] .app-sidebar__head { flex-direction: row; }
+  .app-shell[data-sidebar-collapsed="true"] .app-sidebar__brand .app-brand__copy { display: grid; }
+  .app-shell[data-sidebar-collapsed="true"] .app-account-copy { display: grid; }
+  .app-shell[data-sidebar-collapsed="true"] .app-account-chevron { display: block; }
+  .app-shell[data-sidebar-collapsed="true"] .app-nav__label { display: inline; }
   .app-shell[data-sidebar-collapsed="true"] .app-nav__link { justify-content: flex-start; padding: 0 var(--space-3); }
+  .app-shell[data-sidebar-collapsed="true"] .app-account-button {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 4px 10px 4px 4px;
+    border-color: var(--color-border);
+    background: var(--color-surface);
+  }
+  .app-shell[data-sidebar-collapsed="true"] .app-account-menu { left: 0; right: auto; bottom: calc(100% + var(--space-2)); }
   .app-sidebar__resizer { display: none; }
   .app-nav { display: grid; }
-  .app-main { padding: var(--space-4); }
+  .app-main { padding: calc(var(--space-4) + 48px) var(--space-4) var(--space-4); }
+  .app-sidebar-fab {
+    position: fixed;
+    z-index: 36;
+    top: var(--space-3);
+    left: var(--space-3);
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+  }
+  .app-sidebar-fab:hover { border-color: var(--color-primary); background: var(--color-surface-muted); }
+  .app-sidebar-fab svg { width: 20px; height: 20px; }
+  .app-shell[data-sidebar-drawer-open="true"] .app-sidebar-fab { display: none; }
 }
 
 @media (max-width: 640px) {
-  .app-topbar { padding: 0 var(--space-3); }
-  .app-brand__tagline,
-  .app-account-copy,
-  .app-account-chevron { display: none; }
-  .app-account-button { padding: 4px; border: 0; background: transparent; }
-  .app-main { padding: var(--space-3); }
+  .app-nav__link { padding: 0 var(--space-2); }
+  .app-main { padding: calc(var(--space-3) + 48px) var(--space-3) var(--space-3); }
 }
 
 /* ---- 正式全高页面模式（设置 / 学习助手） ---------------------------------- */
@@ -490,7 +488,7 @@ body[data-page-mode="assistant"] {
   height: 100vh;
   height: 100dvh;
   min-height: 0;
-  grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -542,9 +540,15 @@ body[data-page-mode="assistant"] {
   .app-shell[data-page-mode="cases"],
   .app-shell[data-page-mode="visualizations"],
   .app-shell[data-page-mode="assistant"] {
-    grid-template-areas: "topbar" "main";
+    grid-template-areas: "main";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-shell[data-page-mode="settings"] .app-main,
+  .app-shell[data-page-mode="cases"] .app-main,
+  .app-shell[data-page-mode="visualizations"] .app-main,
+  .app-shell[data-page-mode="assistant"] .app-main {
+    padding-top: 52px;
   }
 }
 

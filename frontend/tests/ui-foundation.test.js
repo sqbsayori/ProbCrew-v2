@@ -74,3 +74,27 @@ test('profile page stays independent from settings', async () => {
   assert.match(profile, /\/api\/me\/progress/)
   assert.doesNotMatch(profile, /模型端点|修改密码|设置页/)
 })
+
+test('rich table cells render inline math delimiters and keep identifier underscores literal', async () => {
+  const evidence = await read('components/evidence.js')
+  const fn = evidence.slice(evidence.indexOf('function renderTableCell'))
+  assert.match(fn, /function renderTableCell\(value\) \{/)
+  assert.ok(fn.includes('return renderMathFragment(source)'), 'table cell must route inline code/math through rich inline renderer')
+  assert.ok(fn.includes('\\(') && fn.includes('\\['), 'table cell must recognise \\(...\\) and \\[...\\] delimiters')
+  assert.ok(!fn.includes('[=^_\\\\{}]'), 'plain identifier cells with underscores must not be routed to KaTeX as math')
+})
+
+test('evidence artifacts stay internal behind a citation link while resource cards remain visible', async () => {
+  const conversation = await read('features/assistant/conversation.js')
+  const index = await read('features/assistant/index.js')
+  const css = await read('features/assistant/styles.css')
+  assert.match(conversation, /function visibleArtifacts/)
+  assert.match(conversation, /artifact\?\.artifact_kind !== 'evidence'/)
+  assert.match(conversation, /查看引用证据（\$\{count\} 条）/)
+  assert.match(conversation, /evidenceLink\(state\.artifacts, onOpenEvidence\)/)
+  assert.match(conversation, /evidenceLink\(turn\.artifacts, onOpenEvidence\)/)
+  assert.match(index, /const openEvidence = \(artifact, evidenceArtifacts = null\)/)
+  assert.match(index, /for \(const item of list\)/)
+  assert.match(css, /\.assistant__evidence-link/)
+})
+

@@ -566,7 +566,10 @@ def query_visualization_catalog(
             items.append(item)
             if len(items) >= limit:
                 break
-    status = "ok" if items else (
-        "personal_assets_disabled" if personal_status == "personal_assets_disabled" else "empty"
-    )
+    if items:
+        status = "ok"
+    elif scope == "mine" and personal_status == "personal_assets_disabled":
+        status = "personal_assets_disabled"
+    else:
+        status = "empty"
     return {"status": status, "items": items[:limit], "personal_status": personal_status}

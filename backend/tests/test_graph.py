@@ -786,3 +786,22 @@ def test_run_always_ends_with_a_terminal_frame_even_on_bad_input() -> None:
     assert [frame.type for frame in frames] == ["error"]
     assert frames[0].payload["code"] == "internal_error"
     EVENT_VALIDATOR.validate(frames[0].to_dict())
+
+
+def test_legacy_tool_events_share_call_id() -> None:
+    collector = runner.FrameCollector(events.FrameSink())
+    ctx = NodeContext.for_node("solve", events=collector)
+    call_id = state.emit_tool_call(ctx, "retrieval", args={"query": "条件概率"})
+    state.emit_tool_result(
+        ctx,
+        "retrieval",
+        ToolResult(ok=True, value={"hits": []}),
+        duration_ms=3.0,
+        call_id=call_id,
+    )
+    started, finished = collector.frames
+    assert started.type == "tool.call" and finished.type == "tool.result"
+    assert started.payload["call_id"] == call_id
+    assert finished.payload["call_id"] == call_id
+    EVENT_VALIDATOR.validate(started.to_dict())
+    EVENT_VALIDATOR.validate(finished.to_dict())

@@ -26,6 +26,7 @@ SUMMARY_KEYS = (
     "evidence_ids",
     "resource_ids",
     "completed_tasks",
+    "last_proactive_turn",
     "summary_text",
     "summary_version",
     "summary_updated_at",
@@ -247,6 +248,11 @@ def update_structured_summary(
     base["resource_ids"] = _unique_strings([*(base.get("resource_ids") or []), *(state.get("resource_ids") or [])], 30)
     tools = [str(item.get("tool") or "") for item in state.get("tool_summaries") or []]
     base["completed_tasks"] = _unique_strings([*(base.get("completed_tasks") or []), *tools], 20)
+    if state.get("proactive_recommended"):
+        try:
+            base["last_proactive_turn"] = int(state.get("turn_index") or 0)
+        except (TypeError, ValueError):
+            pass
     if model_summary:
         base["summary_text"] = model_summary[:MAX_SUMMARY_TEXT]
     base["summary_version"] = 1

@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import importlib
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence, TypedDict
 
@@ -277,9 +278,15 @@ def emit_node_end(
 
 def emit_tool_call(
     ctx: NodeContext, tool: str, *, args: "Mapping[str, Any] | None" = None
-) -> None:
-    """``tool.call`` —— ★ ``args`` **不得放凭据**（R-M 第 ⑦ 面；``graph/events.py`` 的注释同此）。"""
-    ctx.events.emit("tool.call", tool=tool, node=ctx.node, args=args)
+) -> str:
+    """``tool.call`` —— ★ ``args`` **不得放凭据**（R-M 第 ⑦ 面；``graph/events.py`` 的注释同此）。
+
+    返回本次调用的 ``call_id``，节点在 ``tool.result`` 中回传，前端才能把开始帧与
+    结果帧合并为同一条轨迹。
+    """
+    call_id = f"call_{uuid.uuid4().hex[:12]}"
+    ctx.events.emit("tool.call", tool=tool, node=ctx.node, args=args, call_id=call_id)
+    return call_id
 
 
 def emit_tool_result(
@@ -288,6 +295,7 @@ def emit_tool_result(
     result: ToolResult,
     *,
     duration_ms: "float | None" = None,
+    call_id: "str | None" = None,
 ) -> None:
     """工具结果落事件 —— ★ 失败也进事件流（R-Q ③：不得静默吞掉）。
 
@@ -302,6 +310,7 @@ def emit_tool_result(
         data=data,
         duration_ms=duration_ms,
         reason=None if result.ok else result.reason,
+        call_id=call_id,
     )
 
 

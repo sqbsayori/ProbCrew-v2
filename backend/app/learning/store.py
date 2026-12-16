@@ -203,6 +203,15 @@ def count_hints_total(conn: sqlite3.Connection, user_id: str, item_id: str) -> i
     return int(row["n"])
 
 
+def count_wrong_attempts(conn: sqlite3.Connection, user_id: str, item_id: str) -> int:
+    """**跨会话**累计错误作答次数 —— 错题快照按题目去重后的错误计数。"""
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM student_attempt WHERE user_id = ? AND item_id = ? AND correct = 0",
+        (user_id, item_id),
+    ).fetchone()
+    return int(row["n"])
+
+
 def has_attempt(
     conn: sqlite3.Connection, user_id: str, item_id: str, session_id: str
 ) -> bool:

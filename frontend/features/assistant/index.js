@@ -195,7 +195,24 @@ export function renderAssistant() {
     draw()
   }
   const openArtifactFromItem = (artifact, artifacts = state.artifacts, resource = null) => openArtifact(artifact, artifacts, resource)
-  const openEvidence = (artifact) => openArtifact(artifact, state.artifacts, null)
+  const openEvidence = (artifact, evidenceArtifacts = null) => {
+    const list = (Array.isArray(evidenceArtifacts) && evidenceArtifacts.length ? evidenceArtifacts : [artifact])
+      .filter((item) => item && typeof item === 'object')
+    if (!list.length) return
+    let tabs = workspaceTabs
+    let targetTab = null
+    for (const item of list) {
+      const result = addOrActivateTab(tabs, item, null)
+      tabs = result.tabs
+      if (result.tab && !targetTab) targetTab = result.tab
+    }
+    if (!targetTab) return
+    workspaceTabs = tabs
+    activeWorkspaceTabId = targetTab.id
+    workspaceOpen = true
+    persistWorkspace()
+    draw()
+  }
   const activateTab = (id) => {
     if (!workspaceTabs.some((tab) => tab.id === id)) return
     activeWorkspaceTabId = id

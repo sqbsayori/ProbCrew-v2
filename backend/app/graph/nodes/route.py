@@ -57,7 +57,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     emit_node_start(ctx, label=LABEL)
     query = str(state.get("query") or "")
     started = time.perf_counter()
-    emit_tool_call(ctx, "llm", args=endpoint_label(ctx))
+    call_id = emit_tool_call(ctx, "llm", args=endpoint_label(ctx))
 
     result = ctx.call_model(
         (
@@ -66,7 +66,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
         )
     )
     elapsed = elapsed_ms(started)
-    emit_tool_result(ctx, "llm", result, duration_ms=elapsed)
+    emit_tool_result(ctx, "llm", result, duration_ms=elapsed, call_id=call_id)
 
     if not result.ok:
         # ★ 缺凭据 / 端点不可达 ⇒ 这一跳就断了：**不编一个意图往下走**（N2 · N14）。
