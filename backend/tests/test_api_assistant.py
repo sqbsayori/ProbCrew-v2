@@ -700,3 +700,38 @@ def test_clarification_answer_passes_verify_without_evidence():
     assert result["status"] == "ok"
     assert result["answer"] == answer
 
+def test_evidence_artifact_is_capped_to_contract_three_items() -> None:
+    from app.graph.assistant_artifacts import artifact_for_tool_result
+
+    hits = [
+        {
+            "cite_id": f"cite_{index}",
+            "title": f"证据 {index}",
+            "quote": f"第 {index} 条课程证据引文。",
+            "page_start": index,
+            "page_end": index,
+            "heading_path": ["第一章"],
+            "open_url": "/api/knowledge/documents/doc_demo/versions/ver_000000000001/file",
+        }
+        for index in range(1, 6)
+    ]
+    artifact = artifact_for_tool_result(
+        "search_course_evidence", {"hits": hits}, turn_id="turn_cap", index=1
+    )
+    assert artifact is not None
+    assert artifact["artifact_kind"] == "evidence"
+    assert len(artifact["payload"]["items"]) == 3
+    assert [item["cite_id"] for item in artifact["payload"]["items"]] == ["cite_1", "cite_2", "cite_3"]
+
+    assistant_schema = json.loads((CONTRACTS / "assistant.schema.json").read_text(encoding="utf-8"))
+    registry = _registry()
+    validator = Draft7Validator(
+        {"$ref": f"{assistant_schema['$id']}#/definitions/assistantArtifact"}, registry=registry
+    )
+    assert list(validator.iter_errors(artifact)) == []
+    # 5 条 inside 的卡违反 maxItems=3，验证 validator 本身确实会拦截。
+    oversized = {**artifact, "payload": {**artifact["payload"], "items": artifact["payload"]["items"] + [
+        {**artifact["payload"]["items"][0], "cite_id": "cite_4"}
+    ]}}
+    assert list(validator.iter_errors(oversized))
+

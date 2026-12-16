@@ -21,7 +21,8 @@ def artifact_for_tool_result(tool: str, data: Mapping[str, Any] | None, *, turn_
     artifact_id = f"artifact_{turn_id or 'turn'}_{tool}_{index}"[:128]
     if tool == "search_course_evidence":
         items = []
-        for item in _as_items(payload.get("hits"))[:5]:
+        # 契约 assistantEvidencePayload.items.maxItems = 3：证据卡最多 3 条（与默认 k=3 对齐）。
+        for item in _as_items(payload.get("hits"))[:3]:
             quote = str(item.get("quote") or item.get("snippet") or item.get("excerpt") or "")[:1200]
             cite_id = str(item.get("cite_id") or "")
             if not cite_id or not quote:

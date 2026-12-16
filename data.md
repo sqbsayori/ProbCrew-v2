@@ -318,3 +318,10 @@
 - 修改原因：按用户意见把 `suggest` 与 `open` 合并为单一 `visible` 资源卡呈现级（点击才打开右栏、不自动打开）；并出一张改造前后对比拓扑图，讲清双轨（无模型综合检索 / 有模型快道 + 模型工具循环）、conversation_signals、呈现策略、预算边界与关键变化对照。
 - 修改内容：新增 1900×1400 SVG：左侧「改造前」含 P1-1/P1-2、P0-5、P1-3 标记与成本特征；右侧「改造后」含 entry 双轨、conversation_signals、快道、模型道 function-calling 循环、verify/finalize、主动推荐与频控、两级呈现策略（internal / visible）、预算 chips；底部 7 行「改造前 → 改造后」对照表。调优记录新增 §3.6。
 - 验证：经 Edge 无头渲染为 PNG 并目视检查，各分区无溢出/重叠；文档图片路径已核对。
+
+## 2026-12-16 15:40:15 +08:00 · 证据卡条数按契约收口（分支 codex/agent-plan-optimization）
+
+- 修改位置：`backend/app/graph/assistant_artifacts.py`、`backend/tests/test_api_assistant.py`、`data.md`
+- 修改原因：契约 `assistantEvidencePayload.items.maxItems = 3`，但 `artifact_for_tool_result` 的 `search_course_evidence` 分支取了 `hits[:5]`；当模型传 k=4/5 且命中 ≥4 条时证据卡超契约上限，存在被严格校验拒绝的隐患。
+- 修改内容：证据卡改为 `hits[:3]`；新增回归用例（k=5 命中 5 条 → items=3，通过 assistantArtifact validator，且人为加第 4 条会被同一 validator 拦截）。
+- 验证：`test_api_assistant.py -k evidence_artifact` 1 passed。
