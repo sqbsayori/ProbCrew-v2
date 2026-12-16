@@ -415,8 +415,19 @@ def query_visualization_catalog(ctx: ToolContext, args: VisualizationCatalogInpu
         }
         for item in items
     ]
+    base_model = {
+        "status": result.get("status"),
+        "personal_status": result.get("personal_status"),
+    }
+    if not items and args.scope in {"auto", "standard"}:
+        base_model["available_standard_kcs"] = sorted({
+            str(kc)
+            for asset in visualization.STANDARD_ASSETS
+            for kc in asset.get("kc_ids") or []
+            if kc
+        })[:30]
     model_view, truncated = fit_list_to_budget(
-        {"status": result.get("status"), "personal_status": result.get("personal_status")},
+        base_model,
         "items",
         model_items,
         1450,

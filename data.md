@@ -349,3 +349,11 @@
 - 修改原因：模型设置页 `/api/model/ping` 正常，但连续多轮会话后工具调用问题反复显示“当前模型不可用，已切换为课程检索”。排查确认 `compose` 载荷在 24 条历史消息 + 会话摘要 + 工具观察下达到 10,304 字符，而 `tools/llm.py` 单条消息硬上限为 8,000 字符，真实请求在本地被 `_check_messages` 判为 `invalid_request`、未发往模型；`compose` 只对 `stream_unavailable / invalid_response` 做非流式重试，未覆盖 `model_unreachable`，前端又把所有 `unavailable` 状态显示成“模型不可用”。
 - 修改内容：`llm.py` 将单条消息字符上界调整为 131072，实际上下文 token 预算仍由 `context_manager` 控制；`call_model_stream` 按上游 HTTP 状态映射 401/403/402/429，不再全部合并为 `model_unreachable`；`assistant_graph.compose` 在流式 `model_unreachable` 时追加一次非流式重试，成功时返回 `model_status=ok`；新增 `frontend/features/assistant/model-status.js`，按 `model_error` 区分端点/凭据/额度/本轮调用失败文案，历史消息同步保留 `modelError`。补充长载荷、流式 429、非流式重试和前端状态文案回归测试。
 - 验证：用真实长会话摘要复测，修复前 10,304 字符载荷触发 `_check_messages` 失败，修复后 `build_request` 成功、`status=ok`、`model_status=ok`、模型返回 989 字课程回答；后端完整 `pytest` 523 passed；前端 `node --test` 43 passed；`scripts/verify.sh` 29 / 0 / 0；正式服务重启（PID 127752，agent/guided），`/api/health` 200。
+
+
+## 2026-12-16 19:06:04 +08:00 · 修复可视化空结果不重规划
+
+- 修改位置：`backend/app/learning/visualization.py`、`backend/app/graph/agent_tools/learning.py`、`backend/app/graph/assistant_planning.py`、`backend/app/graph/assistant_graph.py`、`backend/tests/test_visualization.py`、`backend/tests/test_agent_tools.py`、`backend/tests/test_assistant_planning.py`、`backend/tests/test_api_assistant.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：「先看错题再推荐可视化」高置信度快道一次规划同时调用 `get_learning_snapshot` 与 `query_visualization_catalog(query=原句)`；可视化空结果没有被当作“证据不足”，`observe` 不触发 replan，模型无法根据错误快照调整 `kc_id`/`query`。同时 `scope=auto` 空结果被标成 `personal_assets_disabled`，且工具卡未约束 `scope` 枚举，导致模型首次重规划使用非法 `scope=teacher`。
+- 修改内容：`act` 记录 `result_count`；`pending_intents` 对可视化所有调用均为 0 条时保持 pending，触发一次模型 replan；规划提示与工具卡补充 `scope=auto|standard|mine` 和基于错题 `kc_ids`/`available_standard_kcs` 重查的规则；可视化查询在 `auto|standard` 无命中时返回 `status=empty` 并附带标准资产覆盖 `available_standard_kcs`，`personal_status` 独立保留；`compact_observation_data` 保留这两个字段；新增空结果 pending、状态语义、覆盖提示和 `mix_02` 模型重规划回归。
+- 验证：后端完整 `pytest` 526 passed；前端 `node --test` 43 passed；`scripts/verify.sh` 29 / 0 / 0；离线评测 48/48；在线 `mix_02` 为 3 次工具调用、2 次规划、`replanned=true`、1 张可见资源卡、`status=ok`、7684.5ms；在线可视化子集 9/9（8 张可见资源卡）；正式服务重启（PID 123624，agent/guided），`/api/health` 200。

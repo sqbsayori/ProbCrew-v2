@@ -582,6 +582,12 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
         summary = deterministic_summary(name, data)
         if summary:
             tool_summaries.append({"tool": name, "summary": summary, "status": execution.status})
+        result_count = None
+        if isinstance(data, Mapping):
+            if isinstance(data.get("items"), list):
+                result_count = len(data["items"])
+            elif isinstance(data.get("hits"), list):
+                result_count = len(data["hits"])
         tool_calls.append({
             "call_id": call_id,
             "name": name,
@@ -589,6 +595,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
             "status": execution.status,
             "error_code": execution.error_code,
             "duration_ms": execution.duration_ms,
+            "result_count": result_count,
         })
         budget["tool_calls_used"] = int(budget.get("tool_calls_used") or 0) + 1
         if data is not None:

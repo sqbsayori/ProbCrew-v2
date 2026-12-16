@@ -108,9 +108,9 @@ TOOL_CAPABILITY_CARDS: Mapping[str, Mapping[str, str]] = {
     },
     "query_visualization_catalog": {
         "purpose": "查询标准或个人可视化资源",
-        "use_when": "用户需要分布图、交互可视化或个人资产",
-        "required": "scope；可选 distribution、kc_id、asset_id",
-        "avoid": "目录没有返回 asset_id 时不得编造",
+        "use_when": "用户需要分布图、交互可视化或个人资产；根据错题推荐时使用薄弱知识点",
+        "required": "scope=auto|standard|mine；可选 query、distribution、kc_id、asset_id",
+        "avoid": "目录没有返回 asset_id 时不得编造；empty 时可参考 available_standard_kcs 选择已有覆盖的薄弱知识点重查",
     },
 }
 
@@ -128,6 +128,8 @@ PLANNER_SYSTEM_PROMPT = (
     "若入参含 signals：仅当 signals.proactive_budget=allowed 时最多主动推荐 1 个资源（案例优先→可视化），不得重复 signals.last_suggested；"
     "需要判断掌握/错题时可调用 1 次 get_learning_snapshot（kc_ids=focus_kcs, limit=3），否则不要额外调用。"
     "若入参含 replan：表示上一轮工具没有拿到可用证据，请改写检索词或改选工具补证；"
+    "若 observations 已有 get_learning_snapshot，推荐案例或可视化时应优先使用其中的错题 kc_ids 或知识点名称作为查询参数，不要继续拿原句检索；"
+    "若可视化结果为空，应结合 observations 中的 available_standard_kcs 重新选择参数（scope=standard、匹配的 kc_id 或规范名称），不要重复原参数；"
     "仍无法确定具体知识点时用 clarify 提一个具体问题，不要重复完全相同的工具调用。"
 )
 
@@ -598,8 +600,9 @@ def compact_observation_data(tool: str, data: Mapping[str, Any]) -> "dict[str, A
             for key in ("case_id", "title", "summary", "concept_ids", "step_titles", "source_status")
         }
     if tool == "query_visualization_catalog":
-        return {
+        compact = {
             "status": data.get("status"),
+            "personal_status": data.get("personal_status"),
             "warnings": list(data.get("warnings") or [])[:4],
             "items": [
                 {key: item.get(key) for key in ("asset_id", "source", "title", "kind", "distribution_ids", "kc_ids")}
@@ -607,6 +610,9 @@ def compact_observation_data(tool: str, data: Mapping[str, Any]) -> "dict[str, A
             ],
             "truncated": data.get("truncated", False),
         }
+        if data.get("available_standard_kcs"):
+            compact["available_standard_kcs"] = list(data.get("available_standard_kcs") or [])[:30]
+        return compact
     return dict(data)
 
 
@@ -701,8 +707,17 @@ def pending_intents(
                 pending.append(intent)
             elif wants_case_detail(message) and "get_case" not in done and len(catalog_results) == 1:
                 pending.append(intent)
-        elif intent == "visualization" and "query_visualization_catalog" not in done:
-            pending.append(intent)
+        elif intent == "visualization":
+            visual_calls = [
+                item for item in tool_calls
+                if item.get("name") == "query_visualization_catalog" and item.get("status") == "ok"
+            ]
+            visual_empty = bool(visual_calls) and all(
+                isinstance(item.get("result_count"), int) and item.get("result_count") == 0
+                for item in visual_calls
+            )
+            if "query_visualization_catalog" not in done or visual_empty:
+                pending.append(intent)
         elif intent in {"course_question", "checkpoint"} and not search_ready:
             pending.append(intent)
     return pending

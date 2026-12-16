@@ -205,6 +205,25 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
   - 后端完整 `pytest`：**523 passed**；前端 `node --test`：**43 passed**；`scripts/verify.sh`：**29 / 0 / 0**。
   - 正式服务重启（PID `127752`，agent/guided），`/api/health` 200。
 
+## 3.9 可视化目录空结果触发模型重规划（2026-12-16）
+
+- **现象**：「先看错题再推荐可视化」走到快道后，第一次用原句查询可视化目录返回空，界面却直接进入回答，模型只能写“个人可视化资源目前不可用，无法推荐”；它没有机会根据学情快照中的薄弱知识点调整 `query_visualization_catalog` 参数。
+- **根因**：
+  - `pending_intents` 只把 `search_course_evidence` 0 命中视为未完成；`visualization` 只要 `query_visualization_catalog` 执行成功就认为完成，即使 `items=[]`，`observe` 不会设置 `need_replan`，模型不会进入第二次规划。
+  - 快道一次规划会同时确定 `get_learning_snapshot` 和 `query_visualization_catalog(query=原句)`，后者拿不到前者结果。
+  - `query_visualization_catalog` 的 `scope=auto` 在标准目录无命中且个人资产未授权时返回 `status=personal_assets_disabled`；模型误以为整个可视化能力不可用。
+  - 规划工具卡未写清 `scope=auto|standard|mine`，模型首次重规划时曾输出 `scope=teacher` 被 schema 拒绝。
+- **修复**：
+  - `act` 在每次工具记录中写入 `result_count`；`pending_intents` 对 `visualization` 检查所有已执行可视化查询，若均为 0 条则保持 pending，`observe` 触发一次模型 replan（`replans_used ≤ 1`）。
+  - 重规划提示明确：可视化空结果时参考 `get_learning_snapshot` 的错题 `kc_ids` 与 `available_standard_kcs`，使用 `scope=standard` 和匹配的 `kc_id`/名称重查，不重复原参数。
+  - `query_visualization_catalog` 在 `scope=auto|standard` 无命中时返回 `status=empty`，把 `personal_status` 与标准目录结果分离；空结果附带 `available_standard_kcs` 覆盖提示。
+  - `compact_observation_data` 保留 `personal_status` 与 `available_standard_kcs`，让模型能看到“标准目录查过但无匹配”和可用覆盖范围。
+- **验证**：
+  - 新增后端回归：可视化空结果 pending、标准目录 `empty` 状态、空结果覆盖提示、`mix_02` 重规划后用 `kc_bayes_formula` 命中 `vizstd_bayes_disease`。
+  - 后端完整 `pytest`：**526 passed**；前端 `node --test`：**43 passed**；`scripts/verify.sh`：**29 / 0 / 0**；离线评测 **48/48**。
+  - 在线复跑 `mix_02`：`get_learning_snapshot + query_visualization_catalog × 2`，`plans=2`、`replanned=true`、`visible_resource_cards=1`、`status=ok`、耗时 **7684.5ms**。
+  - 在线可视化子集 9 条：**9/9**，其中 8 条产生可见资源卡；正式服务已重启（PID `123624`，agent/guided），`/api/health` 200。
+
 ## 4. 调优顺序
 
 1. P0-1 / P0-2（手测 #5、#3 的直接问题）

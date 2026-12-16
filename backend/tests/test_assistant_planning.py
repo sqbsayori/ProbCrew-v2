@@ -209,6 +209,17 @@ def test_pending_intents_requires_evidence_for_search_driven_intents() -> None:
     assert pending_intents(["course_question"], calls, "贝叶斯公式", [], evidence_refs=["cite_1"]) == []
     # 未提供 evidence_refs 时保持旧行为：只看工具是否执行成功。
     assert pending_intents(["course_question"], calls, "贝叶斯公式", []) == []
+    viz_empty = [{
+        "name": "query_visualization_catalog", "status": "ok",
+        "arguments": {"scope": "auto"}, "result_count": 0,
+    }]
+    assert pending_intents(["visualization"], viz_empty, "推荐可视化", []) == ["visualization"]
+    viz_hit = [{**viz_empty[0], "result_count": 1}]
+    assert pending_intents(["visualization"], viz_hit, "推荐可视化", []) == []
+    # 旧调用方未记录 result_count 时保持“已执行即完成”的兼容行为。
+    viz_legacy = [{"name": "query_visualization_catalog", "status": "ok", "arguments": {"scope": "auto"}}]
+    assert pending_intents(["visualization"], viz_legacy, "推荐可视化", []) == []
+
     # learning_plan 只要求检索工具执行过，不要求一定命中证据（通用复习计划可无具体概念）。
     calls_with_snapshot = [*calls, {"name": "get_learning_snapshot", "status": "ok", "arguments": {"limit": 3}}]
     assert pending_intents(["learning_plan"], calls_with_snapshot, "复习计划", [], evidence_refs=[]) == []

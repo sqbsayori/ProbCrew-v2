@@ -425,6 +425,22 @@ def test_case_and_visualization_tools_return_bounded_summaries(
     assert any(item['asset_id'] == asset['asset_id'] for item in mine.observation.data['items'])
 
 
+def test_visualization_empty_exposes_standard_kc_coverage(registry, learning_context):
+    conn, first, _ = learning_context
+    ctx = ToolContext(first, {'route': '#/assistant'}, conn)
+    result = registry.execute(
+        'call_viz_empty_coverage',
+        'query_visualization_catalog',
+        {'scope': 'auto', 'query': '先看错题再推荐可视化', 'limit': 3},
+        ctx,
+    )
+    assert result.status == 'ok' and result.observation is not None
+    data = result.observation.data
+    assert data['status'] == 'empty'
+    assert data['personal_status'] == 'personal_assets_disabled'
+    assert 'kc_bayes_formula' in data['available_standard_kcs']
+
+
 def test_snapshot_dedupes_wrong_questions_and_counts_attempts(
     registry: AgentToolRegistry, learning_context
 ) -> None:

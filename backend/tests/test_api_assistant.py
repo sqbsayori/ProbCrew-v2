@@ -631,6 +631,154 @@ def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, mo
     assert "贝叶斯公式" in frames[-1]["payload"]["final_answer"]
 
 
+def test_empty_visualization_triggers_model_replan_with_weak_kc(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+    from app.tools.agent import AgentToolRegistry, ToolPayload, ToolSpec
+    from pydantic import BaseModel, ConfigDict
+
+    class VizInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        scope: str = "auto"
+        query: str = ""
+        kc_id: "str | None" = None
+        limit: int = 5
+
+    def registry_builder():
+        registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+        def handler(_ctx, args):
+            if isinstance(args, SnapshotInput):
+                return ToolPayload({}, {
+                    "status": "ok",
+                    "total_attempts": 8,
+                    "mastery": {"topics": [{
+                        "topic": "kc_classical_probability", "attempts": 8, "correct": 2, "accuracy": 0.25,
+                    }]},
+                    "wrong_questions": {
+                        "items": [
+                            {
+                                "item_id": "prob_dice",
+                                "kc_ids": ["kc_classical_probability", "kc_event_operation"],
+                                "stem": "骰子点数题",
+                                "wrong_count": 4,
+                            },
+                            {
+                                "item_id": "prob_bayes",
+                                "kc_ids": ["kc_bayes_formula", "kc_total_probability"],
+                                "stem": "贝叶斯反推题",
+                                "wrong_count": 1,
+                            },
+                        ],
+                        "truncated": False,
+                    },
+                    "journey": {"status": "empty"},
+                })
+            if args.kc_id == "kc_bayes_formula":
+                item = {
+                    "asset_id": "vizstd_bayes_disease",
+                    "source": "builtin",
+                    "title": "贝叶斯后验更新",
+                    "summary": "观察先验与检测结果如何影响后验。",
+                    "kind": "pmf_pdf_cdf",
+                    "distribution_ids": [],
+                    "kc_ids": ["kc_bayes_formula"],
+                    "tags": ["贝叶斯"],
+                    "match_reason": "标准资产匹配",
+                }
+                return ToolPayload(
+                    {"status": "ok", "items": [item], "personal_status": "personal_assets_disabled"},
+                    {"status": "ok", "personal_status": "personal_assets_disabled", "items": [item], "truncated": False},
+                )
+            return ToolPayload(
+                {"status": "empty", "items": [], "personal_status": "personal_assets_disabled"},
+                {
+                    "status": "empty",
+                    "personal_status": "personal_assets_disabled",
+                    "available_standard_kcs": ["kc_bayes_formula", "kc_classical_probability"],
+                    "items": [],
+                    "truncated": False,
+                },
+            )
+
+        registry.register(ToolSpec("get_learning_snapshot", SnapshotInput, handler, timeout_seconds=1))
+        registry.register(ToolSpec("query_visualization_catalog", VizInput, handler, timeout_seconds=1))
+        return registry
+
+    class ReplanModel:
+        def __init__(self) -> None:
+            self.planner_calls = 0
+            self.replan_payload = None
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                self.replan_payload = json.loads(messages[1]["content"])
+                decision = {
+                    "intent": "visualization",
+                    "secondary_intents": ["learning_status"],
+                    "action": "call_tools",
+                    "tool_calls": [{
+                        "name": "query_visualization_catalog",
+                        "arguments": {"scope": "standard", "kc_id": "kc_bayes_formula", "limit": 3},
+                    }],
+                    "reason_code": "replan_with_weak_kc",
+                }
+                return ToolResult(ok=True, value={"text": json.dumps(decision, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "兜底回答"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            text = "已根据薄弱点推荐「贝叶斯后验更新」。"
+            if callable(on_delta):
+                on_delta(text)
+            return ToolResult(ok=True, value={"text": text})
+
+    model = ReplanModel()
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", registry_builder)
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    body = _request("ses_viz_empty_replan")
+    body["message"] = "先看错题再推荐可视化"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    plans = [frame for frame in frames if frame["type"] == "plan"]
+    calls = [frame["payload"] for frame in frames if frame["type"] == "tool.call"]
+    artifacts = [
+        frame["payload"]["payload"] for frame in frames
+        if frame["type"] == "artifact" and frame["payload"]["kind"] == "assistant_artifact"
+    ]
+    assert len(plans) == 2
+    assert plans[1]["payload"]["replanned"] is True
+    assert [call["tool"] for call in calls] == [
+        "get_learning_snapshot",
+        "query_visualization_catalog",
+        "query_visualization_catalog",
+    ]
+    assert calls[1]["args"]["query"] == "先看错题再推荐可视化"
+    assert calls[2]["args"]["kc_id"] == "kc_bayes_formula"
+    assert model.planner_calls == 1
+    assert model.replan_payload is not None
+    assert model.replan_payload["replan"]["pending"] == ["未完成：查询可视化资源"]
+    viz_obs = next(
+        tool for tool in model.replan_payload["observations"]["tools"]
+        if tool["tool"] == "query_visualization_catalog"
+    )
+    assert viz_obs["data"]["status"] == "empty"
+    assert viz_obs["data"]["personal_status"] == "personal_assets_disabled"
+    assert "kc_bayes_formula" in viz_obs["data"]["available_standard_kcs"]
+    assert any(
+        artifact.get("artifact_kind") == "tool_result"
+        and any(item.get("asset_id") == "vizstd_bayes_disease" for item in artifact.get("payload", {}).get("items", []))
+        for artifact in artifacts
+    )
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "ok"
+    assert "贝叶斯后验更新" in frames[-1]["payload"]["final_answer"]
+
+
 def test_compose_accepts_long_session_payload_without_invalid_request():
     import asyncio
     import app.graph.assistant_graph as assistant_graph
