@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.errors import AppError
 from app.learning import cases, catalog, store, visualization
+from app.rag import concept_map
 from app.tools.agent import ToolContext, ToolPayload, ToolSpec, canonical_char_count, fit_list_to_budget
 
 KC_ID_PATTERN = re.compile(r"^kc_[a-z0-9_]+$")
@@ -93,13 +94,41 @@ class VisualizationCatalogInput(_Input):
 
 
 _CATALOG_FILLERS = (
-    "有哪些可视化资源", "有哪些可视化", "可视化资源", "有什么可视化", "我想看", "帮我找",
-    "找一下", "有哪些案例", "有什么案例", "现实案例", "相关案例", "案例", "可视化", "资源", "图表", "图片", "图",
+    "有哪些可视化资源", "有哪些可视化", "可视化资源", "有什么可视化", "我想看", "帮我找", "帮我查",
+    "有哪些案例", "有什么案例", "现实案例", "相关案例", "案例详情", "查看详情", "看看详情",
+    "具体内容", "详细内容", "查看一下", "打开案例", "查看案例", "看看案例", "查询一下", "找一下",
+    "看一下", "查一下", "查询", "详细", "打开", "查看", "看看", "详情", "案例", "可视化",
+    "资源", "图表", "图片", "图",
+)
+
+#: 仅用于目录查询的通用词：剔除后若没有剩余内容，说明用户没有给出可匹配的主题词。
+_CATALOG_GENERIC_WORDS = (
+    "有哪些", "有什么", "有哪些资源", "资源", "案例", "可视化", "图表", "图片", "图片资源",
+    "给我", "看看", "查看", "打开", "详情", "一下", "关于", "相关", "的", "吗", "呢", "吧",
 )
 
 
 def _compact(value: str) -> str:
     return re.sub(r"[\s，。！？、,.!?：:；;]+", "", str(value or "").lower())
+
+
+def _catalog_kc_aliases() -> "dict[str, tuple[str, ...]]":
+    """知识点 id → 可用于目录检索的别名（节点名 + concept_map 中长度 ≥3 的稳定别名）。"""
+    aliases: "dict[str, list[str]]" = {}
+    for node in catalog.knowledge_tree().get("nodes") or []:
+        kc_id = str(node.get("kc_id") or "")
+        if not kc_id:
+            continue
+        values = aliases.setdefault(kc_id, [])
+        name = _compact(str(node.get("name") or ""))
+        if len(name) >= 2 and name not in values:
+            values.append(name)
+        for alias in concept_map.CONCEPT_ALIASES.get(kc_id, ()):
+            compact = _compact(alias)
+            # 别名比节点名短很多时容易误伤（如「总体」「预测」），只收 3 字以上稳定别名。
+            if len(compact) >= 3 and compact not in values:
+                values.append(compact)
+    return {key: tuple(value) for key, value in aliases.items()}
 
 
 def _distribution_id(message: str) -> str:
@@ -123,12 +152,20 @@ def _kc_id(message: str, page_context: Mapping[str, Any], explicit: "list[str]")
     if isinstance(current, str) and current.startswith("kc_"):
         return current
     text = _compact(message)
-    matches = []
-    for node in catalog.knowledge_tree().get("nodes") or []:
-        name = _compact(str(node.get("name") or ""))
-        if name and name in text:
-            matches.append((len(name), str(node.get("kc_id"))))
-    return max(matches)[1] if matches else ""
+    if not text:
+        return ""
+    matches: "list[tuple[int, str]]" = []
+    for kc_id, aliases in _catalog_kc_aliases().items():
+        for alias in aliases:
+            if alias and alias in text:
+                matches.append((len(alias), kc_id))
+    if not matches:
+        return ""
+    matches.sort(key=lambda item: (-item[0], item[1]))
+    best_length = matches[0][0]
+    best_ids = {kc_id for length, kc_id in matches if length == best_length}
+    # 同长度命中多个知识点说明歧义，不擅自绑定。
+    return matches[0][1] if len(best_ids) == 1 else ""
 
 
 def _clean_catalog_query(message: str) -> str:
@@ -136,7 +173,15 @@ def _clean_catalog_query(message: str) -> str:
     for filler in _CATALOG_FILLERS:
         cleaned = cleaned.replace(filler, " ")
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ，。！？、,.!?")
-    return cleaned[:200]
+    # 只剩通用词（如「有哪些案例」）时视为无关键词，返回目录全集而不是硬匹配失败；
+    # 同时把「的 / 有哪些 / 相关」等通用词从匹配词里去掉，避免整句子串匹配落空。
+    remainder = cleaned
+    for word in _CATALOG_GENERIC_WORDS:
+        remainder = remainder.replace(word, "")
+    remainder = re.sub(r"\s+", " ", remainder).strip(" ，。！？、,.!?")
+    if not re.sub(r"\s+", "", remainder):
+        return ""
+    return remainder[:200]
 
 
 def _connection(ctx: ToolContext):
@@ -145,14 +190,60 @@ def _connection(ctx: ToolContext):
     return ctx.connection
 
 
-def _wrong_view(item: "dict[str, Any]") -> "dict[str, Any]":
-    return {
+def _wrong_view(item: "dict[str, Any]", *, wrong_count: "int | None" = None) -> "dict[str, Any]":
+    view: "dict[str, Any]" = {
         "item_id": item.get("item_id"),
         "kc_ids": list(item.get("kc_ids") or []),
         "created_at": item.get("created_at"),
         "hint_used_total": item.get("hint_used_total"),
         "stem": str(item.get("stem") or "")[:120],
     }
+    if wrong_count is not None:
+        view["wrong_count"] = max(1, int(wrong_count))
+    return view
+
+
+#: 错题去重时每次翻页条数与最多翻页数（防止单用户历史极长时无界读取）。
+_SNAPSHOT_PAGE_SIZE = 20
+_SNAPSHOT_MAX_PAGES = 8
+
+
+def _unique_wrong_items(
+    conn,
+    *,
+    user_id: str,
+    kc_ids: "list[str]",
+    limit: int,
+) -> "tuple[list[dict[str, Any]], bool]":
+    """按 `item_id` 去重错题，按最近作答倒序取前 ``limit`` 个不同题目。
+
+    `store.wrong_page` 是「每次错误作答一行」，同一道题多次做错会重复出现；
+    快照只应展示不同题目，真正的截断只取决于还有没有更多不同题目未展示。
+    """
+    single_kc = kc_ids[0] if len(kc_ids) == 1 else None
+    wanted = set(kc_ids) if len(kc_ids) > 1 else set()
+    page_size = max(limit * 4, _SNAPSHOT_PAGE_SIZE)
+    seen: "dict[str, dict[str, Any]]" = {}
+    cursor: "str | None" = None
+    for _ in range(_SNAPSHOT_MAX_PAGES):
+        rows, cursor = store.wrong_page(
+            conn, user_id=user_id, kc=single_kc, limit=page_size, cursor=cursor
+        )
+        if not rows:
+            break
+        for item in rows:
+            if wanted and not wanted.intersection(item.get("kc_ids") or []):
+                continue
+            item_id = str(item.get("item_id") or "")
+            if not item_id or item_id in seen:
+                continue
+            seen[item_id] = item
+            if len(seen) > limit:
+                return list(seen.values())[:limit], True
+        if cursor is None:
+            break
+    items = list(seen.values())
+    return items[:limit], len(items) > limit
 
 
 def get_learning_snapshot(ctx: ToolContext, args: LearningSnapshotInput) -> ToolPayload:
@@ -172,21 +263,9 @@ def get_learning_snapshot(ctx: ToolContext, args: LearningSnapshotInput) -> Tool
     topics_truncated = len(topics) > args.limit
     topics = topics[:args.limit]
 
-    if kc_ids and len(kc_ids) == 1:
-        wrong_items, _ = store.wrong_page(
-            conn, user_id=ctx.user_id, kc=kc_ids[0], limit=args.limit, cursor=None
-        )
-    else:
-        wrong_items, _ = store.wrong_page(
-            conn, user_id=ctx.user_id, kc=None, limit=max(args.limit * 4, 10), cursor=None
-        )
-        if kc_ids:
-            wanted = set(kc_ids)
-            wrong_items = [
-                item for item in wrong_items if wanted.intersection(set(item.get("kc_ids") or []))
-            ]
-    wrong_truncated = len(wrong_items) > args.limit
-    wrong_items = wrong_items[:args.limit]
+    wrong_items, wrong_truncated = _unique_wrong_items(
+        conn, user_id=ctx.user_id, kc_ids=kc_ids, limit=args.limit
+    )
 
     model: "dict[str, Any]" = {
         "scope": args.scope,
@@ -206,7 +285,13 @@ def get_learning_snapshot(ctx: ToolContext, args: LearningSnapshotInput) -> Tool
         model["mastery"] = mastery
         raw["mastery"] = mastery
     if "wrong_questions" in include:
-        question_view = [_wrong_view(item) for item in wrong_items]
+        question_view = [
+            _wrong_view(
+                item,
+                wrong_count=store.count_wrong_attempts(conn, ctx.user_id, str(item.get("item_id") or "")),
+            )
+            for item in wrong_items
+        ]
         wrong = {"items": question_view, "truncated": wrong_truncated}
         model["wrong_questions"] = wrong
     if "journey" in include:
@@ -344,16 +429,35 @@ def _bounded_snapshot_model(model: "dict[str, Any]", max_chars: int) -> "dict[st
     if canonical_char_count(model) <= max_chars:
         return model
     result = json.loads(json.dumps(model, ensure_ascii=False))
-    if isinstance(result.get("mastery"), dict):
-        result["mastery"]["topics"] = list(result["mastery"].get("topics") or [])[:2]
-    if isinstance(result.get("wrong_questions"), dict):
-        result["wrong_questions"]["items"] = list(result["wrong_questions"].get("items") or [])[:2]
-    if canonical_char_count(result) > max_chars and isinstance(result.get("mastery"), dict):
-        result["mastery"]["topics"] = list(result["mastery"].get("topics") or [])[:1]
-        result["mastery"]["truncated"] = True
-    if canonical_char_count(result) > max_chars and isinstance(result.get("wrong_questions"), dict):
-        result["wrong_questions"]["items"] = list(result["wrong_questions"].get("items") or [])[:1]
-        result["wrong_questions"]["truncated"] = True
+    mastery = result.get("mastery") if isinstance(result.get("mastery"), dict) else None
+    wrong = result.get("wrong_questions") if isinstance(result.get("wrong_questions"), dict) else None
+
+    def trim(container: "dict[str, Any] | None", field: str, keep: int) -> None:
+        if not isinstance(container, dict):
+            return
+        items = list(container.get(field) or [])
+        if len(items) > keep:
+            container[field] = items[:keep]
+            container["truncated"] = True
+
+    trim(mastery, "topics", 2)
+    trim(wrong, "items", 2)
+    if canonical_char_count(result) > max_chars:
+        trim(mastery, "topics", 1)
+    if canonical_char_count(result) > max_chars:
+        trim(wrong, "items", 1)
+    # 极端长题干：保留条目但压缩文本，避免直接触发 observation_budget_exceeded。
+    if canonical_char_count(result) > max_chars and isinstance(wrong, dict):
+        for item in wrong.get("items") or []:
+            if isinstance(item, dict) and isinstance(item.get("stem"), str):
+                item["stem"] = item["stem"][:60]
+        wrong["truncated"] = True
+    if canonical_char_count(result) > max_chars and isinstance(mastery, dict):
+        for value in (mastery.get("topics") or []):
+            if isinstance(value, dict):
+                for key in ("attempts", "correct", "updated_at"):
+                    value.pop(key, None)
+        mastery["truncated"] = True
     return result
 
 

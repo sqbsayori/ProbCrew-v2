@@ -29,6 +29,10 @@ const TOOL_LABELS = Object.freeze({
   query_case_catalog: '查询案例目录',
   get_case: '读取案例',
   query_visualization_catalog: '查询可视化资源',
+  llm: '调用模型',
+  retrieval: '检索课程证据',
+  sympy_recompute: 'SymPy 符号重算',
+  symbolic_equivalence: '符号等价校验',
 })
 
 function traceName(tool) {
@@ -37,9 +41,15 @@ function traceName(tool) {
   return label ? `${label}（${raw}）` : raw
 }
 
-function traceLabel(item) {
-  const duration = Number.isFinite(Number(item?.duration_ms)) ? ` · ${Math.round(Number(item.duration_ms))}ms` : ''
-  const count = Number.isFinite(Number(item?.result_count)) ? ` · ${item.result_count} 条` : ''
+export function traceLabel(item) {
+  const durationValue = item?.duration_ms
+  const countValue = item?.result_count
+  const duration = durationValue !== null && durationValue !== undefined && Number.isFinite(Number(durationValue))
+    ? ` · ${Math.round(Number(durationValue))}ms`
+    : ''
+  const count = countValue !== null && countValue !== undefined && Number.isFinite(Number(countValue))
+    ? ` · ${countValue} 条`
+    : ''
   const reason = item?.status !== 'running' && item?.status !== 'ok' && item?.reason ? ` · ${item.reason}` : ''
   return `${traceName(item?.tool)}${count}${duration}${reason}`
 }

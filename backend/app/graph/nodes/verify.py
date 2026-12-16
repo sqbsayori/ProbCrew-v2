@@ -63,9 +63,9 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
     started = time.perf_counter()
 
     # 回查教材出处做 grounding（W0c 的这一步保留；检索算法属 W4，现在恒 cite_unavailable）
-    emit_tool_call(ctx, "retrieval", args={"query": query})
+    retrieval_call_id = emit_tool_call(ctx, "retrieval", args={"query": query})
     grounding = ctx.tools.call("retrieval", query=query)
-    emit_tool_result(ctx, "retrieval", grounding, duration_ms=elapsed_ms(started))
+    emit_tool_result(ctx, "retrieval", grounding, duration_ms=elapsed_ms(started), call_id=retrieval_call_id)
 
     checks, missing = _run_checks(state, ctx)
     report = build_report(
@@ -100,9 +100,9 @@ def _run_checks(
         )
         for tool, args in calls:
             started = time.perf_counter()
-            emit_tool_call(ctx, tool, args=args)
+            tool_call_id = emit_tool_call(ctx, tool, args=args)
             result = ctx.tools.call(tool, **args)
-            emit_tool_result(ctx, tool, result, duration_ms=elapsed_ms(started))
+            emit_tool_result(ctx, tool, result, duration_ms=elapsed_ms(started), call_id=tool_call_id)
             check = result.value if result.ok else None
             if isinstance(check, Mapping):
                 checks.append(dict(check))

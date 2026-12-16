@@ -13,7 +13,7 @@ from app.core import db
 from app.identity import users
 from app.learning import visualization
 from app.graph.agent_tools import ENABLED_TOOL_NAMES, build_agent_tool_registry
-from app.graph.agent_tools import course
+from app.graph.agent_tools import course, learning
 from app.tools.agent import (
     AgentToolRegistry,
     ObservationBudget,
@@ -423,3 +423,120 @@ def test_case_and_visualization_tools_return_bounded_summaries(
     )
     assert mine.status == 'ok' and mine.observation is not None
     assert any(item['asset_id'] == asset['asset_id'] for item in mine.observation.data['items'])
+
+
+def test_snapshot_dedupes_wrong_questions_and_counts_attempts(
+    registry: AgentToolRegistry, learning_context
+) -> None:
+    conn, first, _ = learning_context
+    now = time.time()
+    for index in range(2):
+        conn.execute(
+            'INSERT INTO student_attempt (attempt_id, user_id, item_id, session_id, kc_ids, correct, score,'
+            ' answer_raw, answer_normalized, expected, hint_used, duration_ms, attempt_no, source, grader,'
+            ' created_at, asset_version, mistake_matched) VALUES (?, ?, ?, ?, ?, 0, 0.0, ?, ?, ?, 0, 100, ?,'
+            ' ?, ?, ?, ?, 0)',
+            (
+                f'att_repeat_{index}_{first[-6:]}', first, 'prob_bayes_01', 'ses_test',
+                json.dumps(['kc_bayes_formula']), '0', '0', '1', index + 2, 'practice', 'deterministic',
+                now + index + 1, 'rev_test',
+            ),
+        )
+    conn.commit()
+    ctx = ToolContext(first, connection=conn)
+    result = registry.execute(
+        'call_snapshot_dedupe', 'get_learning_snapshot',
+        {'include': ['wrong_questions'], 'limit': 3}, ctx,
+    )
+    assert result.status == 'ok' and result.observation is not None
+    wrong = result.observation.data['wrong_questions']
+    assert [item['item_id'] for item in wrong['items']] == ['prob_bayes_01']
+    assert wrong['items'][0]['wrong_count'] == 3
+    assert wrong['truncated'] is False
+
+    conn.execute(
+        'INSERT INTO student_attempt (attempt_id, user_id, item_id, session_id, kc_ids, correct, score,'
+        ' answer_raw, answer_normalized, expected, hint_used, duration_ms, attempt_no, source, grader,'
+        ' created_at, asset_version, mistake_matched) VALUES (?, ?, ?, ?, ?, 0, 0.0, ?, ?, ?, 0, 100, 1,'
+        ' ?, ?, ?, ?, 0)',
+        (
+            f'att_second_{first[-6:]}', first, 'prob_other_02', 'ses_test',
+            json.dumps(['kc_conditional_probability']), '0', '0', '1', 'practice', 'deterministic',
+            now + 5, 'rev_test',
+        ),
+    )
+    conn.commit()
+    limited = registry.execute(
+        'call_snapshot_limited', 'get_learning_snapshot',
+        {'include': ['wrong_questions'], 'limit': 1}, ctx,
+    )
+    assert limited.status == 'ok' and limited.observation is not None
+    limited_wrong = limited.observation.data['wrong_questions']
+    assert [item['item_id'] for item in limited_wrong['items']] == ['prob_other_02']
+    assert limited_wrong['items'][0]['wrong_count'] == 1
+    assert limited_wrong['truncated'] is True
+
+
+def test_catalog_query_resolves_conversational_case_request(
+    registry: AgentToolRegistry, learning_context
+) -> None:
+    from app.learning import cases as learning_cases
+
+    conn, first, _ = learning_context
+    ctx = ToolContext(first, connection=conn)
+    assert learning._clean_catalog_query('打开贝叶斯案例看看详情') == '贝叶斯'
+    assert learning._kc_id('打开贝叶斯案例看看详情', {}, []) == 'kc_bayes_formula'
+    result = registry.execute(
+        'call_case_conversation', 'query_case_catalog',
+        {'scope': 'teacher', 'query': '打开贝叶斯案例看看详情', 'limit': 5}, ctx,
+    )
+    assert result.status == 'ok' and result.observation is not None
+    assert result.observation.data['items'][0]['case_id'] == 'case_bayes_screening'
+    assert result.observation.data['items'][0]['title'] == '贝叶斯公式'
+    # 多词查询按 token 全部命中，而不是整串子串匹配。
+    tokens = learning_cases.case_catalog(query='贝叶斯 检测')
+    assert [item['case_id'] for item in tokens['items']] == ['case_bayes_screening']
+
+
+def test_search_fallback_uses_distilled_query_only_with_heading_match(
+    monkeypatch: pytest.MonkeyPatch, registry: AgentToolRegistry
+) -> None:
+    calls: "list[str]" = []
+
+    def fake_search(query, **kwargs):
+        calls.append(query)
+        if query == '样本空间':
+            return {'status': 'ok', 'hits': [{**_hit('cite_space'), 'heading_path': ['§2 样本空间、随机事件']}]}
+        return {'status': 'empty', 'hits': []}
+
+    monkeypatch.setattr(course.rag_search, 'search', fake_search)
+    result = registry.execute(
+        'call_search_fallback', 'search_course_evidence',
+        {'query': '我做题老是漏掉样本空间，帮我看看问题在哪', 'k': 3}, ToolContext('usr_test'),
+    )
+    assert result.status == 'ok' and result.observation is not None
+    assert calls[-1] == '样本空间'
+    assert result.observation.data['status'] == 'ok'
+    assert result.observation.data['query_fallback'] == '样本空间'
+    assert 'query_fallback_applied' in result.observation.data['warnings']
+    assert result.observation.evidence_refs == ('cite_space',)
+
+
+def test_search_fallback_rejects_unrelated_headings(
+    monkeypatch: pytest.MonkeyPatch, registry: AgentToolRegistry
+) -> None:
+    def fake_search(query, **kwargs):
+        if query == '先看':
+            return {'status': 'ok', 'hits': [{**_hit('cite_random'), 'heading_path': ['§3 遍历性']}]}
+        return {'status': 'empty', 'hits': []}
+
+    monkeypatch.setattr(course.rag_search, 'search', fake_search)
+    result = registry.execute(
+        'call_search_fallback_neg', 'search_course_evidence',
+        {'query': '复习时先看学情再找证据', 'k': 3}, ToolContext('usr_test'),
+    )
+    assert result.status == 'ok' and result.observation is not None
+    assert result.observation.data['status'] == 'empty'
+    assert result.observation.data['hits'] == []
+    assert 'query_fallback_applied' not in result.observation.data.get('warnings', [])
+

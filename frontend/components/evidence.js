@@ -232,9 +232,11 @@ function renderMarkdownTable(rows) {
 
 function renderTableCell(value) {
   const source = String(value || '')
-  if (source.includes('$')) return renderMathFragment(source)
+  // 行内代码、加粗或任意数学分隔符（$…$ / \(...\) / \[...\]）都交给行内富文本渲染；
+  // 否则纯 ID 里的下划线（如 prob_classical_dice_002）会被误当成数学下标，反引号也会被当成引号。
+  if (/`|\*\*|\$|\\\(|\\\[/.test(source)) return renderMathFragment(source)
   const compact = source.replace(/\s+/g, ' ').trim()
-  if (compact && !/[\u3400-\u4dbf\u4e00-\u9fff]/.test(compact) && /[=^_\\{}]|\\frac|\\sum|\\int/.test(compact)) {
+  if (compact && !/[\u3400-\u4dbf\u4e00-\u9fff]/.test(compact) && /[=^\\]|\\frac|\\sum|\\int|\\sqrt|\\text/.test(compact)) {
     return renderMathSafe(compact, false)
   }
   return txt(source)

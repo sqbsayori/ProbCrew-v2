@@ -149,6 +149,55 @@ def _known_kc_ids(kc_ids: "list[str]") -> None:
         raise AppError("not_found", "知识点不存在", {"field": "kc_ids"})
 
 
+#: 对话噪声词：原句检索零命中时，去掉这些词后再试一次，只保留可能的课程术语。
+_EVIDENCE_FILLERS = (
+    "帮我看看", "帮我理一下", "帮我看下", "帮我分析一下", "帮我分析", "帮我找", "帮我", "请帮我", "请问",
+    "我想知道", "我想看", "我想问", "我想", "我要",
+    "老师上课说", "上课说", "老师说", "老师",
+    "问题在哪", "问题出在哪", "在哪儿", "在哪", "怎么办", "怎么样", "为什么",
+    "怎么理解", "怎么学", "如何理解", "如何",
+    "是什么意思", "什么意思", "是什么", "什么是", "解决什么问题", "解决什么",
+    "分不清", "搞混", "不太懂", "不懂", "不理解", "老是", "总是", "最近", "平时", "每次", "一直", "经常",
+    "再找点能练的", "找点能练的", "能练的", "再找", "找点", "准备", "复习时", "学情", "证据", "错题", "进度",
+    "掌握得咋样", "掌握", "薄弱点", "薄弱", "再测我一下", "测我一下", "弄张图给我", "弄张图", "给个图", "给张图",
+    "那个", "这个", "这些", "那些", "一下", "一下子", "看看", "看一下", "理一下", "做题时", "做题", "题目里", "题目",
+    "漏掉", "我", "你", "他", "她", "它",
+)
+_EVIDENCE_GENERIC_WORDS = (
+    "概率论", "概率", "数理统计", "统计", "公式", "定理", "定义", "概念", "测验", "测试", "练习", "题目",
+    "例题", "案例", "可视化", "图", "计划", "复习", "学情", "证据", "错题", "进度", "掌握", "薄弱", "准备", "资源",
+)
+
+
+def _fallback_evidence_query(query: str) -> str:
+    """整句检索零命中时的保守降级查询：去掉对话噪声，只留下可能的课程术语。"""
+    text = str(query or "")
+    for phrase in _EVIDENCE_FILLERS:
+        text = text.replace(phrase, " ")
+    text = re.sub(r"[\s，。！？、,.!?：:；;~…\-]+", " ", text).strip()
+    remainder = text
+    for word in _EVIDENCE_GENERIC_WORDS:
+        remainder = remainder.replace(word, "")
+    if len(re.sub(r"\s+", "", remainder)) < 2:
+        return ""
+    return re.sub(r"\s+", " ", text).strip()[:200]
+
+
+def _fallback_hits_match_headings(
+    hits: "list[dict[str, Any]]", query: str
+) -> "list[dict[str, Any]]":
+    """降级查询只接受标题路径里真的出现该术语的命中，避免把无关段落当证据。"""
+    terms = [term.lower() for term in query.split() if len(term) >= 2]
+    if not terms:
+        return []
+    accepted = []
+    for hit in hits:
+        heading = "".join(str(value) for value in (hit.get("heading_path") or [])).replace(" ", "").lower()
+        if any(term in heading for term in terms):
+            accepted.append(hit)
+    return accepted
+
+
 def search_course_evidence(_: ToolContext, args: SearchEvidenceInput) -> ToolPayload:
     _known_kc_ids(args.kc_ids)
     # 有知识点过滤时先扩大候选，避免先截断再过滤导致证据过少。
@@ -162,6 +211,23 @@ def search_course_evidence(_: ToolContext, args: SearchEvidenceInput) -> ToolPay
         raise AppError("dependency_unavailable", "课程证据索引暂不可用")
     hits = list(result.get("hits") or [])
     warnings: "list[str]" = []
+    fallback_query = ""
+    if not hits:
+        candidate = _fallback_evidence_query(args.query)
+        if candidate and candidate != args.query.strip():
+            try:
+                fallback = rag_search.search(
+                    candidate, limit=20 if args.kc_ids else args.k, mode="adaptive"
+                )
+            except (sqlite3.Error, OSError) as exc:
+                raise AppError("dependency_unavailable", "课程证据索引暂不可用") from exc
+            if fallback.get("status") == "unavailable":
+                raise AppError("dependency_unavailable", "课程证据索引暂不可用")
+            fallback_hits = _fallback_hits_match_headings(list(fallback.get("hits") or []), candidate)
+            if fallback_hits:
+                hits = fallback_hits
+                fallback_query = candidate
+                warnings.append("query_fallback_applied")
     filtered = False
     if args.kc_ids:
         manifest = _concept_manifest()
@@ -184,15 +250,18 @@ def search_course_evidence(_: ToolContext, args: SearchEvidenceInput) -> ToolPay
     raw_hits = [_raw_hit(hit) for hit in hits]
     model_hits = [_model_hit(hit) for hit in hits]
     status = "ok" if model_hits else "empty"
-    model_view, truncated = fit_list_to_budget(
-        {"status": status, "filtered": filtered, "warnings": warnings},
-        "hits",
-        model_hits,
-        1450,
-    )
+    base_model: "dict[str, Any]" = {"status": status, "filtered": filtered, "warnings": warnings}
+    base_raw: "dict[str, Any]" = {
+        "status": status, "filtered": filtered, "warnings": warnings, "hits": raw_hits, "truncated": False,
+    }
+    if fallback_query:
+        base_model["query_fallback"] = fallback_query
+        base_raw["query_fallback"] = fallback_query
+    model_view, truncated = fit_list_to_budget(base_model, "hits", model_hits, 1450)
     model_view["truncated"] = truncated
+    base_raw["truncated"] = truncated
     return ToolPayload(
-        raw_result={"status": status, "filtered": filtered, "warnings": warnings, "hits": raw_hits, "truncated": truncated},
+        raw_result=base_raw,
         model_view=model_view,
         evidence_refs=tuple(str(hit.get("cite_id")) for hit in model_view.get("hits", []) if hit.get("cite_id")),
     )

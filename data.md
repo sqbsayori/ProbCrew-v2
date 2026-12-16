@@ -226,3 +226,95 @@
 - 修改原因：PR #47 的 Ubuntu / Python 3.11 门禁中，`backend/tests` 共有 7 项失败：PDF/DOCX 解析依赖未安装 3 项、审计日志切换临时目录后仍写旧 handler 1 项、API 测试依赖本机被忽略的 `backend/data/corpus` 3 项。
 - 修改内容：在运行时依赖中钉住 `pypdf==6.18.1` 与 `python-docx==1.2.0`；`setup_logging` 在目标目录变化时关闭旧 handler 并切换到新的 `audit.log`；新增共享 `course_corpus` 测试夹具，为聊天与知识检索接口提供可入库、可重复的最小课程语料；补充日志目录重配置回归用例。
 - 验证：`test_logging + test_api_knowledge + test_api_chat` 30 passed；`test_rag_local` 11 passed；完整后端 487 passed；前端 35 passed；非 vendor 前端 JS `node --check` 通过；官方门禁 29 / 0 / 0。GitHub CI 待推送后复核。
+
+## 2026-12-15 18:14:52 +08:00 · B7 Journey 预览页 UI 基线
+
+- 修改位置：`frontend/preview/journey.html`、`frontend/preview/journey.js`、`frontend/preview/styles/journey.css`、`frontend/preview/README.md`、`frontend/tests/preview-static.test.js`、`data.md`
+- 修改原因：B7 需要先确认 Journey 的具体产品形态和交互，同时此前的 `shell.html` 使用 `pv-*` 模拟外壳，与正式系统 DOM 和 CSS 存在差异，不适合作为 Journey 的视觉基线。
+- 修改内容：新增独立 Journey 预览页，直接复用正式系统的 `app-shell / app-topbar / app-sidebar / app-main` 外壳、正式四层 CSS、`features/assistant/styles.css`，以及正式助手的 `assistant-page / assistant-workspace / assistant-thread / assistant-composer` 结构和生产组件；增加目标输入、可折叠学习路径条、阶段卡、贝叶斯公式与 RAG 证据卡、下一步提案卡、可视化参数实验、理解检查、补救反馈和完成总结；支持右侧资源 tabs 关闭后自动收起、拖拽调整宽度，以及 900px / 640px 响应式布局。预览页不调用后端、不写入真实学习数据。
+- 验证：完整前端测试 36 passed；非 vendor 前端 JS `node --check` 通过；官方门禁 29 / 0 / 0；静态服务器访问页面及关键 CSS/JS 资源均返回 200。按要求未自动截图，待用户手动检查桌面、900px、390px 及 Journey 交互状态。
+
+## 2026-12-15 19:52:05 +08:00 · 整体页面取消顶部栏并重排侧栏
+
+- 修改位置：`frontend/index.html`、`frontend/styles/app.css`、`frontend/styles/tokens.css`、`frontend/features/assistant/styles.css`、`frontend/preview/journey.html`、`frontend/preview/journey.js`、`frontend/preview/README.md`、`frontend/tests/formal-pages.test.js`、`frontend/tests/preview-static.test.js`、`data.md`
+- 修改原因：原顶部栏高度固定且内容空，占用所有页面的核心垂直空间；品牌、折叠按钮和用户胶囊分散在顶部栏，侧栏底部还有重复的课程说明文字。
+- 修改内容：正式系统与 Journey 预览页同步取消 `app-topbar`；侧栏改为全高布局，顶部放 ProbCrew 品牌和折叠按钮，底部放用户胶囊并在其上方弹出账号菜单；删除侧栏底部课程说明文字；折叠态保留品牌图标、折叠按钮与用户头像；主内容和学习助手、设置、案例、可视化等全高页面不再扣除顶栏高度。900px 以下侧栏仍为抽屉，新增仅移动端显示的 40px 悬浮菜单按钮作为抽屉入口，并保留原有抽屉关闭方式。
+- 验证：完整前端测试 37 passed；非 vendor 前端 JS `node --check` 通过； `frontend/index.html` 内联模块语法检查通过；官方门禁 29 / 0 / 0。按要求未自动截图，待用户手动检查桌面折叠态、账号菜单、移动端抽屉和全高页面顶部间距。
+
+## 2026-12-15 20:04:36 +08:00 · 侧栏用户区域圆角矩形与展开箭头修正
+
+- 修改位置：`frontend/styles/app.css`、`frontend/index.html`、`frontend/preview/journey.html`、`frontend/tests/formal-pages.test.js`、`frontend/tests/preview-static.test.js`、`data.md`
+- 修改原因：用户胶囊使用胶囊圆角，与侧栏导航和内容区的圆角矩形风格不一致；账号菜单在侧栏底部向上展开，但箭头仍指向下且未贴右侧。
+- 修改内容：将 `.app-account-button` 调整为 `--radius-md` 圆角矩形；账号文案区域 `flex: 1` 撑开剩余空间，箭头通过 `margin-left: auto` 固定到右侧；默认箭头改为向上，`aria-expanded="true"` 时旋转 180° 指向下；正式 `frontend/index.html` 与 Journey 预览页同步更新 SVG 路径。
+- 验证：完整前端测试 37 passed；非 vendor 前端 JS `node --check` 通过；官方门禁 29 / 0 / 0；未自动截图，待用户手动检查侧栏展开/折叠及账号菜单状态。
+
+## 2026-12-15 22:06:11 +0800 · 工具调用轨迹去重与显示修正
+
+- 修改位置：`backend/app/graph/state.py`、`backend/app/graph/nodes/route.py`、`backend/app/graph/nodes/solve.py`、`backend/app/graph/nodes/verify.py`、`backend/tests/test_graph.py`、`frontend/features/assistant/state.js`、`frontend/features/assistant/events.js`、`frontend/components/agent-chat.js`、`frontend/tests/assistant-trace.test.js`、`data.md`
+- 修改原因：旧 `/api/chat` 图节点的 `tool.call` 与 `tool.result` 没有共享 `call_id`，前端无法把开始帧和结果帧配对，导致截图里一次调用被显示成两条；同时空 `duration_ms` / `result_count` 被归一化为 `0`，界面出现大量 `0ms`、`0 条`。旧工具名也缺少可读映射。
+- 修改内容：`emit_tool_call` 生成并返回 `call_id`，`emit_tool_result` 接收并回传同一 `call_id`；route、solve、verify 节点同步传递；前端按 `call_id` 合并轨迹，并在旧帧缺少 `call_id` 时按工具名回退配对；`nullableNumber` 保留空值，轨迹标签不再显示空时长和空数量；补充 `llm`、`retrieval`、`sympy_recompute`、`symbolic_equivalence` 可读名称，同时保留原始工具名在括号中。
+- 验证：后端完整回归 488 passed；前端完整测试 40 passed；非 vendor 前端 JS `node --check` 通过；官方门禁 29 / 0 / 0。
+
+## 2026-12-15 · 正式服务模型不可达根因排查与重启
+
+- 修改位置：`data.md`（仅记录，未改动业务代码）
+- 修改原因：正式系统答疑与 `/api/model/ping` 全部返回 `model_unreachable`；对比发现 21:53 的答疑成功，22:06 服务重启后 22:23、23:10 的两次答疑均失败。
+- 排查结论：服务进程在受限沙箱环境中启动，进程内所有外网 TCP 连接被系统拒绝（Python 连接返回 WinError 10013，curl 连任意外网均失败）；在正常权限下对 `api.deepseek.com` 的连通性正常（0.11s 返回 401，说明网络可达、仅需鉴权）。与模型配置、代码、DeepSeek 服务无关。
+- 修改内容：在正常权限（非沙箱）下停止原进程 102604 并重新启动 `python -m app.main`，新进程 84148；部署形态保持缺省 `hosted`，日志写入 `output/formal-system.out.log` / `err.log`。
+- 验证：`/api/health` 返回 200 且 `status=ok`；未自动截图，待用户刷新页面后在设置页自检并重新提问确认。
+
+## 2026-12-16 00:02:56 +08:00 · Agent 模式切流与分层测评集
+
+- 修改位置：`backend/app/main.py`、`content/eval/assistant/cases.json`、`content/eval/assistant/README.md`、`scripts/assistant_eval.py`、`backend/tests/test_assistant_eval.py`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`data.md`
+- 修改原因：legacy 后续由 Agent 全面替代，不再为 legacy 补意图规则或求解模板；正式服务需要切到 Agent 模式，并建立可重复运行的分层测评集作为调优依据。
+- 修改内容：`main.py` 启动时打印当前学习助手模式与规划模式；正式服务以 `ASSISTANT_MODE=agent`、`ASSISTANT_PLANNER_MODE=guided` 重启（进程 79004）；新增 48 条消息级测评集，覆盖正常交流、调用工具、混合任务、口语化混合任务、隐藏语义五类，分 contract（当前基线）与 target（目标差距）两层；新增离线规则评测与 `--live` 在线 SSE 评测运行器（校验意图、工具、终态、引用检查与延迟，不回显正文与凭据）；新增测评集结构与判分回归用例；计划文档补充 D3-B6.8。
+- 验证：离线评测 contract 32/32 通过、target 差距 16 条（正常交流身份类 4、课程地图 1、口语化混合 6、隐藏语义 5）；完整后端 494 passed；`scripts/verify.sh` 29 / 0 / 0；`/api/health` 200 且 `status=ok`；未自动截图，待用户刷新页面后在 Agent 模式下验证并有条件时运行 `--live` 在线评测。
+
+## 2026-12-16 00:52:28 +08:00 · Agent 实测问题与调优记录 / 架构标注图
+
+- 修改位置：`docs/第四阶段D3-B-Agent调优记录.md`、`docs/assets/agent-orchestration-issues.svg`、`data.md`
+- 修改原因：在线评测 48 条（deepseek-flash）结果 30/48、contract 26/32、target 4/16，且 6 条手测暴露出案例目录检索 0 命中、错题重复与截断、只做一半改写成代码画图等问题；需要把问题、根因与调优建议沉淀，并在架构图上标出落点。
+- 修改内容：新增调优记录文档（实测读数、P0-1～P0-5 与 P1-1～P1-3 问题清单及根因、调优顺序、待确认设计点、复跑方式）；新增 SVG 架构图（浏览器前端 → LangGraph receive/resolve_context/plan/act/observe/decide/compose/verify/finalize → 7 个只读工具，红/橙角标标在问题发生节点与工具上，底部问题索引与实测读数）；未改动业务代码。
+- 验证：SVG 经 Edge 无头渲染为 `output/playwright/agent-architecture.png` 并目视检查布局（标题、流程箭头、角标、问题索引、工具清单均无重叠）；文档、图片路径已核对；服务保持 agent 模式运行。
+
+## 2026-12-16 12:15:35 +08:00 · Agent 工具层优化（第一轮：P0-1 / P0-2 / P0-4 工具层）
+
+- 修改位置：`backend/app/learning/store.py`、`backend/app/graph/agent_tools/learning.py`、`backend/app/learning/cases.py`、`backend/app/graph/agent_tools/course.py`、`backend/tests/test_agent_tools.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：在线评测与手测暴露三类工具层问题——学情快照错题按作答重复且被误标截断（P0-1）；案例目录整句/简称匹配不到导致 0 命中、不续接 `get_case`（P0-2）；口语整句检索 0 命中、课程证据被 verify 清空（P0-4 工具层）。
+- 修改内容：`store.py` 新增 `count_wrong_attempts`；`get_learning_snapshot` 按 `item_id` 翻页去重、新增 `wrong_count`，截断仅在确有更多不同题目未展示时置位，快照裁剪只在真正裁掉条目时标记；`learning.py` 扩充目录清洗填充词/通用词、增加知识点 3 字以上别名匹配（如「贝叶斯」→ `kc_bayes_formula`）、多词目录查询按 token 全部命中；`cases.py` 的 `case_catalog` 改为 token 匹配；`course.py` 的 `search_course_evidence` 在原句 0 命中时做一次保守降级检索（去对话噪声），只接受标题路径真正出现该术语的命中并标记 `query_fallback_applied` / `query_fallback`；新增 4 条工具回归用例。
+- 验证：`test_agent_tools.py` 19 passed（新增 4 条）；完整后端 498 passed；`scripts/verify.sh` 29 / 0 / 0；离线评测 contract 32/32、target 0/16 不变；正常权限下重启正式服务（进程 107652，agent/guided，`/api/health` 200）；在线定点复跑：`tool_11` 工具轨迹变为 `query_case_catalog → get_case` 且 status=ok，`hid_09` 由 empty 变为 ok，`col_03` 错题去重为 3 条不同题目并带错误次数（仍缺可视化工具，属编排层 P1-1），`mix_05` 仍保持 empty（无误召回，属编排层 P0-4 的澄清/降级部分）。未自动截图，待用户刷新页面后手动复测「打开贝叶斯案例看看详情」和「先把错题捞出来看看，再给我整个泊松的图」。
+
+## 2026-12-16 12:33:52 +08:00 · 修复会话已知资源被引用校验误拒（手测截图问题）
+
+- 修改位置：`backend/app/graph/assistant_graph.py`、`frontend/features/assistant/conversation.js`、`backend/tests/test_api_assistant.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：手测「先把错题捞出来看看，再给我整个泊松的图」偶发显示“回答未通过课程引用校验”。追溯到 turn_55ec266b024d：verify 的 allowed_resources 只含本轮工具资源，而模型上下文带有上一轮会话摘要/历史中的合法资源 case_bayes_screening，模型复述历史资源 ID 时被 invalid_resources 整段拒绝；前端对所有校验失败统一显示同一句课程引用校验文案。
+- 修改内容：verify 的允许资源集合并入会话摘要 resource_ids 与最近 24 条历史消息中出现过的资源 ID（会话外新编造的资源 ID 仍拒绝）；新增 assistant.verify 审计行（turn_id/status/reason 代码，不含模型内容）；前端 citation_rejected 优先展示 verification.report 的失败 detail；新增 2 条回归用例（已知资源可复述、未知资源仍拒绝）。
+- 验证：test_api_assistant 16 passed（新增 2 条）；完整后端 500 passed；前端 node --test 40 passed；node --check 通过；scripts/verify.sh 29 / 0 / 0；正式服务重启（PID 101452，agent/guided，/api/health 200）；在线复跑 tool_11 与 col_03 均 status=ok，审计出现 assistant.verify reason=ok status=passed。未自动截图，待用户 Ctrl+F5 后复测。
+
+## 2026-12-16 12:50:17 +08:00 · 修复错题表格行内公式与 ID 渲染、内部字段名外露
+
+- 修改位置：`frontend/components/evidence.js`、`backend/app/graph/assistant_graph.py`、`frontend/tests/ui-foundation.test.js`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：手测截图显示，引用校验修复后回答已能正常展示，但错题表格第一列 ID（`prob_classical_dice_002` 等）被当成数学渲染成斜体且下划线丢失、反引号显示为引号；第二列 `\(X\)`、`\(P(0)=...\)` 原样露出反斜杠；正文还直接写出内部字段名 `wrong_questions.truncated = true`。
+- 修改内容：`renderTableCell` 遇到反引号 / `**` / `$` / `\(` / `\[` 一律走 `renderMathFragment`（行内代码 + 行内公式），无分隔符纯文本仅在含 `=`、`^` 或 LaTeX 命令时才按数学渲染，纯 ID 下划线保持字面量；compose 系统提示词补充“把 wrong_questions、truncated 等内部字段名翻译成自然语言，不直接写出字段名或 JSON 键”；新增 1 条前端静态用例。
+- 验证：前端 `node --test` 41 passed（新增 1 条）；`node --check` 通过；后端 500 passed；`scripts/verify.sh` 29 / 0 / 0；正式服务重启（PID 108588，agent/guided，`/api/health` 200）。未自动截图，待用户 Ctrl+F5 后复测同一问句的错题表格显示。
+
+## 2026-12-16 13:21:48 +08:00 · 编排层修复（P0-4 零命中触发重规划、P0-3 截断不再判 partial）
+
+- 修改位置：`backend/app/graph/assistant_planning.py`、`backend/app/graph/assistant_graph.py`、`backend/tests/test_assistant_planning.py`、`backend/tests/test_api_assistant.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：检索工具执行 ok 但零命中时仍被当成完成，observe 不触发 replan，compose 的回答被 verify 以「无课程证据」清空；观察被 3000 字预算截断被计入 missing，把完整回答误判为 partial；clarification 回答在 course_question 意图下会被 verify 以缺证据清掉。
+- 修改内容：`pending_intents` 新增 `evidence_refs` 参数，search_course_evidence 成功但零命中视为未完成（learning_plan / course_question / checkpoint）；observe 与 `_missing_for_state` 传 `evidence_refs`；重规划分支把 observations + `replan`（reason/pending）传给规划模型，规划提示词补充 replan 时改写检索词/换工具/必要时 clarify 的指引；`_missing_for_state` 不再把 observations.truncated 加入 missing（截断只作观察事实供模型自然说明）；verify 对 clarification 回答不再要求课程证据；新增 5 条回归（2 条 planning + 3 条 API/节点）。
+- 验证：test_assistant_planning 41 passed；test_api_assistant 19 passed；完整后端 505 passed；scripts/verify.sh 29 / 0 / 0；正式服务重启 PID 106228（agent/guided，/api/health 200）；在线定点复跑：mix_03 / mix_08 由 partial→ok，mix_05 由 empty→ok（重规划后追问「你想让我解释哪一个公式？」），col_01 触发重规划（search→get_course_map→search）status ok 但仍缺 get_learning_snapshot（属下一步 P1-1）。未自动截图。
+
+## 2026-12-16 14:04:25 +08:00 · 新增规划节点（plan）设计图
+
+- 修改位置：`docs/assets/agent-plan-node.svg`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`（未改业务代码）
+- 修改原因：需要把规划节点从输入、意图候选、模式/白名单、四路决策来源、校验、输出字段，到与 act/observe/decide 回路及当前边界一次性讲清楚。
+- 修改内容：新增 1600×1660 SVG 设计图（含 ① 输入 ② 意图候选与 10 个意图 ③ planner_mode / requires_model_planner / CANDIDATE_TOOLS ④ 四路决策来源 ⑤ validate_decision 七条 ⑥ PlannerDecision 六字段与 plan 输出 ⑦ act/observe/decide 回路与预算 ⑧ 待优化边界），调优记录新增 §3.5 引用。
+- 验证：经 Edge 无头渲染为 PNG 并目视检查（各分区无溢出/重叠）；文档图片路径已核对。
+
+## 2026-12-16 14:55:03 +08:00 · 新增规划节点改造前后拓扑对比图（suggest/open 合并为 visible）
+
+- 修改位置：`docs/assets/agent-plan-before-after.svg`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`（仅文档与图，未改业务代码）
+- 修改原因：按用户意见把 `suggest` 与 `open` 合并为单一 `visible` 资源卡呈现级（点击才打开右栏、不自动打开）；并出一张改造前后对比拓扑图，讲清双轨（无模型综合检索 / 有模型快道 + 模型工具循环）、conversation_signals、呈现策略、预算边界与关键变化对照。
+- 修改内容：新增 1900×1400 SVG：左侧「改造前」含 P1-1/P1-2、P0-5、P1-3 标记与成本特征；右侧「改造后」含 entry 双轨、conversation_signals、快道、模型道 function-calling 循环、verify/finalize、主动推荐与频控、两级呈现策略（internal / visible）、预算 chips；底部 7 行「改造前 → 改造后」对照表。调优记录新增 §3.6。
+- 验证：经 Edge 无头渲染为 PNG 并目视检查，各分区无溢出/重叠；文档图片路径已核对。

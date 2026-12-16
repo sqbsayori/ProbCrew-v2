@@ -98,9 +98,9 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
 
     # ① 检索（**可缺环**：无命中/语料未就绪 ⇒ 如实降级，不编造出处）
     started = time.perf_counter()
-    emit_tool_call(ctx, "retrieval", args={"query": query})
+    retrieval_call_id = emit_tool_call(ctx, "retrieval", args={"query": query})
     found = ctx.tools.call("retrieval", query=query, mode="adaptive")
-    emit_tool_result(ctx, "retrieval", found, duration_ms=elapsed_ms(started))
+    emit_tool_result(ctx, "retrieval", found, duration_ms=elapsed_ms(started), call_id=retrieval_call_id)
     hits = merge_pinned_hits(corpus_ref_ids(state), evidence_hits(found))
 
     # 概念 / 查公式类必须先有课程证据；题目求解允许只依据题目。
@@ -125,7 +125,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
 
     # ② 求解（唯一出网口；端点与凭据由 `NodeContext` 带进来）
     started = time.perf_counter()
-    emit_tool_call(ctx, "llm", args=endpoint_label(ctx))
+    llm_call_id = emit_tool_call(ctx, "llm", args=endpoint_label(ctx))
     answer = ctx.call_model(
         (
             {"role": "system", "content": _SYSTEM_PROMPT},
@@ -133,7 +133,7 @@ def run(state: Mapping[str, Any], ctx: NodeContext) -> Mapping[str, Any]:
         )
     )
     elapsed = elapsed_ms(started)
-    emit_tool_result(ctx, "llm", answer, duration_ms=elapsed)
+    emit_tool_result(ctx, "llm", answer, duration_ms=elapsed, call_id=llm_call_id)
 
     if not answer.ok:
         emit_node_end(ctx, ok=False, duration_ms=elapsed, summary=f"求解失败（{answer.reason}）")

@@ -78,7 +78,8 @@ export function renderAnswer(state) {
     ].filter(Boolean))
   }
   if (state.phase === 'citation_rejected') {
-    return notice({ message: CITATION_REJECTED, tone: 'danger' })
+    const detail = state.verification?.checks?.find((check) => check && check.passed === false)?.detail
+    return notice({ message: detail || CITATION_REJECTED, tone: 'danger' })
   }
   if (state.phase === 'error') {
     return el('div', { class: 'assistant__answer' }, [

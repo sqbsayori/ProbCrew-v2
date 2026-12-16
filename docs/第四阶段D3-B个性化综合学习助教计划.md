@@ -1231,6 +1231,15 @@ frontend/features/assistant/
 - 不提供历史会话列表；新对话创建新 session，旧摘要保留但不进入默认上下文。
 
 **实施状态（2026-12-14）**：✅ 完成。完整后端 485 passed；上下文专项测试 6 passed；前端 35 passed；非 vendor 前端 JS 语法检查通过；官方门禁 29 / 0 / 0。
+### D3-B6.8 · Agent 模式切流与分层测评集
+
+> 2026-12-15 决策：legacy 后续由 Agent 全面替代，不再为 legacy 补意图规则或求解模板；后续质量调优只针对 Agent 模式。
+
+- 正式服务启用 `ASSISTANT_MODE=agent`（`ASSISTANT_PLANNER_MODE=guided`），启动日志打印当前学习助手模式，便于确认切流生效。
+- 新增 `content/eval/assistant/cases.json`：48 条消息级用例，覆盖五层能力（正常交流、调用工具、混合任务、口语化混合任务、隐藏语义）；每条含 `rule`（离线规则期望）与 `live`（在线 Agent 期望），并分 `contract`（当前基线）与 `target`（目标差距）两层。
+- 新增 `scripts/assistant_eval.py`：离线规则评测（不触网，可用于 CI）与 `--live` 在线 SSE 评测（校验意图、工具调用、终态、引用检查与延迟）；报告不回显回答正文与凭据。
+- 新增 `backend/tests/test_assistant_eval.py`：守测评集结构、离线 contract 基线与在线判分逻辑。
+- 当前读数（2026-12-15）：离线 contract 32/32 通过；target 差距 16 条（正常交流身份类 4、课程地图 1、口语化混合 6、隐藏语义 5），作为下一轮 Agent 调优输入。
 ### Journey 与个性化轨道（D3-B7～D3-B8）
 
 ### D3-B7 · Course Journey

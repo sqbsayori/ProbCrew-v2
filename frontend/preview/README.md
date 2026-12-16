@@ -4,6 +4,7 @@
 
 - `components.html`：组件、反馈状态、公式、图表和 Agent 基础件。
 - `shell.html`：顶栏、头像菜单、可调侧栏和课程首页单栏布局。
+- `journey.html`：直接复制正式系统外壳与学习助手 DOM/样式，用于评审 B7 Course Journey UI；只增加 Journey 相关候选样式与静态交互。
 
 `shell.html` 还提供独立个人主页、主区设置页和单栏 Agent 预览。900px 以下左侧导航自动改为抽屉，不占用主内容宽度。应用外壳固定为视口高度，顶栏不进入滚动区；首页、个人主页和设置使用全高主区滚动，学习助手使用全高双栏滚动，滚动条统一贴右并在顶栏下方延伸到底部。
 
@@ -42,3 +43,32 @@
 - 基础件：`ui-badge`、`ui-resource-card`、`ui-field`、`ui-input`、`ui-parameter`、`ui-feedback`、`ui-formula`。资源卡不显示类型胶囊与辅助小字；标题左上、知识点胶囊右上、灰色简述居中、主操作左下。
 - 教学交互：`ui-choice`、`ui-step-progress`、`ui-chart`、`ui-tree`。
 - 单选组支持方向键、Home、End；参数滑块实时更新输出；所有候选样式只使用 `preview/styles/tokens.css` 中的色板。
+
+## Journey 预览页（B7 候选）
+
+访问：
+
+```text
+/preview/journey.html
+```
+
+该页面不使用 `shell.html` 的 `pv-*` 模拟外壳，而是直接复用正式系统：
+
+- 正式 `app-shell`、`app-sidebar`（含侧栏品牌、折叠按钮和底部账号）和 `app-main` DOM；不再使用顶部栏
+- 正式 `styles/tokens.css`、`styles/app.css`、`styles/components.css`、`styles/pages.css`
+- 正式 `features/assistant/styles.css`
+- 正式学习助手的 `assistant-page`、`assistant-workspace`、`assistant-thread`、`assistant-composer` 和右侧资源工作区结构
+- 正式组件 `agentMessage`、`assistantArtifactList`、`formulaSurface`、`choiceGroup`、`feedbackPanel`、`parameterControl`、`miniBarChart`
+
+Journey 候选样式只在 `styles/journey.css` 中新增，颜色、间距和圆角全部来自正式 `tokens.css`。
+
+当前可直接操作验证：
+
+- 结束当前路径 → 空白目标输入态
+- 生成学习路径 → 总览到概念步骤
+- `我已理解 → 下一步建议` → 人工确认卡片
+- 可视化实验 → 右栏参数图和资源 tabs
+- 理解检查 → 确定性反馈、错误补救与完成总结
+- 桌面、900px 以下和 640px 以下的路径条折叠布局
+
+本页面不调用后端，不写入真实学习数据。

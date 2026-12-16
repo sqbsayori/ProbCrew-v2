@@ -506,3 +506,197 @@ def test_citation_rejection_and_missing_model_key(assistant_client, monkeypatch)
     )
     assert no_key.status_code == 503
     assert no_key.json()["error"]["code"] == "model_key_missing"
+
+def test_prior_session_resource_ids_are_allowed_in_follow_up(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+    from app.core import db
+    from app.learning import store
+
+    conn = db.initialize()
+    try:
+        user_id = conn.execute(
+            "SELECT user_id FROM student_user WHERE username = ?", ("assistant_user",)
+        ).fetchone()["user_id"]
+        store.save_assistant_session(
+            conn,
+            user_id=user_id,
+            session_id="ses_prior_resource",
+            summary={"resource_ids": ["case_bayes_screening"], "topics": ["查看案例详情"]},
+            recent_messages=[
+                {"role": "user", "content": "打开贝叶斯案例看看详情"},
+                {"role": "assistant", "content": "已打开案例 case_bayes_screening。"},
+            ],
+            last_turn_id="turn_prev",
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    model = FakeModel(answer="上一轮打开的案例 case_bayes_screening 仍在会话里；本轮学情如下。")
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_prior_resource"))
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert frames[-1]["payload"]["status"] == "ok"
+    assert "case_bayes_screening" in frames[-1]["payload"]["final_answer"]
+
+
+def test_unknown_resource_id_is_still_rejected(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    model = FakeModel(answer="可以打开可视化资源 vizstd_not_exist 查看泊松分布图。")
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    response = client.post("/api/assistant/turn", headers=headers, json=_request("ses_unknown_resource"))
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    assert frames[-1]["payload"]["status"] == "citation_rejected"
+    assert "final_answer" not in frames[-1]["payload"]
+
+def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, monkeypatch):
+    client, headers, _ = assistant_client
+    import app.api.assistant as assistant_api
+    import app.graph.assistant_graph as assistant_graph
+
+    class ReplanModel:
+        def __init__(self) -> None:
+            self.planner_calls = 0
+
+        def __call__(self, messages, **_kwargs):
+            if "工具规划器" in messages[0]["content"]:
+                self.planner_calls += 1
+                payload = {
+                    "intent": "course_question",
+                    "secondary_intents": [],
+                    "action": "call_tools",
+                    "tool_calls": [
+                        {"name": "search_course_evidence", "arguments": {"query": "贝叶斯公式", "k": 1}}
+                    ],
+                    "reason_code": "replan_with_rewritten_query",
+                }
+                return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
+            return ToolResult(ok=True, value={"text": "课程事实回答。"})
+
+        def stream(self, messages, *, on_delta=None, **_kwargs):
+            text = "贝叶斯公式用于在已知结果时反推原因。"
+            if callable(on_delta):
+                on_delta(text)
+            return ToolResult(ok=True, value={"text": text})
+
+    def empty_then_hit_registry():
+        registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+
+        def handler(_ctx, args):
+            if "贝叶斯" in args.query:
+                hit = {
+                    "cite_id": "cite_replan",
+                    "title": "贝叶斯公式",
+                    "quote": "贝叶斯公式用于由结果反推原因。",
+                    "page_start": 1,
+                    "page_end": 1,
+                    "heading_path": ["第一章"],
+                    "open_url": "/api/knowledge/documents/doc_demo/versions/ver_000000000001/file",
+                }
+                return ToolPayload({}, {"status": "ok", "hits": [hit]}, evidence_refs=("cite_replan",))
+            return ToolPayload({}, {"status": "empty", "hits": []})
+
+        registry.register(ToolSpec("search_course_evidence", SearchInput, handler, timeout_seconds=1))
+        return registry
+
+    model = ReplanModel()
+    monkeypatch.setattr(assistant_api, "build_agent_tool_registry", empty_then_hit_registry)
+    monkeypatch.setattr(assistant_graph, "call_model", model)
+    monkeypatch.setattr(assistant_graph, "call_model_stream", model.stream)
+    body = _request("ses_empty_search_replan")
+    body["message"] = "解释公式并准备测验"
+    body["page_context"] = {"route": "#/assistant"}
+    response = client.post("/api/assistant/turn", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    frames = _frames(response.text)
+    plans = [frame for frame in frames if frame["type"] == "plan"]
+    calls = [frame["payload"] for frame in frames if frame["type"] == "tool.call"]
+    assert len(plans) == 2
+    assert plans[1]["payload"]["replanned"] is True
+    assert [call["tool"] for call in calls] == ["search_course_evidence", "search_course_evidence"]
+    assert calls[0]["args"]["query"] == "解释公式并准备测验"
+    assert calls[1]["args"]["query"] == "贝叶斯公式"
+    assert model.planner_calls == 1
+    assert frames[-1]["type"] == "done"
+    assert frames[-1]["payload"]["status"] == "ok"
+    assert "贝叶斯公式" in frames[-1]["payload"]["final_answer"]
+
+
+def test_truncated_observations_do_not_mark_answer_partial():
+    import asyncio
+    import app.graph.assistant_graph as assistant_graph
+    from app.graph.events import FrameSink
+
+    def stream_client(messages, *, on_delta=None, **_kwargs):
+        text = "已读取本轮观察；部分条目因上下文预算被压缩，其余结论如下。"
+        if callable(on_delta):
+            on_delta(text)
+        return ToolResult(ok=True, value={"text": text})
+
+    runtime = assistant_graph.AgentRuntime(
+        user_id="usr_test",
+        session_id="ses_truncated",
+        conn=None,
+        frames=FrameSink(),
+        tools=AgentToolRegistry(audit_sink=lambda *args, **kwargs: None),
+        endpoint=object(),
+        credential="test-key",
+        planner_mode="guided",
+        model_stream_client=stream_client,
+    )
+    state = {
+        "message": "看看我的进度",
+        "page_context": {"route": "#/assistant"},
+        "history": [],
+        "intent": "learning_status",
+        "secondary_intents": [],
+        "tool_calls": [{"call_id": "call_1", "name": "get_learning_snapshot", "status": "ok"}],
+        "raw_observations": [],
+        "observations": [{"tools": [], "evidence": [], "truncated": True}],
+        "evidence_refs": [],
+        "catalog_items": [],
+        "resource_ids": [],
+        "missing": [],
+        "clarification_question": "",
+        "tool_summaries": [],
+    }
+    result = asyncio.run(assistant_graph.compose(state, {"configurable": {"runtime": runtime}}))
+    assert result["status"] == "ok"
+    assert result["answer"].startswith("已读取本轮观察")
+
+
+def test_clarification_answer_passes_verify_without_evidence():
+    import asyncio
+    import app.graph.assistant_graph as assistant_graph
+    from app.graph.events import FrameSink
+
+    runtime = assistant_graph.AgentRuntime(
+        user_id="usr_test",
+        session_id="ses_clarify",
+        conn=None,
+        frames=FrameSink(),
+        tools=AgentToolRegistry(audit_sink=lambda *args, **kwargs: None),
+        endpoint=None,
+    )
+    answer = "你想了解哪一个公式？请补充具体名称。"
+    state = {
+        "turn_id": "turn_clarify",
+        "answer": answer,
+        "intent": "course_question",
+        "secondary_intents": [],
+        "evidence_refs": [],
+        "resource_ids": [],
+        "clarification_question": answer,
+        "status": "ok",
+    }
+    result = asyncio.run(assistant_graph.verify(state, {"configurable": {"runtime": runtime}}))
+    assert result["status"] == "ok"
+    assert result["answer"] == answer
+

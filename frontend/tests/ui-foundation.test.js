@@ -74,3 +74,14 @@ test('profile page stays independent from settings', async () => {
   assert.match(profile, /\/api\/me\/progress/)
   assert.doesNotMatch(profile, /模型端点|修改密码|设置页/)
 })
+
+test('rich table cells render inline math delimiters and keep identifier underscores literal', async () => {
+  const evidence = await read('components/evidence.js')
+  const fn = evidence.slice(evidence.indexOf('function renderTableCell'))
+  assert.match(fn, /function renderTableCell\(value\) \{/)
+  assert.ok(fn.includes('return renderMathFragment(source)'), 'table cell must route inline code/math through rich inline renderer')
+  assert.ok(fn.includes('\\(') && fn.includes('\\['), 'table cell must recognise \\(...\\) and \\[...\\] delimiters')
+  assert.ok(!fn.includes('[=^_\\\\{}]'), 'plain identifier cells with underscores must not be routed to KaTeX as math')
+})
+
+

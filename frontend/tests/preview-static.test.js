@@ -167,3 +167,37 @@ test('preview state persists and the assistant workspace panel remains keyboard 
   assert.doesNotMatch(css, /\.pv-(?:sidebar|panel)-resizer::after/)
   assert.match(css, /@media \(max-width: 1279px\)/)
 })
+
+test('journey preview copies the formal shell and uses production assistant styles', async () => {
+  const html = await read('journey.html')
+  const js = await read('journey.js')
+  const css = await read('styles/journey.css')
+  for (const marker of [
+    '../styles/tokens.css', '../styles/app.css', '../styles/components.css', '../styles/pages.css',
+    '../features/assistant/styles.css', '../vendor/katex/katex.min.css', './styles/journey.css',
+    'class="app-shell"', 'class="app-sidebar"', 'class="app-sidebar__head"',
+    'class="app-sidebar__account"', 'class="app-sidebar-fab"', 'id="app-main"',
+    'data-page-mode="assistant"',
+  ]) assert.ok(html.includes(marker), marker)
+  assert.doesNotMatch(html, /class="app-topbar"/)
+  assert.doesNotMatch(html, /app-sidebar__foot/)
+  assert.match(html, /m4 10 4-4 4 4/)
+  assert.doesNotMatch(html, /\/api\//)
+  assert.doesNotMatch(html, /(?:src|href)="https?:\/\//)
+  for (const marker of [
+    'assistant-page', 'assistant-workspace', 'assistant-head', 'app-sticky-head',
+    'assistant-thread', 'assistant-composer', 'assistant-workspace__panel',
+    'agentMessage', 'assistantArtifactList', 'formulaSurface', 'choiceGroup',
+    'feedbackPanel', 'parameterControl', 'miniBarChart',
+  ]) assert.ok(js.includes(marker), marker)
+  assert.doesNotMatch(js, /fetch\s*\(|\/api\//)
+  for (const marker of [
+    'assistant-journey', 'assistant-journey__steps', 'assistant-journey__step',
+    'assistant-journey-stage', 'assistant-journey-proposal', 'assistant-journey-checkpoint',
+    'assistant-journey-summary', 'assistant-journey-start', 'assistant-journey__toggle',
+  ]) assert.ok(js.includes(marker), marker)
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i)
+  assert.doesNotMatch(css, /\b(?:rgb|rgba|hsl|hsla|oklch|color-mix)\(/i)
+  assert.match(css, /@media \(max-width: 900px\)/)
+  assert.match(css, /@media \(max-width: 640px\)/)
+})

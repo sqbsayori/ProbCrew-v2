@@ -17,6 +17,7 @@ from app.graph.assistant_planning import (
     direct_decision,
     intent_names,
     merge_observations,
+    pending_intents,
     planner_messages,
     requires_model_planner,
     task_summary,
@@ -195,3 +196,28 @@ def test_planner_mode_config_defaults_and_rejects_invalid():
     assert load_settings({"ASSISTANT_PLANNER_MODE": "strict"}).assistant_planner_mode == "strict"
     with pytest.raises(ValueError):
         load_settings({"ASSISTANT_PLANNER_MODE": "unbounded"})
+
+def test_pending_intents_requires_evidence_for_search_driven_intents() -> None:
+    calls = [{"name": "search_course_evidence", "status": "ok", "arguments": {"query": "x"}}]
+    assert pending_intents(["course_question"], calls, "解释公式", [], evidence_refs=[]) == ["course_question"]
+    assert pending_intents(["checkpoint"], calls, "给我个小测验", [], evidence_refs=[]) == ["checkpoint"]
+    assert pending_intents(["learning_plan"], calls, "复习计划", [], evidence_refs=[]) == ["learning_plan"]
+    assert pending_intents(["course_question"], calls, "贝叶斯公式", [], evidence_refs=["cite_1"]) == []
+    # 未提供 evidence_refs 时保持旧行为：只看工具是否执行成功。
+    assert pending_intents(["course_question"], calls, "贝叶斯公式", []) == []
+
+
+def test_planner_messages_include_replan_context() -> None:
+    candidates = detect_intent_candidates("贝叶斯公式解决什么问题", PAGE)
+    registry = build_agent_tool_registry()
+    allowed = allowed_tool_names("guided", candidates, registry)
+    messages = planner_messages(
+        message="贝叶斯公式解决什么问题", history=[], page_context=PAGE, candidates=candidates,
+        allowed_tools=allowed, observation_context={"tools": [], "truncated": False},
+        replan_context={"reason": "model_continuation", "pending": ["未完成：课程问题"]},
+    )
+    payload = json.loads(messages[1]["content"])
+    assert payload["replan"]["pending"] == ["未完成：课程问题"]
+    assert payload["observations"]["truncated"] is False
+    assert "replan" in messages[0]["content"]
+

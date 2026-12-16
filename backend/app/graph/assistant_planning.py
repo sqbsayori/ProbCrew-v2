@@ -121,6 +121,8 @@ PLANNER_SYSTEM_PROMPT = (
     "只能选择给定候选工具；最多 3 个工具调用；不得编造 ID。"
     "动作 call_tools 时必须给出工具；clarify 时必须给出一个具体问题；finalize 时不得调用工具。"
     "高歧义才澄清；能安全组合多个任务时直接规划。不要输出隐藏推理。"
+    "若入参含 replan：表示上一轮工具没有拿到可用证据，请改写检索词或改选候选工具补证；"
+    "仍无法确定具体知识点时用 clarify 提一个具体问题，不要重复完全相同的工具调用。"
 )
 
 PROBABILITY_HINTS = ("概率", "贝叶斯", "条件", "分布", "随机", "样本", "检验", "期望", "方差")
@@ -350,6 +352,7 @@ def planner_messages(
     allowed_tools: Sequence[str],
     summary: "Mapping[str, Any] | None" = None,
     observation_context: Mapping[str, Any] | None = None,
+    replan_context: Mapping[str, Any] | None = None,
 ) -> "list[dict[str, str]]":
     cards = [{"name": name, **dict(TOOL_CAPABILITY_CARDS[name])} for name in allowed_tools if name in TOOL_CAPABILITY_CARDS]
     payload = {
@@ -366,6 +369,8 @@ def planner_messages(
         payload["session_summary"] = dict(summary)
     if observation_context:
         payload["observations"] = dict(observation_context)
+    if replan_context:
+        payload["replan"] = dict(replan_context)
     return [
         {"role": "system", "content": PLANNER_SYSTEM_PROMPT},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -580,15 +585,21 @@ def pending_intents(
     message: str,
     catalog_results: Sequence[Mapping[str, Any]],
     kc_id: "str | None" = None,
+    *,
+    evidence_refs: "Sequence[str] | None" = None,
 ) -> "list[str]":
     done = completed_tool_names(tool_calls)
+    # 检索工具执行成功但零命中（evidence_refs 为空）不算完成：课程类意图需要真实证据才能收口，
+    # 否则 observe 不会触发 replan，compose 写出的回答会被 verify 以“无课程证据”清空。
+    # evidence_refs 未提供时（旧调用方）保持“只看工具状态”的兼容行为。
+    search_ready = "search_course_evidence" in done and (evidence_refs is None or bool(evidence_refs))
     pending = []
     for intent in intents[:MAX_INTENTS]:
         if intent == "learning_status" and "get_learning_snapshot" not in done:
             pending.append(intent)
         elif intent == "learning_plan" and (
             "get_learning_snapshot" not in done
-            or "search_course_evidence" not in done
+            or not search_ready
             or (bool(kc_id) and "get_course_context" not in done)
         ):
             pending.append(intent)
@@ -599,7 +610,7 @@ def pending_intents(
                 pending.append(intent)
         elif intent == "visualization" and "query_visualization_catalog" not in done:
             pending.append(intent)
-        elif intent in {"course_question", "checkpoint"} and "search_course_evidence" not in done:
+        elif intent in {"course_question", "checkpoint"} and not search_ready:
             pending.append(intent)
     return pending
 

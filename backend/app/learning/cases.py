@@ -218,6 +218,7 @@ def case_catalog(
     if difficulty and difficulty not in _DIFFICULTIES:
         raise AppError("invalid_argument", "难度筛选不合法", {"field": "difficulty"})
     needle = query.strip().lower()
+    tokens = [token for token in needle.split() if token]
     items = []
     for entry in _index().get("items", []):
         case = _raw_case(str(entry.get("case_id", "")))
@@ -226,7 +227,7 @@ def case_catalog(
         if difficulty and case.get("difficulty") != difficulty:
             continue
         haystack = " ".join((case.get("title", ""), case.get("hook_question", ""), case.get("summary", ""), " ".join(case.get("concept_ids", [])))).lower()
-        if needle and needle not in haystack:
+        if tokens and any(token not in haystack for token in tokens):
             continue
         items.append({
             "case_id": case["case_id"],

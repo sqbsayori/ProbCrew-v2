@@ -377,6 +377,10 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
                 allowed_tools=allowed,
                 summary=context_bundle["summary"],
                 observation_context=(state.get("observations") or [{}])[0],
+                replan_context={
+                    "reason": str(state.get("replan_reason") or ""),
+                    "pending": list(state.get("missing") or [])[:5],
+                },
             )
             if int(budget.get("planner_calls_used") or 0) < MAX_PLANNER_MODEL_CALLS:
                 budget["planner_calls_used"] = int(budget.get("planner_calls_used") or 0) + 1
@@ -575,6 +579,7 @@ async def observe(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
         str(state.get("message") or ""),
         state.get("catalog_items") or [],
         kc_id=kc_id,
+        evidence_refs=state.get("evidence_refs") or [],
     )
     budget = dict(state.get("budget") or {})
     calls = continuation_calls(
@@ -600,7 +605,7 @@ async def observe(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
         "continuation_calls": [call.model_dump() for call in calls],
         "need_replan": need_replan,
         "replan_reason": "rule_continuation" if calls else ("model_continuation" if can_model else "complete_or_unavailable"),
-        "missing": [INTENT_LABELS.get(item, item) for item in pending],
+        "missing": [f"未完成：{INTENT_LABELS.get(item, item)}" for item in pending],
     }
 
 
@@ -634,10 +639,11 @@ def _missing_for_state(state: TutorGraphState) -> "list[str]":
         str(state.get("message") or ""),
         state.get("catalog_items") or [],
         kc_id=infer_kc_id(str(state.get("message") or ""), state.get("page_context") or {}),
+        evidence_refs=state.get("evidence_refs") or [],
     )
     missing = [f"未完成：{INTENT_LABELS.get(item, item)}" for item in pending]
-    if (state.get("observations") or [{}])[0].get("truncated"):
-        missing.append("部分工具结果因上下文预算被截断")
+    # 观察截断（observations[0].truncated）只是上下文预算事实，模型可从 observations.truncated 得知；
+    # 不再计入 missing —— 否则工具都成功、回答完整时也会被判 partial。
     return list(dict.fromkeys([*list(state.get("missing") or []), *missing]))[:20]
 
 
@@ -689,6 +695,7 @@ async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
             "你是概率论学习助手。只使用本轮 observations 与 evidence 回答，不得编造课程事实、资源 ID 或引用。"
             "使用安全 Markdown 输出中文正文，可用标题、列表、表格、代码块和 LaTeX 公式。"
             "若 missing 非空，说明已完成部分和未完成能力，不得假装完成。不要输出 JSON、HTML 或隐藏推理。"
+            "面向用户时把观察数据中的内部字段名（如 wrong_questions、truncated 等）翻译成自然语言（例如“还有更多错题未展示”），不要直接写出字段名或 JSON 键。"
         )},
         {"role": "user", "content": json.dumps({
             "message": state.get("message"),
@@ -763,27 +770,64 @@ def _verification_report(passed: bool, reason: str, citation_ids: "list[str]") -
     }
 
 
+_RESOURCE_ID_PATTERN = re.compile(r"\b(?:case|vizstd|vizusr|asset)_[a-z0-9_]+\b")
+
+
+def _session_resource_ids(runtime: AgentRuntime) -> "set[str]":
+    """本轮之前会话里已出现过的资源 ID。
+
+    模型会从会话摘要与历史消息里读到这些 ID；回答里复述「之前打开的案例/资源」不是编造，
+    不能因为本轮没有再次调用对应的只读工具就被引用校验整段拒绝。
+    """
+    known: "set[str]" = set()
+    summary = runtime.context_summary if isinstance(runtime.context_summary, Mapping) else {}
+    for item in summary.get("resource_ids") or []:
+        if isinstance(item, str) and item:
+            known.add(item)
+    for message in list(runtime.recent_messages or [])[-24:]:
+        if not isinstance(message, Mapping):
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            known.update(_RESOURCE_ID_PATTERN.findall(content))
+    return known
+
+
 async def verify(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
     answer = str(state.get("answer") or "")
     allowed = set(state.get("evidence_refs") or [])
     explicit_citations = re.findall(r"\[(cite_[a-z0-9_]+)\]", answer)
     invalid = [item for item in explicit_citations if item not in allowed]
-    allowed_resources = set(state.get("resource_ids") or [])
-    mentioned_resources = re.findall(r"\b(?:case|vizstd|vizusr|asset)_[a-z0-9_]+\b", answer)
+    # 本轮工具返回的资源之外，模型在会话历史/摘要中见过的资源也属于已知资源。
+    allowed_resources = set(state.get("resource_ids") or []) | _session_resource_ids(runtime)
+    mentioned_resources = _RESOURCE_ID_PATTERN.findall(answer)
     invalid_resources = [item for item in mentioned_resources if item not in allowed_resources]
     intents = {str(state.get("intent") or ""), *list(state.get("secondary_intents") or [])}
+    reason_code = "ok"
     if invalid:
         passed, status, reason = False, "citation_rejected", "回答引用了本轮工具证据之外的内容标识。"
+        reason_code = "invalid_citation"
     elif invalid_resources:
         passed, status, reason = False, "citation_rejected", "回答引用了本轮工具结果之外的资源标识。"
-    elif answer and "course_question" in intents and not allowed:
+        reason_code = "invalid_resource"
+    elif answer and "course_question" in intents and not allowed and not str(state.get("clarification_question") or "").strip():
         passed, status, reason = False, "empty", "课程类回答没有实际工具证据。"
+        reason_code = "missing_evidence"
     else:
         passed = True
         requested = str(state.get("status") or "ok")
         status = requested if requested in {"partial", "evidence_only", "empty", "ok"} else ("ok" if answer else "empty")
         reason = "回答与工具结果边界检查通过。" if answer else "本轮没有可展示回答。"
+    try:
+        log_action(
+            "assistant.verify",
+            turn_id=str(state.get("turn_id") or ""),
+            status="passed" if passed else "rejected",
+            reason=reason_code,
+        )
+    except Exception:
+        pass
     report = _verification_report(passed, reason, explicit_citations)
     runtime.frames.emit("verification.report", report=report, summary=reason)
     return {

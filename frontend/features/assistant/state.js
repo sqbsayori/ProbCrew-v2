@@ -77,14 +77,20 @@ function normalizePlan(value) {
   }
 }
 
+function nullableNumber(value) {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 function normalizeTrace(value) {
   if (!Array.isArray(value)) return []
   return value.filter((item) => item && typeof item.tool === 'string').map((item) => ({
     call_id: String(item.call_id || '').slice(0, 128),
     tool: String(item.tool).slice(0, 64),
     status: ['running', 'ok', 'failed', 'rejected'].includes(item.status) ? item.status : 'failed',
-    duration_ms: Number.isFinite(Number(item.duration_ms)) ? Number(item.duration_ms) : null,
-    result_count: Number.isFinite(Number(item.result_count)) ? Number(item.result_count) : null,
+    duration_ms: nullableNumber(item.duration_ms),
+    result_count: nullableNumber(item.result_count),
     reason: String(item.reason || '').slice(0, 64),
   }))
 }
