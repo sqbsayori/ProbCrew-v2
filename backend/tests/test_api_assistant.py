@@ -570,14 +570,21 @@ def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, mo
         def __call__(self, messages, **_kwargs):
             if "工具规划器" in messages[0]["content"]:
                 self.planner_calls += 1
+                user_payload = json.loads(messages[1]["content"])
+                if user_payload.get("replan"):
+                    query = "贝叶斯公式"
+                    reason = "replan_with_rewritten_query"
+                else:
+                    query = "解释公式并准备测验"
+                    reason = "initial_probe"
                 payload = {
                     "intent": "course_question",
                     "secondary_intents": ["checkpoint"],
                     "action": "call_tools",
                     "tool_calls": [
-                        {"name": "search_course_evidence", "arguments": {"query": "贝叶斯公式", "k": 1}}
+                        {"name": "search_course_evidence", "arguments": {"query": query, "k": 1}}
                     ],
-                    "reason_code": "replan_with_rewritten_query",
+                    "reason_code": reason,
                 }
                 return ToolResult(ok=True, value={"text": json.dumps(payload, ensure_ascii=False)})
             return ToolResult(ok=True, value={"text": "课程事实回答。"})
@@ -625,7 +632,7 @@ def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, mo
     assert [call["tool"] for call in calls] == ["search_course_evidence", "search_course_evidence"]
     assert calls[0]["args"]["query"] == "解释公式并准备测验"
     assert calls[1]["args"]["query"] == "贝叶斯公式"
-    assert model.planner_calls == 1
+    assert model.planner_calls == 2
     assert frames[-1]["type"] == "done"
     assert frames[-1]["payload"]["status"] == "ok"
     assert "贝叶斯公式" in frames[-1]["payload"]["final_answer"]
@@ -714,17 +721,32 @@ def test_empty_visualization_triggers_model_replan_with_weak_kc(assistant_client
         def __call__(self, messages, **_kwargs):
             if "工具规划器" in messages[0]["content"]:
                 self.planner_calls += 1
-                self.replan_payload = json.loads(messages[1]["content"])
-                decision = {
-                    "intent": "visualization",
-                    "secondary_intents": ["learning_status"],
-                    "action": "call_tools",
-                    "tool_calls": [{
-                        "name": "query_visualization_catalog",
-                        "arguments": {"scope": "standard", "kc_id": "kc_bayes_formula", "limit": 3},
-                    }],
-                    "reason_code": "replan_with_weak_kc",
-                }
+                user_payload = json.loads(messages[1]["content"])
+                if user_payload.get("replan"):
+                    self.replan_payload = user_payload
+                    decision = {
+                        "intent": "visualization",
+                        "secondary_intents": ["learning_status"],
+                        "action": "call_tools",
+                        "tool_calls": [{
+                            "name": "query_visualization_catalog",
+                            "arguments": {"scope": "standard", "kc_id": "kc_bayes_formula", "limit": 3},
+                        }],
+                        "reason_code": "replan_with_weak_kc",
+                    }
+                else:
+                    decision = {
+                        "intent": "learning_status",
+                        "secondary_intents": ["visualization"],
+                        "action": "call_tools",
+                        "tool_calls": [
+                            {"name": "get_learning_snapshot", "arguments": {"limit": 3}},
+                            {"name": "query_visualization_catalog", "arguments": {
+                                "scope": "auto", "query": user_payload["message"], "limit": 3,
+                            }},
+                        ],
+                        "reason_code": "initial_probe",
+                    }
                 return ToolResult(ok=True, value={"text": json.dumps(decision, ensure_ascii=False)})
             return ToolResult(ok=True, value={"text": "兜底回答"})
 
@@ -759,7 +781,7 @@ def test_empty_visualization_triggers_model_replan_with_weak_kc(assistant_client
     ]
     assert calls[1]["args"]["query"] == "先看错题再推荐可视化"
     assert calls[2]["args"]["kc_id"] == "kc_bayes_formula"
-    assert model.planner_calls == 1
+    assert model.planner_calls == 2
     assert model.replan_payload is not None
     assert model.replan_payload["replan"]["pending"] == ["未完成：查询可视化资源"]
     viz_obs = next(

@@ -44,7 +44,7 @@ DB_FILENAME = "probcrew.sqlite"
 ASSISTANT_MODE_ENV = "ASSISTANT_MODE"
 ASSISTANT_MODES = frozenset({"legacy", "agent"})
 ASSISTANT_PLANNER_MODE_ENV = "ASSISTANT_PLANNER_MODE"
-ASSISTANT_PLANNER_MODES = frozenset({"strict", "guided", "adaptive"})
+ASSISTANT_PLANNER_MODES = frozenset({"strict", "guided"})
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,7 @@ def resolve_assistant_planner_mode(env: "dict[str, str] | None" = None) -> str:
     source = os.environ if env is None else env
     value = source.get(ASSISTANT_PLANNER_MODE_ENV, "guided").strip().lower()
     if value not in ASSISTANT_PLANNER_MODES:
-        raise ValueError(f"{ASSISTANT_PLANNER_MODE_ENV} 必须是 strict、guided 或 adaptive")
+        raise ValueError(f"{ASSISTANT_PLANNER_MODE_ENV} 必须是 strict 或 guided")
     return value
 
 

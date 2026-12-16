@@ -224,6 +224,26 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
   - 在线复跑 `mix_02`：`get_learning_snapshot + query_visualization_catalog × 2`，`plans=2`、`replanned=true`、`visible_resource_cards=1`、`status=ok`、耗时 **7684.5ms**。
   - 在线可视化子集 9 条：**9/9**，其中 8 条产生可见资源卡；正式服务已重启（PID `123624`，agent/guided），`/api/health` 200。
 
+## 3.10 编排层统一 TaskPlan 重构（2026-12-16）
+
+- **背景**：前面的调优把规划节点逐步修到可用，但实际仍存在“规则规划器 + 模型规划器”两套路径，以及 `pending_intents`、`continuation_calls`、`INTENT_REQUIRED_TOOLS`、`allowed_tool_names`、`need_replan` 分散维护任务语义的问题。每增加一种场景就需要在多个函数补 if，模型也会因为规则白名单或隐式完成状态而看不到真实任务状态。
+- **重构目标**：规则只提供 hints；所有非纯社交任务进入同一个 TaskPlan 驱动的规划循环；有模型时使用模型 Planner Adapter，`strict`/无端点使用确定性 Planner Adapter；任务是否完成由唯一 GoalPolicy 判断；保留公开契约和前端表现。
+- **核心实现**：
+  - 新增 `app/graph/assistant_task.py`：`TaskPlan / TaskGoal / GoalAttempt / ToolObservation`、六类 goal 的 `GoalPolicy`、`required_tools_for`、`missing_tools`、`should_plan_again`。每个 goal 记录 `pending / satisfied / empty / blocked`，每次工具执行通过统一观察投影归并，空结果可重试，不再由调用方拼 `result_count` 特例。
+  - 新增 `app/graph/assistant_planner.py`：`PlannerAdapter`、`ModelPlannerAdapter`、`DeterministicPlannerAdapter`、`PlanRequest / PlannerOutcome`。模型可使用全部 7 个只读工具，`rule_hints` 仅作提示；模型拿到 `task_plan.goals[*].missing_tools`、observations、replan pending、conversation signals。重规划校验禁止带 pending goal 的 finalize、缺失 required tool、重复同一参数调用和非法参数。
+  - 重写 `assistant_graph.py` 的 `plan / act / observe / decide`：移除 `pending_intents`、`continuation_calls`、`INTENT_REQUIRED_TOOLS`、`allowed_tool_names`、`requires_model_planner`、独立快道和旧 `need_replan` 状态；纯寒暄/身份/感谢/告别由 `is_trivial_social_turn` 直接进入 compose，其余任务统一走 TaskPlan loop。预算保持 `MAX_TOOL_CALLS=3`、`MAX_REPLANS=1`、`MAX_PLANNER_MODEL_CALLS=2`、`MAX_AGENT_TURNS=6`。
+  - `ASSISTANT_PLANNER_MODE` 收敛为 `strict | guided`，`adaptive` 不再接受或返回；`strict` 使用确定性 Planner Adapter，无端点自动走确定性 Adapter，有端点时成文模型仍可调用。`assistant.schema.json` / `events.schema.json` / HTTP API / SSE 帧 / 前端 / 数据库均不变（契约中 `adaptive` 枚举暂作为兼容残留）。
+- **验证**：
+  - 后端完整 `python -m pytest -q backend/tests`：**524 passed**
+  - 前端 `node --test frontend/tests/*.test.js`：**43 passed**
+  - `scripts/verify.sh`：**29 / 0 / 0**
+  - 离线规则评测：**48/48**
+  - 在线全量（deepseek-flash）最终：**48/48（contract 48/48）**，`avg_tools 1.58`，可见资源卡 `15`，平均耗时 `8369.4ms`
+  - 正式服务重启：PID `149136`（agent / guided），`/api/health` 200
+- **取舍**：统一 TaskPlan 后，工具任务首轮由模型规划（不再走旧高置信度规则快道），平均耗时较上一版约 6.8s 上升至约 8.4s；换取的是单一拓扑、规则不再限制工具、模型能看到完整目标状态和可校验的重规划。后续如压成本，应优先优化模型规划调用/缓存或快速规划通道，而不是重新引入第二套 pending 逻辑。
+
+> §3.5、§3.6 及旧 SVG 中的双轨/白名单/pending_intents 拓扑属于历史阶段快照；现行拓扑为统一 TaskPlan 循环。
+
 ## 4. 调优顺序
 
 1. P0-1 / P0-2（手测 #5、#3 的直接问题）

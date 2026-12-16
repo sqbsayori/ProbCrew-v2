@@ -357,3 +357,11 @@
 - 修改原因：「先看错题再推荐可视化」高置信度快道一次规划同时调用 `get_learning_snapshot` 与 `query_visualization_catalog(query=原句)`；可视化空结果没有被当作“证据不足”，`observe` 不触发 replan，模型无法根据错误快照调整 `kc_id`/`query`。同时 `scope=auto` 空结果被标成 `personal_assets_disabled`，且工具卡未约束 `scope` 枚举，导致模型首次重规划使用非法 `scope=teacher`。
 - 修改内容：`act` 记录 `result_count`；`pending_intents` 对可视化所有调用均为 0 条时保持 pending，触发一次模型 replan；规划提示与工具卡补充 `scope=auto|standard|mine` 和基于错题 `kc_ids`/`available_standard_kcs` 重查的规则；可视化查询在 `auto|standard` 无命中时返回 `status=empty` 并附带标准资产覆盖 `available_standard_kcs`，`personal_status` 独立保留；`compact_observation_data` 保留这两个字段；新增空结果 pending、状态语义、覆盖提示和 `mix_02` 模型重规划回归。
 - 验证：后端完整 `pytest` 526 passed；前端 `node --test` 43 passed；`scripts/verify.sh` 29 / 0 / 0；离线评测 48/48；在线 `mix_02` 为 3 次工具调用、2 次规划、`replanned=true`、1 张可见资源卡、`status=ok`、7684.5ms；在线可视化子集 9/9（8 张可见资源卡）；正式服务重启（PID 123624，agent/guided），`/api/health` 200。
+
+
+## 2026-12-16 23:51:32 +08:00 · 编排层统一 TaskPlan 重构
+
+- 修改位置：`backend/app/graph/assistant_task.py`（新增）、`backend/app/graph/assistant_planner.py`（新增）、`backend/app/graph/assistant_planning.py`（收敛为规则提示/对话信号/观察投影）、`backend/app/graph/assistant_graph.py`（统一规划循环）、`backend/app/core/config.py`（planner mode 两档）、`backend/tests/test_assistant_planning.py`（重写）、`backend/tests/test_api_assistant.py`、`scripts/assistant_eval.py`、`content/eval/assistant/README.md`、`docs/02-系统设计.md`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B个性化综合学习助教计划.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：规划节点此前是规则快道 + 模型规划双轨，任务完成状态分散在 `pending_intents` / `continuation_calls` / `INTENT_REQUIRED_TOOLS` / `allowed_tool_names` / `need_replan` 等多个函数；每增加一种空结果或工具组合都需要补 if，规则候选中还可能限制模型工具可见性或造成 `partial` / 空回答。
+- 修改内容：新增统一 `TaskPlan`（goal 状态 `pending/satisfied/empty/blocked`、GoalPolicy、统一 ToolObservation），新增 `ModelPlannerAdapter` 与 `DeterministicPlannerAdapter` 输出同一 PlannerDecision；模型可视化全部 7 个只读工具，规则只作 `rule_hints`；纯社交短句直达 compose，其他任务统一 loop；validator 增加 pending goal finalize、missing_required_tool_for_pending_goal、重复调用和参数校验；移除旧快道/pending/continuation 逻辑；`ASSISTANT_PLANNER_MODE` 收敛 `strict|guided`；保持 assistant/events 契约、SSE、前端、数据库不变。
+- 验证：后端 `pytest` **524 passed**；前端 `node --test` **43 passed**；`scripts/verify.sh` **29 / 0 / 0**；离线评测 **48/48**；在线全量评测（deepseek-flash）**48/48**，`avg_tools 1.58`，可见资源卡 `15`，平均耗时 `8369.4ms`；正式服务重启 PID `149136`（agent/guided），`/api/health` 200；未自动截图，待用户在正式页面刷新后手动确认。

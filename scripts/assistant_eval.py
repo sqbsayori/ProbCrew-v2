@@ -3,7 +3,7 @@
 
 两类运行：
 - 默认离线规则评测（不触网）：把 `content/eval/assistant/cases.json` 逐条跑过
-  `detect_intent_candidates` / `requires_model_planner` / `direct_decision`，校验
+  `detect_intent_candidates` 与 `DeterministicPlannerAdapter`，校验
   contract 层（当前基线）并展示 target 层差距。
 - `--live` 在线评测：对运行中的正式服务逐条 `POST /api/assistant/turn`，收集 SSE 帧，
   校验意图、工具调用、终态、引用检查与延迟。
@@ -171,16 +171,38 @@ def filter_cases(
 # 离线规则评测
 # --------------------------------------------------------------------------- #
 def evaluate_rule_case(case: Mapping[str, Any]) -> "dict[str, Any]":
-    from app.graph import assistant_planning
+    import asyncio
+
+    from app.graph.assistant_planning import detect_intent_candidates, intent_names
+    from app.graph.assistant_planner import DeterministicPlannerAdapter, PlanRequest
+    from app.graph.assistant_task import TaskPlan
 
     message = str(case["message"])
     page_context = dict(case.get("page_context") or DEFAULT_PAGE_CONTEXT)
-    candidates = assistant_planning.detect_intent_candidates(message, page_context)
-    names = assistant_planning.intent_names(candidates)
+    candidates = detect_intent_candidates(message, page_context)
+    names = intent_names(candidates)
     primary = candidates[0].intent if candidates else None
-    needs_planner = bool(assistant_planning.requires_model_planner(candidates, "guided"))
-    decision = assistant_planning.direct_decision(candidates, message, page_context)
-    tools = [call.name for call in decision.tool_calls]
+    # 这是离线指标字段：记录规则提示是否需要模型（不再参与运行时控制）。
+    needs_planner = bool(
+        primary not in {"conversation", "greeting"}
+        and (
+            not candidates
+            or primary in {"clarification", "unrelated"}
+            or any(item.confidence != "high" for item in candidates)
+        )
+    )
+    request = PlanRequest(
+        message=message,
+        history=[],
+        page_context=page_context,
+        rule_hints=candidates,
+        signals={},
+        task_plan=TaskPlan(),
+        available_tools=(),
+        remaining_tool_calls=3,
+    )
+    outcome = asyncio.run(DeterministicPlannerAdapter().propose(request, validate=lambda _decision: []))
+    tools = [call.name for call in outcome.decision.tool_calls] if outcome.decision is not None else []
     expect = case["rule"]
     reasons: "list[str]" = []
     if expect.get("primary_intent") is not None and primary != expect["primary_intent"]:

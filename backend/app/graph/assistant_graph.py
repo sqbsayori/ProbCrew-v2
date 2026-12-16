@@ -31,22 +31,32 @@ from app.graph.assistant_planning import (
     MAX_OBSERVATION_CHARS,
     MAX_PLAN_TOOLS,
     TOOL_LABELS,
-    IntentCandidate,
-    PlannerDecision,
-    PlannerToolCall,
-    allowed_tool_names,
-    completed_tool_names,
-    continuation_calls,
     conversation_signals,
     detect_intent_candidates,
-    direct_decision,
-    fallback_clarification,
     infer_kc_id,
     merge_observations,
-    pending_intents,
-    planner_messages,
-    planner_repair_messages,
-    requires_model_planner,
+)
+from app.graph.assistant_task import (
+    MAX_AGENT_TURNS,
+    MAX_PLANNER_MODEL_CALLS,
+    MAX_REPLANS,
+    MAX_TOOL_CALLS,
+    TaskPlan,
+    ToolObservation,
+    evaluate_task_plan,
+    observation_from_execution,
+    should_plan_again,
+)
+from app.graph.assistant_planner import (
+    DeterministicPlannerAdapter,
+    ModelPlannerAdapter,
+    PlanRequest,
+    PlannerDecision,
+    PlannerToolCall,
+    decision_plan,
+    fallback_clarification_decision,
+    is_trivial_social_turn,
+    parse_json_object,
     task_summary,
     validate_decision,
 )
@@ -54,10 +64,7 @@ from app.core.logging import log_action
 from app.tools.agent import AgentToolRegistry, ObservationBudget, ObservationPack, ToolContext
 from app.tools.llm import call_model, call_model_stream
 
-MAX_TOOL_CALLS = 3
-MAX_REPLANS = 1
-MAX_AGENT_TURNS = 6
-MAX_PLANNER_MODEL_CALLS = 2
+#: 当前单轮工具调用、重规划和规划模型调用预算（与公开契约的 tutorBudget 上界兼容）。
 MAX_HISTORY_MESSAGES = 24
 
 
@@ -77,17 +84,18 @@ class TutorGraphState(TypedDict, total=False):
     history: "list[dict[str, str]]"
     intent: str
     secondary_intents: "list[str]"
-    intent_candidates: "list[dict[str, Any]]"
+    rule_hints: "list[dict[str, Any]]"
+    task_plan: "dict[str, Any]"
     planner_mode: str
     planner_status: str
     budget: dict[str, int]
     planned_calls: "list[dict[str, Any]]"
-    continuation_calls: "list[dict[str, Any]]"
     plan_action: str
     plan_reason: str
     plan_summary: str
     clarification_question: str
     tool_calls: "list[dict[str, Any]]"
+    tool_observations: "list[dict[str, Any]]"
     raw_observations: "list[dict[str, Any]]"
     observations: "list[dict[str, Any]]"
     observation_chars: int
@@ -106,8 +114,6 @@ class TutorGraphState(TypedDict, total=False):
     next_steps: "list[str]"
     verification: dict[str, Any]
     status: str
-    need_replan: bool
-    replan_reason: str
     error_code: str
     turn_index: int
     conversation_signals: dict[str, Any]
@@ -186,33 +192,6 @@ def _runtime(config: RunnableConfig) -> AgentRuntime:
     return runtime
 
 
-def _json_object(text: str) -> "dict[str, Any] | None":
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE)
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start < 0 or end < start:
-        return None
-    try:
-        value = json.loads(cleaned[start:end + 1])
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def _candidate_models(state: Mapping[str, Any]) -> "list[IntentCandidate]":
-    values = state.get("intent_candidates") or []
-    candidates = []
-    for item in values:
-        if not isinstance(item, Mapping):
-            continue
-        intent = str(item.get("intent") or "")
-        confidence = str(item.get("confidence") or "low")
-        if confidence not in {"high", "medium", "low"}:
-            confidence = "low"
-        candidates.append(IntentCandidate(intent=intent, confidence=confidence, position=int(item.get("position") or 0)))
-    return candidates
-
-
 async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
     history = list(state.get("history") or runtime.recent_messages or [])
@@ -227,7 +206,8 @@ async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
         "context_usage": {},
         "intent": "",
         "secondary_intents": [],
-        "intent_candidates": [],
+        "rule_hints": [],
+        "task_plan": TaskPlan().model_dump(),
         "planner_mode": runtime.planner_mode,
         "planner_status": "ok",
         "budget": {
@@ -237,12 +217,12 @@ async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
             "planner_calls_used": 0,
         },
         "planned_calls": [],
-        "continuation_calls": [],
         "plan_action": "",
         "plan_reason": "",
         "plan_summary": "",
         "clarification_question": "",
         "tool_calls": [],
+        "tool_observations": [],
         "raw_observations": [],
         "observations": [],
         "observation_chars": 0,
@@ -260,8 +240,6 @@ async def receive(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
         "next_steps": [],
         "verification": {},
         "status": "error",
-        "need_replan": False,
-        "replan_reason": "",
     }
 async def resolve_context(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
     runtime = _runtime(config)
@@ -287,20 +265,17 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
     runtime = _runtime(config)
     budget = dict(state.get("budget") or {})
     first_plan = int(budget.get("turns_used") or 0) == 0
-    budget["turns_used"] = min(MAX_AGENT_TURNS, int(budget.get("turns_used") or 0) + 1)
     if not first_plan:
         budget["replans_used"] = min(MAX_REPLANS, int(budget.get("replans_used") or 0) + 1)
+    budget["turns_used"] = min(MAX_AGENT_TURNS, int(budget.get("turns_used") or 0) + 1)
 
     message = str(state.get("message") or "")
     page_context = state.get("page_context") or {}
-    candidates = _candidate_models(state)
-    if not candidates:
-        candidates = detect_intent_candidates(message, page_context)
-    candidate_dicts = [
+    hints = detect_intent_candidates(message, page_context)
+    hint_dicts = [
         {"intent": item.intent, "confidence": item.confidence, "position": item.position}
-        for item in candidates
+        for item in hints
     ]
-    allowed = allowed_tool_names(runtime.planner_mode, candidates, runtime.tools)
     context_bundle = build_context_bundle(
         message=message,
         page_context=page_context,
@@ -308,160 +283,100 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
         summary=runtime.context_summary,
         observations=(state.get("observations") or [{}])[0] if state.get("observations") else {},
         context_window=resolve_context_window(runtime.endpoint),
-        complex_task=len(candidates) > 1,
+        complex_task=len(hints) > 1,
     )
-    remaining_tools = max(0, MAX_TOOL_CALLS - int(budget.get("tool_calls_used") or 0))
-    continuation = [PlannerToolCall.model_validate(item) for item in (state.get("continuation_calls") or [])]
     signals = conversation_signals(
         message=message,
         history=state.get("history") or runtime.recent_messages or [],
         summary=runtime.context_summary,
         page_context=page_context,
     )
-    executed_calls = state.get("tool_calls") or []
-    completed_tools = completed_tool_names(executed_calls)
-    evidence_refs = state.get("evidence_refs") or []
-
-    required_intents: "list[str]" = []
-    if not first_plan:
-        required_intents = pending_intents(
-            [str(state.get("intent") or ""), *list(state.get("secondary_intents") or [])],
-            executed_calls,
-            message,
-            state.get("catalog_items") or [],
-            kc_id=infer_kc_id(message, page_context),
-            evidence_refs=evidence_refs,
-        )
-
-    def check(parsed: PlannerDecision) -> "list[str]":
-        return validate_decision(
-            parsed,
-            candidates=candidates,
-            allowed_tools=allowed,
-            registry=runtime.tools,
-            executed_calls=executed_calls,
-            completed_tools=completed_tools,
-            evidence_refs=evidence_refs,
-            required_intents=required_intents,
-        )
+    task_plan = TaskPlan.model_validate(state.get("task_plan") or {})
+    remaining_tools = max(0, MAX_TOOL_CALLS - int(budget.get("tool_calls_used") or 0))
+    remaining_planner = max(0, MAX_PLANNER_MODEL_CALLS - int(budget.get("planner_calls_used") or 0))
 
     decision: "PlannerDecision | None" = None
     planner_status = "ok"
     planner_errors: "list[str]" = []
-    model_available = runtime.endpoint is not None
-
-    if continuation:
-        names = [item.intent for item in candidates]
+    if first_plan and is_trivial_social_turn(message, hints):
         decision = PlannerDecision(
-            intent=names[0] if names else "clarification",
-            secondary_intents=names[1:MAX_PLAN_TOOLS],
-            action="call_tools",
-            tool_calls=continuation,
-            reason_code="observation_continuation",
+            intent=hints[0].intent if hints else "conversation",
+            action="finalize",
+            reason_code="trivial_social",
         )
-    elif first_plan:
-        direct = direct_decision(candidates, message, page_context)
-        proactive_due = signals.get("proactive_budget") == "allowed"
-        needs_model = requires_model_planner(candidates, runtime.planner_mode) or proactive_due
-        if runtime.planner_mode == "strict" or not needs_model:
-            decision = direct
-        elif not model_available:
-            decision = fallback_clarification(candidates) if candidates[0].intent == "clarification" else direct
-            planner_status = "fallback_strict"
-        else:
-            messages = planner_messages(
-                message=message,
-                history=context_bundle["history"],
-                page_context=context_bundle["page_context"],
-                candidates=candidates,
-                allowed_tools=allowed,
-                summary=context_bundle["summary"],
-                signals=signals,
-            )
-
-            async def ask(raw_messages: "list[dict[str, str]]") -> "tuple[PlannerDecision | None, str, list[str], str]":
-                nonlocal budget
-                if int(budget.get("planner_calls_used") or 0) >= MAX_PLANNER_MODEL_CALLS:
-                    return None, "planner_budget_exhausted", ["planner_budget_exhausted"], ""
-                budget["planner_calls_used"] = int(budget.get("planner_calls_used") or 0) + 1
-                text, model_error = await runtime.model_text(raw_messages)
-                if not text:
-                    return None, model_error or "planner_unavailable", [model_error or "planner_unavailable"], ""
-                raw = _json_object(text)
-                if raw is None:
-                    return None, "invalid_plan_json", ["invalid_plan_json"], text
-                try:
-                    parsed = PlannerDecision.model_validate(raw)
-                except Exception:
-                    return None, "invalid_plan_contract", ["invalid_plan_contract"], text
-                errors = check(parsed)
-                return parsed, "" if not errors else "invalid_plan_contract", errors, text
-
-            parsed, error, errors, invalid_text = await ask(messages)
-            if parsed is not None and not errors:
-                decision = parsed
-            elif int(budget.get("planner_calls_used") or 0) < MAX_PLANNER_MODEL_CALLS and error:
-                repair = planner_repair_messages(messages, invalid_text, errors)
-                repaired, repair_error, repair_errors, _repair_text = await ask(repair)
-                if repaired is not None and not repair_errors:
-                    decision = repaired
-                else:
-                    planner_status = "fallback_strict"
-                    planner_errors = repair_errors or [repair_error or error]
-            else:
-                planner_status = "fallback_strict"
-                planner_errors = errors or [error or "planner_unavailable"]
-            if decision is None:
-                decision = fallback_clarification(candidates) if candidates[0].intent == "clarification" else direct
+        planner_status = "ok"
     else:
-        model_error = ""
-        if runtime.planner_mode != "strict" and model_available and state.get("need_replan"):
-            messages = planner_messages(
-                message=message,
-                history=context_bundle["history"],
-                page_context=context_bundle["page_context"],
-                candidates=candidates,
-                allowed_tools=allowed,
-                summary=context_bundle["summary"],
-                observation_context=(state.get("observations") or [{}])[0],
-                replan_context={
-                    "reason": str(state.get("replan_reason") or ""),
-                    "pending": list(state.get("missing") or [])[:5],
-                },
-                signals=signals,
-            )
-            if int(budget.get("planner_calls_used") or 0) < MAX_PLANNER_MODEL_CALLS:
-                budget["planner_calls_used"] = int(budget.get("planner_calls_used") or 0) + 1
-                text, model_error = await runtime.model_text(messages)
-                raw = _json_object(text or "")
-                if raw is not None:
-                    try:
-                        parsed = PlannerDecision.model_validate(raw)
-                    except Exception:
-                        parsed = None
-                    if parsed is not None:
-                        errors = check(parsed)
-                        if not errors:
-                            decision = parsed
-                        else:
-                            planner_errors = errors
-            if decision is None:
-                planner_status = "fallback_strict"
-                planner_errors = planner_errors or [model_error or "invalid_plan_contract"]
-        if decision is None:
-            if state.get("missing"):
-                decision = fallback_clarification(candidates)
-                planner_status = "fallback_strict"
-            else:
-                names = [item.intent for item in candidates]
-                decision = PlannerDecision(
-                    intent=names[0] if names else "clarification",
-                    secondary_intents=names[1:MAX_PLAN_TOOLS],
-                    action="finalize",
-                    reason_code=state.get("replan_reason") or "stop_after_observation",
-                )
+        request = PlanRequest(
+            message=message,
+            history=context_bundle["history"],
+            page_context=context_bundle["page_context"],
+            rule_hints=hints,
+            signals=signals,
+            task_plan=task_plan,
+            observations=(state.get("observations") or [{}])[0],
+            session_summary=context_bundle["summary"],
+            replan_reason="" if first_plan else "observation_insufficient",
+            available_tools=tuple(runtime.tools.names()),
+            remaining_tool_calls=remaining_tools,
+            remaining_planner_calls=remaining_planner,
+        )
 
-    calls = [call.model_dump() for call in decision.tool_calls[: min(MAX_PLAN_TOOLS, remaining_tools)]]
+        def validate_candidate(parsed: PlannerDecision) -> "list[str]":
+            return validate_decision(
+                parsed,
+                task_plan=task_plan,
+                registry=runtime.tools,
+                prior_attempts=task_plan.all_attempts(),
+                remaining_tool_calls=remaining_tools,
+                kc_id=infer_kc_id(message, page_context),
+            )
+
+        use_model = (
+            runtime.planner_mode == "guided"
+            and runtime.endpoint is not None
+            and remaining_planner > 0
+        )
+        adapter = (
+            ModelPlannerAdapter(runtime.model_text, max_calls=MAX_PLANNER_MODEL_CALLS)
+            if use_model
+            else DeterministicPlannerAdapter()
+        )
+        outcome = await adapter.propose(request, validate=validate_candidate)
+        budget["planner_calls_used"] = int(budget.get("planner_calls_used") or 0) + outcome.model_calls_used
+        planner_errors = list(outcome.errors)
+        planner_status = outcome.status
+        decision = outcome.decision
+
+        if use_model and (decision is None or outcome.errors):
+            fallback = await DeterministicPlannerAdapter().propose(request, validate=validate_candidate)
+            if fallback.decision is not None and not fallback.errors:
+                decision = fallback.decision
+                planner_errors = list(fallback.errors)
+                planner_status = "fallback_strict"
+        if decision is None or planner_errors:
+            decision = fallback_clarification_decision(hints)
+            planner_status = "fallback_strict"
+            planner_errors = list(planner_errors)
+
+    candidate_plan = decision_plan(task_plan, decision)
+    errors = validate_decision(
+        decision,
+        task_plan=task_plan,
+        registry=runtime.tools,
+        prior_attempts=task_plan.all_attempts(),
+        remaining_tool_calls=remaining_tools,
+        kc_id=infer_kc_id(message, page_context),
+    )
+    if errors:
+        decision = fallback_clarification_decision(hints)
+        candidate_plan = decision_plan(task_plan, decision)
+        planner_status = "fallback_strict"
+        planner_errors = errors
+
+    calls = [
+        call.model_dump()
+        for call in decision.tool_calls[: min(MAX_PLAN_TOOLS, remaining_tools)]
+    ]
     plan_action = decision.action
     if plan_action == "call_tools" and not calls:
         plan_action = "finalize"
@@ -488,23 +403,20 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
         "context_usage": context_bundle["context_usage"],
         "intent": decision.intent,
         "secondary_intents": decision.secondary_intents,
-        "intent_candidates": candidate_dicts,
+        "rule_hints": hint_dicts,
         "planner_mode": runtime.planner_mode,
         "planner_status": planner_status,
         "budget": budget,
         "planned_calls": calls,
-        "continuation_calls": [],
         "plan_action": plan_action,
         "plan_reason": decision.reason_code,
         "plan_summary": summary,
         "clarification_question": str(decision.clarification_question or ""),
-        "need_replan": False,
-        "replan_reason": "",
-        "missing": [],
+        "task_plan": candidate_plan.model_dump(),
+        "missing": candidate_plan.missing(),
         "conversation_signals": signals,
         "proactive_recommended": False,
     }
-
 
 def route_after_plan(state: TutorGraphState) -> str:
     return "act" if state.get("plan_action") == "call_tools" and state.get("planned_calls") else "compose"
@@ -514,6 +426,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
     runtime = _runtime(config)
     budget = dict(state.get("budget") or {})
     tool_calls = list(state.get("tool_calls") or [])
+    tool_observations = list(state.get("tool_observations") or [])
     raw_observations = list(state.get("raw_observations") or [])
     evidence_refs = list(state.get("evidence_refs") or [])
     evidence_items = list(state.get("evidence_items") or [])
@@ -554,6 +467,13 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
         )
         ok = execution.status == "ok"
         data = execution.observation.data if execution.observation is not None else None
+        observation = observation_from_execution(
+            execution,
+            call_id=call_id,
+            tool=name,
+            arguments=arguments,
+        )
+        tool_observations.append(observation.model_dump())
         runtime.frames.emit(
             "tool.result",
             tool=name,
@@ -582,12 +502,6 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
         summary = deterministic_summary(name, data)
         if summary:
             tool_summaries.append({"tool": name, "summary": summary, "status": execution.status})
-        result_count = None
-        if isinstance(data, Mapping):
-            if isinstance(data.get("items"), list):
-                result_count = len(data["items"])
-            elif isinstance(data.get("hits"), list):
-                result_count = len(data["hits"])
         tool_calls.append({
             "call_id": call_id,
             "name": name,
@@ -595,7 +509,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
             "status": execution.status,
             "error_code": execution.error_code,
             "duration_ms": execution.duration_ms,
-            "result_count": result_count,
+            "result_count": observation.result_count,
         })
         budget["tool_calls_used"] = int(budget.get("tool_calls_used") or 0) + 1
         if data is not None:
@@ -626,6 +540,7 @@ async def act(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]
     return {
         "budget": budget,
         "tool_calls": tool_calls,
+        "tool_observations": tool_observations[-20:],
         "raw_observations": raw_observations,
         "evidence_refs": list(dict.fromkeys(evidence_refs)),
         "evidence_items": evidence_items[:5],
@@ -641,54 +556,32 @@ async def observe(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
     char_count = len(json.dumps(merged, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     runtime.observation_budget.reset()
     runtime.observation_budget.add(ObservationPack(merged, tuple(state.get("evidence_refs") or []), char_count))
-    intents = [str(state.get("intent") or ""), *list(state.get("secondary_intents") or [])]
-    kc_id = infer_kc_id(str(state.get("message") or ""), state.get("page_context") or {})
-    pending = pending_intents(
-        intents,
-        state.get("tool_calls") or [],
-        str(state.get("message") or ""),
-        state.get("catalog_items") or [],
-        kc_id=kc_id,
-        evidence_refs=state.get("evidence_refs") or [],
-    )
-    budget = dict(state.get("budget") or {})
-    calls = continuation_calls(
-        pending=pending,
+    task_plan = TaskPlan.model_validate(state.get("task_plan") or {})
+    observations = [
+        ToolObservation.model_validate(item)
+        for item in state.get("tool_observations") or []
+        if isinstance(item, Mapping)
+    ]
+    task_plan = evaluate_task_plan(
+        task_plan,
+        observations,
         message=str(state.get("message") or ""),
-        page_context=state.get("page_context") or {},
-        tool_calls=state.get("tool_calls") or [],
-        catalog_results=state.get("catalog_items") or [],
-    ) if int(budget.get("tool_calls_used") or 0) < MAX_TOOL_CALLS else []
-    can_model = (
-        runtime.planner_mode != "strict"
-        and runtime.endpoint is not None
-        and bool(pending)
-        and not calls
-        and int(budget.get("planner_calls_used") or 0) < MAX_PLANNER_MODEL_CALLS
-        and int(budget.get("replans_used") or 0) < MAX_REPLANS
-        and int(budget.get("turns_used") or 0) < MAX_AGENT_TURNS
+        kc_id=infer_kc_id(str(state.get("message") or ""), state.get("page_context") or {}),
     )
-    need_replan = bool(calls) or can_model
     return {
         "observations": [merged],
         "observation_chars": char_count,
-        "continuation_calls": [call.model_dump() for call in calls],
-        "need_replan": need_replan,
-        "replan_reason": "rule_continuation" if calls else ("model_continuation" if can_model else "complete_or_unavailable"),
-        "missing": [f"未完成：{INTENT_LABELS.get(item, item)}" for item in pending],
+        "task_plan": task_plan.model_dump(),
+        "missing": task_plan.missing(),
+        "next_steps": task_plan.next_steps(),
     }
 
 
 def decide(state: TutorGraphState) -> str:
-    budget = state.get("budget") or {}
-    if (
-        state.get("need_replan")
-        and int(budget.get("replans_used") or 0) < MAX_REPLANS
-        and int(budget.get("turns_used") or 0) < MAX_AGENT_TURNS
-    ):
+    task_plan = TaskPlan.model_validate(state.get("task_plan") or {})
+    if should_plan_again(task_plan, state.get("budget") or {}):
         return "plan"
     return "compose"
-
 
 def _deterministic_answer(state: TutorGraphState) -> str:
     summaries = [str(item.get("summary") or "") for item in (state.get("tool_summaries") or []) if item.get("summary")]
@@ -702,19 +595,8 @@ def _deterministic_answer(state: TutorGraphState) -> str:
 
 
 def _missing_for_state(state: TutorGraphState) -> "list[str]":
-    intents = [str(state.get("intent") or ""), *list(state.get("secondary_intents") or [])]
-    pending = pending_intents(
-        intents,
-        state.get("tool_calls") or [],
-        str(state.get("message") or ""),
-        state.get("catalog_items") or [],
-        kc_id=infer_kc_id(str(state.get("message") or ""), state.get("page_context") or {}),
-        evidence_refs=state.get("evidence_refs") or [],
-    )
-    missing = [f"未完成：{INTENT_LABELS.get(item, item)}" for item in pending]
-    # 观察截断（observations[0].truncated）只是上下文预算事实，模型可从 observations.truncated 得知；
-    # 不再计入 missing —— 否则工具都成功、回答完整时也会被判 partial。
-    return list(dict.fromkeys([*list(state.get("missing") or []), *missing]))[:20]
+    plan = TaskPlan.model_validate(state.get("task_plan") or {})
+    return list(dict.fromkeys([*list(state.get("missing") or []), *plan.missing()]))[:20]
 
 
 async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any]":
@@ -953,7 +835,7 @@ async def finalize(state: TutorGraphState, config: RunnableConfig) -> "dict[str,
         and status in {"ok", "partial", "evidence_only"}
     ):
         text, _summary_error = await runtime.model_text(summary_prompt(summary, turn_count=len(runtime.recent_messages) // 2 + 1))
-        raw_summary = _json_object(text or "") if text else None
+        raw_summary = parse_json_object(text or "") if text else None
         if raw_summary and isinstance(raw_summary.get("summary_text"), str):
             summary = update_structured_summary(summary, state=state, model_summary=raw_summary["summary_text"])
             summary_updated = True

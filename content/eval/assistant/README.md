@@ -22,7 +22,7 @@ B6.7 之后 legacy 将被 Agent 模式全面替代，本目录只服务于 **Age
 
 ## 用例字段
 
-- `rule`：离线规则层期望（`detect_intent_candidates` / `requires_model_planner` / `direct_decision`）。
+- `rule`：离线规则提示与确定性 Adapter 期望（`detect_intent_candidates` / `DeterministicPlannerAdapter`）；`needs_planner` 只是规则不确定性指标，不参与运行时控制。
   - `primary_intent`（可为 `null` 表示不约束）、`required_intents`、`needs_planner`、`tools`、`tools_mode=exact|contains`。
 - `live`：在线 Agent 运行期望。
   - `accept_intents`、`must_call_tools`、`must_not_call_tools`、`accept_status`、`min_answer_chars`、`require_verification`。
