@@ -813,18 +813,19 @@ async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
             "context_usage": context_bundle["context_usage"],
         }
 
-    if stream_error in {"stream_unavailable", "invalid_response"}:
+    if stream_error in {"stream_unavailable", "invalid_response", "model_unreachable"}:
         text, model_error = await runtime.model_text(messages)
         if text:
             runtime.frames.emit("node.delta", node="compose", text=text)
+            stream_degraded = stream_error in {"stream_unavailable", "invalid_response"}
             return {
                 "answer": text,
                 "citation_ids": [],
                 "missing": missing,
                 "next_steps": [],
                 "status": "partial" if missing else "ok",
-                "model_status": "stream_unavailable",
-                "model_error": "stream_unavailable",
+                "model_status": "stream_unavailable" if stream_degraded else "ok",
+                "model_error": "stream_unavailable" if stream_degraded else "",
                 "context_usage": context_bundle["context_usage"],
             }
         stream_error = model_error or stream_error

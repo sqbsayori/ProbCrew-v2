@@ -631,6 +631,134 @@ def test_empty_search_triggers_replan_and_recovers_evidence(assistant_client, mo
     assert "贝叶斯公式" in frames[-1]["payload"]["final_answer"]
 
 
+def test_compose_accepts_long_session_payload_without_invalid_request():
+    import asyncio
+    import app.graph.assistant_graph as assistant_graph
+    from app.graph.events import FrameSink
+    from app.tools import llm
+    from app.tools.endpoint import validate_endpoint
+
+    endpoint = validate_endpoint({
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "base_url": "https://api.deepseek.com/v1",
+    })
+    history = [
+        {
+            "role": "user" if index % 2 == 0 else "assistant",
+            "content": f"历史回合{index}：" + "条件概率与贝叶斯公式。" * 24,
+        }
+        for index in range(24)
+    ]
+    summary = {
+        "topics": [f"知识点名称{i}" for i in range(12)],
+        "resolved_points": [f"已解决结论{i}" for i in range(12)],
+        "evidence_ids": [f"cite_{i}" for i in range(12)],
+        "resource_ids": [f"case_{i}" for i in range(12)],
+        "summary_text": "历史摘要内容。" * 100,
+    }
+    captured = {}
+
+    def stream_client(messages, *, on_delta=None, **_kwargs):
+        captured["payload_chars"] = len(messages[-1]["content"])
+        llm.build_request(messages, endpoint=endpoint, credential="test-key")
+        text = "已基于完整上下文生成回答。"
+        if callable(on_delta):
+            on_delta(text)
+        return ToolResult(ok=True, value={"text": text})
+
+    runtime = assistant_graph.AgentRuntime(
+        user_id="usr_test",
+        session_id="ses_long_payload",
+        conn=None,
+        frames=FrameSink(),
+        tools=AgentToolRegistry(audit_sink=lambda *args, **kwargs: None),
+        endpoint=endpoint,
+        credential="test-key",
+        planner_mode="guided",
+        context_summary=summary,
+        recent_messages=history,
+        model_stream_client=stream_client,
+    )
+    state = {
+        "message": "条件概率的定义是什么",
+        "page_context": {"route": "#/assistant"},
+        "intent": "course_question",
+        "secondary_intents": [],
+        "task_summary": "解释条件概率",
+        "history": history,
+        "observations": [{
+            "tools": ["get_course_context", "search_course_evidence"],
+            "evidence": [{"title": "课程资料", "quote": "样本证据内容" * 80}],
+            "truncated": False,
+        }],
+        "evidence_refs": ["cite_1"],
+        "tool_calls": [
+            {"call_id": "call_ctx", "name": "get_course_context", "arguments": {}, "status": "ok"},
+            {"call_id": "call_evidence", "name": "search_course_evidence", "arguments": {}, "status": "ok"},
+        ],
+        "catalog_items": [],
+        "resource_ids": [],
+        "missing": [],
+        "tool_summaries": [],
+        "clarification_question": "",
+    }
+    result = asyncio.run(assistant_graph.compose(state, {"configurable": {"runtime": runtime}}))
+    assert captured["payload_chars"] > 8000
+    assert result["status"] == "ok"
+    assert result["model_status"] == "ok"
+    assert result["answer"].startswith("已基于完整上下文")
+
+
+def test_compose_retries_non_stream_after_transient_stream_failure():
+    import asyncio
+    import app.graph.assistant_graph as assistant_graph
+    from app.graph.events import FrameSink
+
+    calls = []
+
+    def stream_client(_messages, *, on_delta=None, **_kwargs):
+        calls.append("stream")
+        return ToolResult(ok=False, reason="model_unreachable")
+
+    def model_client(_messages, **_kwargs):
+        calls.append("text")
+        return ToolResult(ok=True, value={"text": "非流式重试成功。"})
+
+    runtime = assistant_graph.AgentRuntime(
+        user_id="usr_test",
+        session_id="ses_stream_retry",
+        conn=None,
+        frames=FrameSink(),
+        tools=AgentToolRegistry(audit_sink=lambda *args, **kwargs: None),
+        endpoint=object(),
+        credential="test-key",
+        planner_mode="guided",
+        model_stream_client=stream_client,
+        model_client=model_client,
+    )
+    state = {
+        "message": "继续说明",
+        "page_context": {"route": "#/assistant"},
+        "intent": "conversation",
+        "secondary_intents": [],
+        "task_summary": "",
+        "history": [],
+        "observations": [{}],
+        "evidence_refs": [],
+        "catalog_items": [],
+        "resource_ids": [],
+        "missing": [],
+        "tool_summaries": [],
+        "clarification_question": "",
+    }
+    result = asyncio.run(assistant_graph.compose(state, {"configurable": {"runtime": runtime}}))
+    assert calls == ["stream", "text"]
+    assert result["status"] == "ok"
+    assert result["model_status"] == "ok"
+    assert result["answer"] == "非流式重试成功。"
+
+
 def test_truncated_observations_do_not_mark_answer_partial():
     import asyncio
     import app.graph.assistant_graph as assistant_graph

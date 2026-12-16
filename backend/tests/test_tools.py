@@ -206,6 +206,32 @@ def test_malformed_messages_are_invalid_request() -> None:
     assert (result.ok, result.reason) == (False, INVALID_REQUEST)
 
 
+def test_context_sized_message_is_allowed() -> None:
+    content = "长上下文" * 3000
+    request = llm.build_request(
+        [{"role": "user", "content": content}],
+        endpoint=validate_endpoint(remote_endpoint()),
+        credential="k",
+    )
+    payload = json.loads(request.body.decode("utf-8"))
+    assert payload["messages"][0]["content"] == content
+
+
+def test_stream_http_429_maps_to_quota_exceeded(monkeypatch) -> None:
+    import urllib.error
+
+    def reject(*_args, **_kwargs):
+        raise urllib.error.HTTPError("https://api.deepseek.com/v1/chat/completions", 429, "Too Many Requests", {}, None)
+
+    monkeypatch.setattr(llm, "_STREAM_TRANSPORT", reject)
+    result = llm.call_model_stream(
+        [{"role": "user", "content": "hi"}],
+        endpoint=validate_endpoint(remote_endpoint()),
+        credential="k",
+    )
+    assert (result.ok, result.reason) == (False, MODEL_QUOTA_EXCEEDED)
+
+
 # --------------------------------------------------------------------------- #
 # 纯函数层：载荷白名单（R-L）与凭据不出现在 body / repr（R-M）
 # --------------------------------------------------------------------------- #

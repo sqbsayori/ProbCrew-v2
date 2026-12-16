@@ -1,5 +1,6 @@
 /** 学习助手消息、回答和历史记录渲染。 */
 import { el } from '../../core/dom.js'
+import { modelWarningMessage } from './model-status.js'
 import { agentMessage, agentToolTrace } from '../../components/agent-chat.js'
 import {
   assistantArtifactList,
@@ -12,12 +13,8 @@ import {
 export const CITATION_REJECTED = '回答未通过课程引用校验，不能作为有依据的课程回答展示。'
 
 function modelWarning(state) {
-  if (!['unavailable', 'stream_unavailable', 'stream_interrupted'].includes(state.modelStatus)) return null
-  const message = state.modelStatus === 'stream_interrupted'
-    ? '模型回答中途中断，已保留已生成内容；可重新提问或查看工具证据。'
-    : state.modelStatus === 'stream_unavailable'
-      ? '当前模型不支持流式输出，已完整返回回答。'
-      : '当前模型不可用，已切换为课程检索。'
+  const message = modelWarningMessage(state.modelStatus, state.modelError)
+  if (!message) return null
   const box = notice({ message, tone: 'warn' })
   box.append(el('a', { class: 'assistant-model-warning__link', href: '#/settings?tab=model', text: '前往模型设置' }))
   return box
@@ -146,7 +143,7 @@ export function historyView(history, { onOpenEvidence, onOpenArtifact } = {}) {
       role: 'assistant',
       meta: '学习助手',
       children: [
-        modelWarning({ modelStatus: turn.modelStatus }),
+        modelWarning({ modelStatus: turn.modelStatus, modelError: turn.modelError }),
         agentToolTrace({ trace: turn.trace, plan: turn.plan, running: false }),
         turn.answer ? el('div', { class: 'assistant__answer-body' }, [renderMixedMath(turn.answer)]) : el('p', { text: historyFallback(turn.status) }),
         assistantArtifactList(visibleArtifacts(turn.artifacts), {

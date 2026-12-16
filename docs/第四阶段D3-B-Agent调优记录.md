@@ -191,6 +191,20 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
 
 无模型规则缺口已补齐（`hid_09`“我做题老是漏掉样本空间，帮我看看问题在哪”）：新增 `CONCEPT_DIAGNOSIS_TERMS`，当“具体概率术语 + 概念性错误线索 + learning_status”同时出现时，保留 `learning_status` 为主任务并追加 `course_question` 次级意图，直接规划 `get_learning_snapshot + search_course_evidence`；泛化“不懂”等词仍不硬判为课程问题。离线 `hid_09` 已由 GAP 转为 PASS，因规则缺口关闭已按测评纪律升为 `contract`，当前无遗留 `target` 差距。
 
+## 3.8 长会话工具调用被误判为“模型不可用”修复（2026-12-16）
+
+- **现象**：设置页模型自检（`/api/model/ping`）正常，但在连续多轮会话后，「条件概率的定义是什么」「泊松分布的期望怎么算」「我目前哪里薄弱」等工具调用问题反复显示“当前模型不可用，已切换为课程检索”，正文只剩确定性工具摘要。
+- **根因**：`context_manager` 按 token 预算保留 24 条历史消息、会话摘要与工具观察，`compose` 的单条 JSON 用户消息可增长到 **10,304 字符**；而 `tools/llm.py` 的单条消息硬上限是 **8,000 字符**。请求在本机构造阶段即被 `_check_messages` 判为 `invalid_request`，实际没有发到模型；`compose` 只对 `stream_unavailable / invalid_response` 做非流式重试，没有覆盖 `model_unreachable`，前端也把所有 `model_status=unavailable` 统一显示成“模型不可用”。
+- **修复**：
+  - `tools/llm.py` 将单条消息字符上界调整为 `131072`，与长窗口上下文预算对齐；真正 token 预算仍由 `graph/context_manager.py` 控制。
+  - `call_model_stream` 对上游 HTTP 错误按 `_code_for_status` 映射，401/403 → `model_key_invalid`、402/429 → `model_quota_exceeded`，不再全部合并成 `model_unreachable`。
+  - `compose` 在流式返回 `model_unreachable` 时追加一次非流式重试；重试成功时返回 `model_status=ok`，不展示降级提示。
+  - 前端新增 `model-status.js`，按 `model_error` 区分端点未配置、凭据无效、额度受限、本轮调用失败等文案，不再把可恢复的单轮失败显示成“模型不可用”。
+- **验证**：
+  - 用真实长会话摘要复现：修复前 compose 载荷 10,304 字符，`build_request` 报 `content 必须是 1–8000 字`；修复后同一载荷 `build_ok=true`，`status=ok`、`model_status=ok`，模型返回 989 字课程回答。
+  - 后端完整 `pytest`：**523 passed**；前端 `node --test`：**43 passed**；`scripts/verify.sh`：**29 / 0 / 0**。
+  - 正式服务重启（PID `127752`，agent/guided），`/api/health` 200。
+
 ## 4. 调优顺序
 
 1. P0-1 / P0-2（手测 #5、#3 的直接问题）

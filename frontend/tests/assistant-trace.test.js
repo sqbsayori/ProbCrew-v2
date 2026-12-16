@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { traceLabel } from '../components/agent-chat.js'
 import { recordFrame } from '../features/assistant/events.js'
 import { createState } from '../features/assistant/state.js'
+import { modelWarningMessage } from '../features/assistant/model-status.js'
 
 test('assistant trace merges tool.call and tool.result by call_id', () => {
   const state = createState()
@@ -46,4 +47,13 @@ test('trace labels hide absent counts and durations and name legacy tools', () =
     traceLabel({ tool: 'llm', status: 'running', duration_ms: null, result_count: null, reason: '' }),
     '调用模型（llm）',
   )
+})
+
+test('model warning distinguishes per-turn call failure from missing configuration', () => {
+  assert.equal(modelWarningMessage('ok', ''), null)
+  assert.match(modelWarningMessage('unavailable', 'invalid_request'), /模型本轮调用失败/)
+  assert.match(modelWarningMessage('unavailable', 'model_quota_exceeded'), /受限或额度不足/)
+  assert.match(modelWarningMessage('unavailable', 'model_key_invalid'), /凭据无效/)
+  assert.match(modelWarningMessage('unavailable', 'endpoint_missing'), /可用模型端点/)
+  assert.match(modelWarningMessage('stream_unavailable', ''), /不支持流式输出/)
 })

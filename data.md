@@ -341,3 +341,11 @@
 - 修改原因：离线规则评测为 47/48，`hid_09` 仅命中 `learning_status`，未同时识别 `course_question`，导致无模型降级路径只调用 `get_learning_snapshot`、缺少 `search_course_evidence`，与“漏掉样本空间”所需的概念解释不匹配。
 - 修改内容：新增 `CONCEPT_DIAGNOSIS_TERMS`（漏掉/漏了/老是漏/总是漏/算错/做错/记反等）；当“具体概率术语 + 概念性错误线索 + learning_status”同时出现时，保留 `learning_status` 为主任务并追加 `course_question` 次级意图，确定性规划 `get_learning_snapshot + search_course_evidence`；泛化“不懂”等词仍不硬判为课程问题。`hid_09` 按测评纪律由 `target` 升为 `contract`，当前 48 条用例全部为 contract；同步调整测评单测（target 层只允许保留未关闭差距）与 README/调优记录。
 - 验证：后端 `python -m pytest -q backend/tests` 519 passed；前端 `node --test frontend/tests/*.test.js` 42 passed；`scripts/verify.sh` 29 / 0 / 0；离线 `python scripts/assistant_eval.py --strict` 48/48（contract 48/48 · target 0/0 · avg_tools 1.54）。
+
+
+## 2026-12-16 17:53:47 +08:00 · 修复长会话工具调用误判模型不可用
+
+- 修改位置：`backend/app/tools/llm.py`、`backend/app/graph/assistant_graph.py`、`frontend/features/assistant/model-status.js`（新增）、`frontend/features/assistant/conversation.js`、`backend/tests/test_tools.py`、`backend/tests/test_api_assistant.py`、`frontend/tests/assistant-trace.test.js`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：模型设置页 `/api/model/ping` 正常，但连续多轮会话后工具调用问题反复显示“当前模型不可用，已切换为课程检索”。排查确认 `compose` 载荷在 24 条历史消息 + 会话摘要 + 工具观察下达到 10,304 字符，而 `tools/llm.py` 单条消息硬上限为 8,000 字符，真实请求在本地被 `_check_messages` 判为 `invalid_request`、未发往模型；`compose` 只对 `stream_unavailable / invalid_response` 做非流式重试，未覆盖 `model_unreachable`，前端又把所有 `unavailable` 状态显示成“模型不可用”。
+- 修改内容：`llm.py` 将单条消息字符上界调整为 131072，实际上下文 token 预算仍由 `context_manager` 控制；`call_model_stream` 按上游 HTTP 状态映射 401/403/402/429，不再全部合并为 `model_unreachable`；`assistant_graph.compose` 在流式 `model_unreachable` 时追加一次非流式重试，成功时返回 `model_status=ok`；新增 `frontend/features/assistant/model-status.js`，按 `model_error` 区分端点/凭据/额度/本轮调用失败文案，历史消息同步保留 `modelError`。补充长载荷、流式 429、非流式重试和前端状态文案回归测试。
+- 验证：用真实长会话摘要复测，修复前 10,304 字符载荷触发 `_check_messages` 失败，修复后 `build_request` 成功、`status=ok`、`model_status=ok`、模型返回 989 字课程回答；后端完整 `pytest` 523 passed；前端 `node --test` 43 passed；`scripts/verify.sh` 29 / 0 / 0；正式服务重启（PID 127752，agent/guided），`/api/health` 200。
