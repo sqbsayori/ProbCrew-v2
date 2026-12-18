@@ -85,6 +85,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   const sidebar = html.match(/<nav class="pv-nav">([\s\S]*?)<\/nav>/)?.[1] ?? ''
   assert.match(sidebar, /data-nav-label="首页"/)
   assert.doesNotMatch(sidebar, /data-nav-label="设置"/)
+  assert.doesNotMatch(sidebar, /data-nav-label="错题本"/)
   assert.match(html, /data-action="show-settings-view"/)
   assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
   assert.doesNotMatch(html, /href="components.html">查看组件基线/)

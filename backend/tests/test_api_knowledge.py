@@ -124,6 +124,47 @@ def test_formula_exact_match_and_optional_kc_filter(client):
     assert missing.status_code == 404
 
 
+def test_formulas_by_kc_is_authenticated_filtered_and_contract_shaped(client):
+    assert client.get(
+        "/api/knowledge/formulas", params={"kc": "kc_conditional_probability"}
+    ).status_code == 401
+    token = _seed_and_login(client)
+    response = client.get(
+        "/api/knowledge/formulas",
+        params={"kc": "kc_conditional_probability"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    VALIDATOR.validate(body)
+    assert body["kc_id"] == "kc_conditional_probability"
+    assert body["count"] == len(body["items"]) >= 1
+    assert all("kc_conditional_probability" in item["kc_ids"] for item in body["items"])
+    assert [item["fm_id"] for item in body["items"]] == sorted(
+        item["fm_id"] for item in body["items"]
+    )
+
+    empty = client.get(
+        "/api/knowledge/formulas",
+        params={"kc": "kc_not_exists"},
+        headers=_auth(token),
+    )
+    assert empty.status_code == 404
+    assert empty.json()["error"]["code"] == "not_found"
+
+    invalid = client.get(
+        "/api/knowledge/formulas", params={"kc": "bad"}, headers=_auth(token)
+    )
+    assert invalid.status_code == 400
+
+
+def test_formulas_for_kc_can_return_full_unbounded_set() -> None:
+    items = catalog.formulas_for_kc("kc_conditional_probability", limit=None)
+    assert len(items) == len(catalog.formulas_for_kc("kc_conditional_probability", limit=20))
+    assert [item["fm_id"] for item in items] == sorted(item["fm_id"] for item in items)
+    assert catalog.formulas_for_kc("kc_conditional_probability", limit=1) == items[:1]
+
+
 def test_formula_query_validation_and_manifest_recompute(client):
     token = _seed_and_login(client)
     invalid_kc = client.get(

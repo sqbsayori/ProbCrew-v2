@@ -117,7 +117,44 @@ function practiceHref(item, kc) {
 
 function draw() {
   if (!mainEl || !state) return
-  mount(mainEl, buildPage(state))
+  mount(mainEl, buildPracticeContent(state))
+}
+
+function practiceTabHref(view, kc) {
+  const query = new URLSearchParams()
+  if (view === 'wrong') query.set('view', 'wrong')
+  if (kc) query.set('kc', kc)
+  const suffix = query.toString()
+  return `#/practice${suffix ? `?${suffix}` : ''}`
+}
+
+function practiceHeader(view, kc) {
+  const subtitle = view === 'wrong'
+    ? '按知识点复习错题 · 筛选 · 重做'
+    : '按知识点刷题 · 作答 · 提示 · 判定与依据'
+  return el('header', { class: 'practice-head page-standard-head app-sticky-head' }, [
+    el('div', { class: 'page-standard-head__copy practice-head__copy' }, [
+      el('h1', { text: '练习' }),
+      el('p', { text: subtitle }),
+    ]),
+    el('nav', { class: 'page-standard-tabs practice-tabs', 'aria-label': '练习视图' }, [
+      el('a', {
+        class: 'page-standard-tab practice-tab', href: practiceTabHref('practice', kc),
+        'aria-current': view === 'practice' ? 'page' : null, text: '刷题',
+      }),
+      el('a', {
+        class: 'page-standard-tab practice-tab', href: practiceTabHref('wrong', kc),
+        'aria-current': view === 'wrong' ? 'page' : null, text: '错题复习',
+      }),
+    ]),
+  ])
+}
+
+function buildPracticeShell(view, kc, content) {
+  return el('section', { class: 'page-shell practice-page', dataset: { block: 'practice-shell' } }, [
+    practiceHeader(view, kc),
+    content,
+  ])
 }
 
 function buildFilter() {
@@ -634,22 +671,12 @@ function buildChat() {
   ].filter(Boolean))
 }
 
-function buildPage(current) {
+function buildPracticeContent(current) {
   const notices = compact([
     current.error ? notice({ message: current.error, tone: 'danger' }) : null,
     current.backendUnavailable ? notice({ message: current.notice, tone: 'info' }) : null,
   ])
-  return el('section', { class: 'page practice-page', dataset: { block: 'practice-shell' } }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '练习' }),
-        el('p', { class: 'page__subtitle', text: '按知识点刷题 · 作答 · 提示 · 判定与依据' }),
-      ]),
-      el('div', { class: 'page__toolbar' }, [
-        el('a', { class: 'button button--primary', href: '#/practice', text: '刷题' }),
-        el('a', { class: 'button', href: '#/practice?view=wrong', text: '错题复习' }),
-      ]),
-    ]),
+  return el('div', { class: 'practice-content', dataset: { block: 'practice-content' } }, [
     ...notices,
     card({ title: '按知识点筛选', body: buildFilter() }),
     el('div', { class: 'practice-layout' }, [
@@ -666,13 +693,7 @@ function buildPage(current) {
 }
 
 function buildLoading() {
-  return el('section', { class: 'page practice-page' }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '练习' }),
-        el('p', { class: 'page__subtitle', text: '正在读取题目…' }),
-      ]),
-    ]),
+  return el('div', { class: 'practice-content' }, [
     card({ title: '题目列表', body: skeleton({ lines: 4 }) }),
   ])
 }
@@ -736,13 +757,18 @@ function chooseProblem(problems, itemId) {
 export async function renderPractice(route = { query: {} }) {
   const main = qs('#app-main')
   if (!main) return
-  if (route.query.view === 'wrong') {
-    await renderWrongReview(route)
+  const view = route.query.view === 'wrong' ? 'wrong' : 'practice'
+  const kc = String(route.query.kc || '')
+  const seq = ++renderSeq
+  if (activeChatAbort) { activeChatAbort.abort(); activeChatAbort = null }
+  const contentHost = el('div', { class: 'practice-content-host', dataset: { practiceContent: '' } })
+  mount(main, buildPracticeShell(view, kc, contentHost))
+  if (view === 'wrong') {
+    await renderWrongReview(route, contentHost)
     return
   }
-  const seq = ++renderSeq
-  mainEl = main
-  mount(main, buildLoading())
+  mainEl = contentHost
+  mount(contentHost, buildLoading())
 
   let problems = FALLBACK_PROBLEMS
   let knowledge = []

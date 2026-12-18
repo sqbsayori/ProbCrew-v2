@@ -1,5 +1,8 @@
 /* 刷题页专属样式。颜色、圆角、阴影和间距一律取自 tokens.css。 */
-.practice-page { max-width: 1180px; }
+.practice-page { min-width: 0; }
+.practice-content-host { min-width: 0; }
+.practice-content,
+.wrong-content { display: grid; min-width: 0; gap: var(--space-5); }
 .practice-layout { display: grid; grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.25fr); gap: var(--space-4); align-items: start; }
 .practice-filter { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .practice-filter__input { flex: 1 1 220px; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }

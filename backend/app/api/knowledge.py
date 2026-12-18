@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `GET /api/knowledge/tree` | 是 | DAG 节点 + 规模统计 | 401 · 403 · 503（资产与 MANIFEST 不一致） |
 | `GET /api/knowledge/formula` | 是 | 唯一 `formulaEntry` | 400 · 401 · 403 · 404 |
+| `GET /api/knowledge/formulas` | 是 | 指定知识点的公式列表 | 400 · 401 · 403 · 404 |
 | `GET /api/knowledge/search` | 是 | SQLite 课程证据命中列表；**不需要模型凭据** | 400 · 401 · 403 |
 | `GET /api/knowledge/documents/{document_id}/versions/{version_id}/file` | 是 | 受控原文下载 | 401 · 403 · 404 |
 
@@ -48,6 +49,19 @@ def read_formula(
     if item is None:
         raise AppError("not_found", "未找到匹配的公式或定理")
     return item
+
+
+@router.get("/api/knowledge/formulas")
+def read_formulas(
+    kc: str = Query(pattern=r"^kc_[a-z0-9_]+$", max_length=64),
+    context: AuthContext = Depends(password_gate("formula")),
+) -> "dict[str, Any]":
+    """按知识点读取全部关联公式，供知识图谱节点详情使用。"""
+    nodes = catalog.knowledge_tree().get("nodes") or []
+    if not any(node.get("kc_id") == kc for node in nodes):
+        raise AppError("not_found", "知识点不存在")
+    items = catalog.formulas_for_kc(kc, limit=None)
+    return {"kc_id": kc, "count": len(items), "items": items}
 
 
 @router.get("/api/knowledge/search")

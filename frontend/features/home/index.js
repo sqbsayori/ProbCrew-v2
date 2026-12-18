@@ -160,7 +160,7 @@ function buildPage(progress, problems, message) {
         actions: [
           actionLink('#/assistant', '问学习助手', true),
           actionLink('#/practice', '按知识点刷题'),
-          actionLink('#/wrong', '复习错题'),
+          actionLink('#/practice?view=wrong', '复习错题'),
           actionLink('#/settings', '配置模型'),
         ],
       }),

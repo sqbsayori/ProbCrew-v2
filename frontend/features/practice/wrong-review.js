@@ -98,16 +98,7 @@ function reviewGroups() {
 
 function draw() {
   if (!mainEl || !state) return
-  mount(mainEl, el('section', { class: 'page wrong-page', dataset: { block: 'practice-wrong-view' } }, [
-    el('header', { class: 'page__header' }, [
-      el('div', { class: 'page__titles' }, [
-        el('h1', { class: 'page__title', text: '错题复习' }),
-        el('p', { class: 'page__subtitle', text: '练习闭环 · 按知识点筛选 · 可重做' }),
-      ]),
-      el('div', { class: 'page__toolbar' }, [
-        el('a', { class: 'button button--primary', href: '#/practice', text: '返回刷题' }),
-      ]),
-    ]),
+  mount(mainEl, el('div', { class: 'wrong-content', dataset: { block: 'practice-wrong-view' } }, [
     state.error ? notice({ message: state.error, tone: 'danger' }) : null,
     state.filterError ? notice({ message: state.filterError, tone: 'warn' }) : null,
     card({ title: '按知识点筛选', body: filterForm() }),
@@ -122,12 +113,12 @@ async function fetchWrong(kc) {
   return Array.isArray(page?.items) ? page.items : []
 }
 
-export async function renderWrongReview(route = { query: {} }) {
-  const main = qs('#app-main')
+export async function renderWrongReview(route = { query: {} }, host = null) {
+  const main = host || qs('#app-main')
   if (!main) return
   const current = ++seq
   mainEl = main
-  mount(main, el('section', { class: 'page wrong-page' }, [card({ title: '错题复习', body: skeleton({ lines: 4 }) })]))
+  mount(main, card({ title: '正在读取错题', body: skeleton({ lines: 4 }) }))
   let nodes = []
   let items = []
   let error = ''
