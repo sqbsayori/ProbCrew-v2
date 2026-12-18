@@ -107,6 +107,137 @@ class VisualizationCatalogInput(_Input):
         return value
 
 
+class _Output(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class WeakSummaryOutput(_Output):
+    available: bool
+    note: str = Field(max_length=120)
+
+
+class MasteryTopicOutput(_Output):
+    topic: str = Field(max_length=64)
+    attempts: int | None = None
+    correct: int | None = None
+    accuracy: float = Field(ge=0.0, le=1.0)
+    updated_at: float | None = None
+
+
+class MasteryOutput(_Output):
+    topics: "list[MasteryTopicOutput]"
+    truncated: bool
+
+
+class WrongQuestionOutput(_Output):
+    item_id: str = Field(max_length=96)
+    kc_ids: "list[str]" = Field(max_length=20)
+    created_at: float | None
+    hint_used_total: int | None
+    stem: str = Field(max_length=120)
+    wrong_count: int | None = None
+
+
+class WrongQuestionsOutput(_Output):
+    items: "list[WrongQuestionOutput]"
+    truncated: bool
+
+
+class EmptyJourneyOutput(_Output):
+    status: Literal["empty"]
+    journey: None
+    reason: Literal["journey_not_available_until_b7"]
+
+
+class EmptySummaryOutput(_Output):
+    status: Literal["empty"]
+    summary: None
+    reason: Literal["summary_not_available_until_b4"]
+
+
+class LearningSnapshotOutput(_Output):
+    scope: Literal["all", "current"]
+    total_attempts: int = Field(ge=0)
+    profile_status: Literal["unavailable_until_b4"]
+    weak: WeakSummaryOutput
+    mastery: MasteryOutput | None = None
+    wrong_questions: WrongQuestionsOutput | None = None
+    journey: EmptyJourneyOutput | None = None
+    recent_summary: EmptySummaryOutput | None = None
+
+
+class CaseCatalogItemOutput(_Output):
+    case_id: str = Field(max_length=64)
+    title: str = Field(max_length=500)
+    display_label: str = Field(max_length=500)
+    hook_question: str = Field(max_length=500)
+    summary: str = Field(max_length=240)
+    difficulty: Literal["intro", "intermediate", "advanced"]
+    estimated_minutes: int = Field(ge=0)
+    concept_ids: "list[str]" = Field(max_length=50)
+
+
+class CaseCatalogOutput(_Output):
+    status: Literal["ok", "empty"]
+    scope: Literal["teacher", "auto", "personal"]
+    warnings: "list[str]"
+    items: "list[CaseCatalogItemOutput]" = Field(max_length=5)
+    truncated: bool
+
+
+class CaseStepTitleOutput(_Output):
+    step_id: str = Field(max_length=64)
+    title: str = Field(max_length=200)
+
+
+class CaseBrowseStateOutput(_Output):
+    current_step_id: "str | None"
+    visited_step_ids: "list[str]" = Field(max_length=20)
+
+
+class GetCaseOutput(_Output):
+    case_id: str = Field(max_length=64)
+    title: str = Field(max_length=500)
+    display_label: str = Field(max_length=500)
+    hook_question: str = Field(max_length=500)
+    summary: str = Field(max_length=300)
+    difficulty: Literal["intro", "intermediate", "advanced"]
+    estimated_minutes: int = Field(ge=0)
+    concept_ids: "list[str]" = Field(max_length=8)
+    prerequisite_ids: "list[str]" = Field(max_length=8)
+    learning_goal: str = Field(max_length=300)
+    learning_objectives: "list[str]" = Field(max_length=5)
+    real_world_context: str = Field(max_length=400)
+    assumptions: "list[str]" = Field(max_length=5)
+    problem: str = Field(max_length=300)
+    formula_ids: "list[str]"
+    step_titles: "list[CaseStepTitleOutput]"
+    conclusion: str = Field(max_length=300)
+    source_status: str = Field(max_length=100)
+    browse_state: CaseBrowseStateOutput
+    checkpoint_count: int = Field(ge=0)
+
+
+class VisualizationCatalogItemOutput(_Output):
+    asset_id: str = Field(max_length=128)
+    source: Literal["builtin", "personal"]
+    title: str = Field(max_length=500)
+    summary: str = Field(max_length=200)
+    kind: str = Field(max_length=100)
+    distribution_ids: "list[str]"
+    kc_ids: "list[str]"
+    tags: "list[str]"
+    match_reason: str = Field(max_length=200)
+
+
+class VisualizationCatalogOutput(_Output):
+    status: Literal["ok", "empty", "personal_assets_disabled"]
+    personal_status: Literal["not_requested", "ok", "personal_assets_disabled"]
+    items: "list[VisualizationCatalogItemOutput]" = Field(max_length=5)
+    truncated: bool
+    available_standard_kcs: "list[str] | None" = None
+
+
 _CATALOG_FILLERS = (
     "有哪些可视化资源", "有哪些可视化", "可视化资源", "有什么可视化", "我想看", "帮我找", "帮我查",
     "有哪些案例", "有什么案例", "现实案例", "相关案例", "案例详情", "查看详情", "看看详情",
@@ -521,6 +652,7 @@ LEARNING_TOOL_SPECS = (
         scope="read_only",
         evidence_policy="none",
         output_kind="LearningSnapshot",
+        output_model=LearningSnapshotOutput,
     ),
     ToolSpec(
         "query_case_catalog",
@@ -535,6 +667,7 @@ LEARNING_TOOL_SPECS = (
         scope="read_only",
         evidence_policy="none",
         output_kind="CaseCatalogResult",
+        output_model=CaseCatalogOutput,
     ),
     ToolSpec(
         "get_case",
@@ -549,6 +682,7 @@ LEARNING_TOOL_SPECS = (
         scope="read_only",
         evidence_policy="none",
         output_kind="CaseSpec",
+        output_model=GetCaseOutput,
     ),
     ToolSpec(
         "query_visualization_catalog",
@@ -563,13 +697,18 @@ LEARNING_TOOL_SPECS = (
         scope="read_only",
         evidence_policy="none",
         output_kind="VisualizationCatalogResult",
+        output_model=VisualizationCatalogOutput,
     ),
 )
 
 __all__ = [
     "CaseCatalogInput",
+    "CaseCatalogOutput",
     "GetCaseInput",
+    "GetCaseOutput",
     "LEARNING_TOOL_SPECS",
     "LearningSnapshotInput",
+    "LearningSnapshotOutput",
     "VisualizationCatalogInput",
+    "VisualizationCatalogOutput",
 ]

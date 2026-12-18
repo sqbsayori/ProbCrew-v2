@@ -142,6 +142,21 @@ class ToolSpec:
     scope: ToolScope = "read_only"
     evidence_policy: EvidencePolicy = "none"
     output_kind: str = ""
+    output_model: "type[BaseModel] | None" = None
+
+    def output_schema(self) -> "dict[str, Any]":
+        """生成模型可见的输出 schema；生产工具必须提供 output_model。"""
+        if self.output_model is None:
+            schema: "dict[str, Any]" = {"type": "object"}
+        else:
+            schema = compact_json_schema(self.output_model)
+        schema.update({
+            "x-kind": self.output_kind,
+            "x-envelope": "ObservationPack",
+            "x-model-view-max-chars": self.max_model_context_chars,
+            "x-raw-result": "server_only",
+        })
+        return schema
 
     def contract_card(self) -> "dict[str, Any]":
         """返回直接送入规划器的统一工具卡。"""
@@ -153,13 +168,7 @@ class ToolSpec:
             "scope": self.scope,
             "evidence_policy": self.evidence_policy,
             "input_schema": compact_json_schema(self.input_model),
-            "output_schema": {
-                "type": "object",
-                "x-kind": self.output_kind,
-                "x-envelope": "ObservationPack",
-                "x-model-view-max-chars": self.max_model_context_chars,
-                "x-raw-result": "server_only",
-            },
+            "output_schema": self.output_schema(),
         }
 
     def contract_errors(self) -> "list[str]":
@@ -176,12 +185,23 @@ class ToolSpec:
             errors.append("evidence_policy_invalid")
         if not str(self.output_kind or "").strip():
             errors.append("output_kind_missing")
+        if self.output_model is None:
+            errors.append("output_model_missing")
+        elif not isinstance(self.output_model, type) or not issubclass(self.output_model, BaseModel):
+            errors.append("output_model_invalid")
         try:
             input_schema = compact_json_schema(self.input_model)
             if not isinstance(input_schema.get("properties"), Mapping) or not input_schema["properties"]:
                 errors.append("input_schema_empty")
         except Exception:
             errors.append("input_schema_invalid")
+        if self.output_model is not None:
+            try:
+                output_schema = compact_json_schema(self.output_model)
+                if not isinstance(output_schema.get("properties"), Mapping) or not output_schema["properties"]:
+                    errors.append("output_schema_empty")
+            except Exception:
+                errors.append("output_schema_invalid")
         return errors
 
 
@@ -276,6 +296,10 @@ class AgentToolRegistry:
             raise ToolDefinitionError(f"工具重复注册: {spec.name!r}")
         if not isinstance(spec.input_model, type) or not issubclass(spec.input_model, BaseModel):
             raise ToolDefinitionError(f"工具 {spec.name} 的 input_model 必须是 Pydantic BaseModel 子类")
+        if spec.output_model is not None and (
+            not isinstance(spec.output_model, type) or not issubclass(spec.output_model, BaseModel)
+        ):
+            raise ToolDefinitionError(f"工具 {spec.name} 的 output_model 必须是 Pydantic BaseModel 子类")
         if not callable(spec.handler):
             raise ToolDefinitionError(f"工具 {spec.name} 的 handler 必须可调用")
         if spec.timeout_seconds <= 0:
@@ -395,9 +419,19 @@ class AgentToolRegistry:
                 call_id=call_id, name=name, status="failed",
                 error_code="internal_error", started=started, context=context,
             )
+        if not isinstance(payload.model_view, Mapping):
+            return self._finish(
+                call_id=call_id, name=name, status="failed",
+                error_code="internal_error", started=started, context=context,
+            )
         try:
-            char_count = canonical_char_count(dict(payload.model_view))
-        except (TypeError, ValueError):
+            if spec.output_model is not None:
+                validated_output = spec.output_model.model_validate(dict(payload.model_view))
+                model_view = validated_output.model_dump(mode="json", exclude_unset=True)
+            else:
+                model_view = dict(payload.model_view)
+            char_count = canonical_char_count(model_view)
+        except (TypeError, ValueError, ValidationError):
             return self._finish(
                 call_id=call_id, name=name, status="failed",
                 error_code="internal_error", started=started, context=context,
@@ -408,7 +442,7 @@ class AgentToolRegistry:
                 error_code="observation_budget_exceeded", started=started, context=context,
             )
         observation = ObservationPack(
-            data=dict(payload.model_view),
+            data=model_view,
             evidence_refs=_unique_refs(payload.evidence_refs),
             char_count=char_count,
         )

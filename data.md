@@ -461,3 +461,10 @@
 - 修改原因：截图显示思考步骤的绿色状态点高于文字，原因是对思考 `summary` 使用了垂直居中，而工具行是顶部行内对齐。
 - 修改内容：将思考 `summary` 的 `align-items` 从 `center` 改为 `flex-start`，与工具行共享相同行高和顶部对齐；思考小箭头增加微小顶部偏移以跟随文字基线；状态点与文字现在在同一行上。
 - 验证：`node --test frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。
+
+## 2026-12-18 23:34:00 +08:00 · 工具输出契约、兼容性锁与过程阶段化
+
+- 修改位置：`backend/app/tools/agent.py`、`backend/app/tools/contract_compat.py`、`backend/app/graph/agent_tools/course.py`、`backend/app/graph/agent_tools/learning.py`、`contracts/locks/agent-tool-contracts.lock.json`、`backend/tests/test_agent_tool_inventory.py`、`backend/tests/test_agent_tools.py`、`frontend/components/agent-chat.js`、`frontend/features/assistant/{state.js,events.js,conversation.js,index.js,styles.css}`、`frontend/tests/{assistant-trace.test.js,formal-pages.test.js}`、`frontend/components/README.md`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：补齐工具输出侧契约，避免注册成功但返回结构不一致；把重规划从平铺思考/工具轨迹提升为可观测阶段，并保留多轮计划历史。
+- 修改内容：7 个启用工具增加 Pydantic 输出模型，执行层校验模型视图并生成完整 `output_schema`；增加基线锁与破坏性变更比较器；前端过程条按规划/工具调用/重规划/后续工具/最终回答分段，重规划显示原因与调整，思考嵌套在最终回答并保留独立折叠与 ticker；记录计划轮次与历史兼容归一化。
+- 验证：后端完整回归 561 passed / 3 failed（3 条为 `.venv` 缺少可选 `pypdf` 的既有 RAG PDF 用例）；前端 node --test 49 passed；`scripts/verify.sh` 30 / 0 / 0；未自动截图，待人工刷新正式页确认视觉与折叠交互。

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import db
 from app.identity import users
@@ -32,6 +32,11 @@ SCHEMA = json.loads((ROOT / "contracts" / "assistant.schema.json").read_text(enc
 class DemoInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str
+
+
+class DemoOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=20)
 
 
 def _noop_audit(*_: object, **__: object) -> None:
@@ -94,6 +99,35 @@ def test_execute_rejects_unknown_invalid_and_bad_context() -> None:
     assert registry.execute('call_3', 'echo', {'text': 'x'}, ToolContext('')).error_code == 'invalid_context'
     missing_db = registry.execute('call_4', 'needs_db', {'text': 'x'}, ctx)
     assert missing_db.status == 'rejected' and missing_db.error_code == 'invalid_context'
+
+
+def test_execute_validates_model_view_against_output_model() -> None:
+    registry = AgentToolRegistry(audit_sink=_noop_audit)
+    registry.register(ToolSpec(
+        'echo', DemoInput,
+        lambda _ctx, args: ToolPayload({'raw': args.text}, {'text': args.text}),
+        output_model=DemoOutput,
+    ))
+    ok = registry.execute('call_output_ok', 'echo', {'text': 'visible'}, ToolContext('usr_test'))
+    assert ok.status == 'ok' and ok.observation is not None
+    assert ok.observation.data == {'text': 'visible'}
+
+    registry.register(ToolSpec(
+        'bad_output', DemoInput,
+        lambda _ctx, _args: ToolPayload({'raw': 'secret'}, {'unexpected': 'text', 'extra': True}),
+        output_model=DemoOutput,
+    ))
+    failed = registry.execute('call_output_bad', 'bad_output', {'text': 'visible'}, ToolContext('usr_test'))
+    assert failed.status == 'failed' and failed.error_code == 'internal_error'
+    assert failed.observation is None and failed.raw_result is None
+
+    registry.register(ToolSpec(
+        'too_long_output', DemoInput,
+        lambda _ctx, _args: ToolPayload({}, {'text': 'x' * 21}),
+        output_model=DemoOutput,
+    ))
+    oversized = registry.execute('call_output_long', 'too_long_output', {'text': 'visible'}, ToolContext('usr_test'))
+    assert oversized.status == 'failed' and oversized.error_code == 'internal_error'
 
 
 def test_execute_separates_raw_and_model_view() -> None:

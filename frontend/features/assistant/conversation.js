@@ -134,7 +134,10 @@ export function renderAssistantTurn(state, {
       agentToolTrace({
         trace: state.trace,
         plan: state.plan,
+        plans: state.plans,
         running: state.phase === 'searching' || state.phase === 'generating',
+        streaming: Boolean(state.answer.streaming),
+        failed: ['error', 'citation_rejected', 'unavailable', 'empty'].includes(state.phase),
         reasoning: state.reasoning,
         open: state.processOpen,
         reasoningOpen: Boolean(state.reasoning?.open),
@@ -165,7 +168,10 @@ export function historyView(history, { onOpenEvidence, onOpenArtifact, showReaso
         agentToolTrace({
           trace: turn.trace,
           plan: turn.plan,
+          plans: turn.plans,
           running: false,
+          streaming: false,
+          failed: ['error', 'citation_rejected', 'unavailable', 'empty'].includes(turn.status),
           reasoning: turn.reasoning,
           open: false,
           reasoningOpen: false,

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reasoningPreviewLines, traceLabel } from '../components/agent-chat.js'
+import { buildProcessStages, planReasonLabel, reasoningPreviewLines, traceLabel } from '../components/agent-chat.js'
 import { recordFrame } from '../features/assistant/events.js'
-import { createState } from '../features/assistant/state.js'
+import { createState, normalizeStoredHistory } from '../features/assistant/state.js'
 import { modelWarningMessage } from '../features/assistant/model-status.js'
 
 test('assistant trace merges tool.call and tool.result by call_id', () => {
@@ -84,4 +84,89 @@ test('model warning distinguishes per-turn call failure from missing configurati
   assert.match(modelWarningMessage('unavailable', 'model_key_invalid'), /凭据无效/)
   assert.match(modelWarningMessage('unavailable', 'endpoint_missing'), /可用模型端点/)
   assert.match(modelWarningMessage('stream_unavailable', ''), /不支持流式输出/)
+})
+
+test('assistant process associates tools with first plan and replan rounds', () => {
+  const state = createState()
+  recordFrame(state, {
+    type: 'plan',
+    payload: {
+      intent: 'course_question',
+      steps: [{ node: 'search_course_evidence', label: '检索课程证据' }],
+      summary: '检索课程证据',
+      reason: 'deterministic_rule',
+      replanned: false,
+    },
+  })
+  recordFrame(state, { type: 'tool.call', payload: { call_id: 'call_1', tool: 'search_course_evidence' } })
+  recordFrame(state, { type: 'tool.result', payload: { call_id: 'call_1', tool: 'search_course_evidence', ok: true, duration_ms: 20, data: { hits: [] } } })
+  recordFrame(state, {
+    type: 'plan',
+    payload: {
+      intent: 'visualization',
+      steps: [{ node: 'query_visualization_catalog', label: '查询可视化资源' }],
+      summary: '推荐可视化',
+      reason: 'deterministic_retry',
+      replanned: true,
+    },
+  })
+  recordFrame(state, { type: 'tool.call', payload: { call_id: 'call_2', tool: 'query_visualization_catalog' } })
+
+  assert.equal(state.plans.length, 2)
+  assert.equal(state.plans[0].round, 1)
+  assert.equal(state.plans[0].replanned, false)
+  assert.equal(state.plans[1].round, 2)
+  assert.equal(state.plans[1].replanned, true)
+  assert.equal(state.trace[0].round, 1)
+  assert.equal(state.trace[1].round, 2)
+})
+
+test('process stages expose planning, tools, replan reason and adjustment', () => {
+  const stages = buildProcessStages({
+    plans: [
+      {
+        round: 1,
+        summary: '理解问题并检索课程证据',
+        steps: [{ node: 'search_course_evidence', label: '检索课程证据' }],
+      },
+      {
+        round: 2,
+        summary: '推荐相关可视化',
+        reason: 'deterministic_retry',
+        steps: [{ node: 'query_visualization_catalog', label: '查询可视化资源' }],
+      },
+    ],
+    trace: [
+      { tool: 'search_course_evidence', round: 1, status: 'ok' },
+      { tool: 'query_visualization_catalog', round: 2, status: 'ok' },
+    ],
+    reasoning: { status: 'done', text: '整理回答。' },
+    running: false,
+  })
+
+  assert.deepEqual(stages.map((stage) => stage.label), ['规划', '工具调用', '重规划', '后续工具', '最终回答'])
+  assert.equal(stages[0].detail, '理解问题并检索课程证据')
+  assert.equal(stages[2].detail, '原因：上一轮结果不足，补充下一步查询')
+  assert.match(stages[2].adjustment, /查询可视化资源/)
+  assert.equal(stages[4].meta, '已完成')
+  assert.equal(planReasonLabel('observation_insufficient'), '上一轮工具结果不足')
+})
+
+test('stored history keeps multi-round plans and trace rounds', () => {
+  const history = normalizeStoredHistory([{
+    query: '看看错题再推荐可视化',
+    answer: '回答',
+    plans: [
+      { round: 1, summary: '读取学情', steps: [{ node: 'get_learning_snapshot', label: '读取学情快照' }] },
+      { round: 2, summary: '推荐可视化', replanned: true, reason: 'deterministic_retry', steps: [{ node: 'query_visualization_catalog', label: '查询可视化资源' }] },
+    ],
+    trace: [
+      { tool: 'get_learning_snapshot', round: 1, status: 'ok' },
+      { tool: 'query_visualization_catalog', round: 2, status: 'ok' },
+    ],
+  }])
+  assert.equal(history[0].plans.length, 2)
+  assert.equal(history[0].plans[1].replanned, true)
+  assert.equal(history[0].trace[1].round, 2)
+  assert.equal(history[0].plan.round, 2)
 })

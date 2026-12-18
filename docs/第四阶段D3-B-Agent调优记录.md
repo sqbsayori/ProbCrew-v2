@@ -325,3 +325,11 @@ python scripts/assistant_latency_probe.py `
   --endpoint-base-url https://api.deepseek.com/v1 `
   --json-out output/assistant-latency-probe.json
 ```
+
+## 3.15 工具输出契约强化与过程阶段化（2026-12-18）
+
+- **背景**：此前输入契约已统一，但工具返回值只有通用 `ObservationPack` 信封，7 个工具各自直接拼 `model_view`，字段增减、类型变化和输出超限缺少统一约束；前端过程区也只有工具平铺列表，重规划会被误看成普通思考。
+- **输出契约**：7 个生产工具全部增加 Pydantic `output_model`（`SearchEvidenceOutput`、`CourseMapOutput`、`CourseContextOutput`、`LearningSnapshotOutput`、`CaseCatalogOutput`、`GetCaseOutput`、`VisualizationCatalogOutput`）；`ToolSpec.output_schema()` 从模型生成完整 schema 并保留 `x-kind / x-envelope / x-model-view-max-chars / x-raw-result` 元数据。`AgentToolRegistry.execute()` 在计算预算、生成 `ObservationPack` 前校验输出，未知字段、缺字段、类型或长度越界统一返回 `failed/internal_error`，异常详情不进入结果。
+- **兼容性防护**：新增 `app/tools/contract_compat.py`，比较工具锁基线中的 `input_schema/output_schema`；新增可选字段放行，删除工具或字段、新增必填项、改变类型/枚举/数值范围/嵌套结构和输出信封元数据会报破坏性变化。基线文件为 `contracts/locks/agent-tool-contracts.lock.json`，由 `test_agent_tool_inventory.py` 自动检查，破坏性升级必须同步契约版本、changelog 和基线。
+- **过程 UI**：`agent-chat.js` 新增 `buildProcessStages()`，在过程条内按「规划 → 工具调用 → 重规划 → 后续工具 → 最终回答」渲染阶段；重规划行展示 `原因` 和 `调整`（从 plan reason 与前后步骤 summary/labels 生成），思考步骤嵌套在最终回答阶段，仍保留独立折叠箭头、状态点对齐和 2 行滚动 ticker。`state.js/events.js` 记录 `plans[]` 和每轮工具的 `round`，历史持久化同步保存多轮计划；旧的单一 `plan` 历史仍可兼容归一化。
+- **验证**：后端完整回归 **561 passed / 3 failed**（3 条仍为当前 `.venv` 缺少可选依赖 `pypdf` 的既有 `test_rag_local.py` 用例）；新增工具契约/运行时校验定向用例通过；前端 `node --test frontend/tests/*.test.js` **49 passed**；`scripts/verify.sh` **30 / 0 / 0**。未自动截图，待人工刷新正式页确认：阶段顺序、重规划原因与调整、思考状态点与工具状态点同列、思考完成后自动折叠。

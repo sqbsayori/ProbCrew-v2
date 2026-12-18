@@ -54,7 +54,10 @@ export function recordFrame(state, frame) {
   }
 
   if (frame.type === 'plan') {
-    state.plan = {
+    const plans = Array.isArray(state.plans) ? state.plans : []
+    const round = plans.length + 1
+    const plan = {
+      round,
       intent: String(payload.intent || ''),
       secondaryIntents: Array.isArray(payload.secondary_intents)
         ? payload.secondary_intents.map((item) => String(item)).slice(0, 2)
@@ -62,15 +65,19 @@ export function recordFrame(state, frame) {
       steps: Array.isArray(payload.steps) ? payload.steps : [],
       summary: String(payload.summary || '').slice(0, 160),
       plannerMode: ['strict', 'guided', 'adaptive'].includes(payload.planner_mode) ? payload.planner_mode : '',
-      replanned: Boolean(payload.replanned),
-      reason: String(payload.reason || '').slice(0, 64),
+      replanned: Boolean(payload.replanned) || round > 1,
+      reason: String(payload.reason || '').slice(0, 80),
     }
+    state.plan = plan
+    state.plans = [...plans, plan].slice(-4)
+    state.currentPlanRound = round
     return state
   }
 
   if (frame.type === 'tool.call') {
     appendCompactTrace(state, {
       call_id: payload.call_id,
+      round: state.currentPlanRound || 1,
       tool: payload.tool,
       status: 'running',
       duration_ms: null,
@@ -91,6 +98,7 @@ export function recordFrame(state, frame) {
     } else {
       appendCompactTrace(state, {
         call_id: callId,
+        round: state.currentPlanRound || 1,
         tool: payload.tool,
         status: payload.ok ? 'ok' : 'failed',
         duration_ms: Number(payload.duration_ms),
