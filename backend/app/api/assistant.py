@@ -62,6 +62,7 @@ def _start_runtime(
         endpoint=config,
         credential=credential,
         planner_mode=settings.assistant_planner_mode,
+        show_reasoning=bool(payload.show_reasoning),
         context_summary=session_state.get("summary") or {},
         recent_messages=session_state.get("recent_messages") or [],
         conn=conn,

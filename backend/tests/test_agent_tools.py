@@ -22,6 +22,7 @@ from app.tools.agent import (
     ToolContext,
     ToolPayload,
     ToolSpec,
+    compact_json_schema,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +51,22 @@ def test_enabled_tools_are_a_contract_subset(registry: AgentToolRegistry) -> Non
     policy = SCHEMA["x-tool-policy"]
     assert policy["turn_max_model_context_chars"] == 3000
     assert policy["tools"]["search_course_evidence"]["max_k"] == 5
+
+
+def test_compact_json_schema_preserves_nested_structures_for_future_tools() -> None:
+    class NestedOptions(BaseModel):
+        mode: str
+
+    class NestedInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        options: NestedOptions
+
+    schema = compact_json_schema(NestedInput)
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == ["options"]
+    assert "title" not in schema
+    assert "NestedOptions" in schema.get("$defs", {})
+    assert schema["properties"]["options"].get("$ref") == "#/$defs/NestedOptions"
 
 
 def test_registry_rejects_duplicate_and_invalid_names() -> None:
@@ -361,6 +378,25 @@ def test_catalog_tools_normalize_natural_language_queries(
     )
     assert case_result.status == 'ok' and case_result.observation is not None
     assert case_result.observation.data['items'][0]['case_id'] == 'case_bayes_screening'
+
+
+def test_visualization_query_handles_t_distribution_aliases_without_conflicting_kc(
+    registry: AgentToolRegistry, learning_context
+) -> None:
+    conn, first, _ = learning_context
+    ctx = ToolContext(first, {'route': '#/assistant'}, conn)
+    natural = registry.execute(
+        'call_viz_t_natural', 'query_visualization_catalog',
+        {'scope': 'auto', 'query': '介绍一下贝叶斯公式，还有t分布的图', 'limit': 3}, ctx,
+    )
+    assert natural.status == 'ok' and natural.observation is not None
+    assert [item['asset_id'] for item in natural.observation.data['items']] == ['vizstd_student_t']
+    alias = registry.execute(
+        'call_viz_t_alias', 'query_visualization_catalog',
+        {'scope': 'standard', 'distribution': 't'}, ctx,
+    )
+    assert alias.status == 'ok' and alias.observation is not None
+    assert alias.observation.data['items'][0]['asset_id'] == 'vizstd_student_t'
 
 
 def test_case_and_visualization_tools_return_bounded_summaries(

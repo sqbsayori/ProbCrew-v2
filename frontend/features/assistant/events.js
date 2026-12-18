@@ -1,5 +1,5 @@
 /** SSE 帧到学习助手状态的唯一投影层。 */
-import { appendCompactTrace } from './state.js'
+import { appendCompactTrace, REASONING_TEXT_LIMIT } from './state.js'
 
 function resultCount(data) {
   if (!data || typeof data !== 'object') return null
@@ -101,7 +101,31 @@ export function recordFrame(state, frame) {
     return state
   }
 
+  if (frame.type === 'node.start' && payload.node === 'reasoning') {
+    state.reasoning = { status: 'thinking', text: '', truncated: false, open: true }
+    return state
+  }
+
+  if (frame.type === 'node.end' && payload.node === 'reasoning') {
+    state.reasoning = {
+      ...(state.reasoning || {}),
+      status: payload.ok === false ? 'failed' : 'done',
+      open: false,
+    }
+    return state
+  }
+
   if (frame.type === 'node.delta') {
+    if (payload.node === 'reasoning') {
+      const combined = `${state.reasoning?.text || ''}${String(payload.text || '')}`
+      state.reasoning = {
+        status: state.reasoning?.status === 'idle' ? 'thinking' : (state.reasoning?.status || 'thinking'),
+        text: combined.length > REASONING_TEXT_LIMIT ? combined.slice(-REASONING_TEXT_LIMIT) : combined,
+        truncated: Boolean(state.reasoning?.truncated) || combined.length > REASONING_TEXT_LIMIT,
+        open: state.reasoning?.open !== false,
+      }
+      return state
+    }
     answer.streaming = true
     answer.body = `${answer.body || ''}${String(payload.text || '')}`
     return state

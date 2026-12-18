@@ -1,4 +1,4 @@
-/** 学习助手对话展示组件：头像、消息气泡和可折叠工具轨迹。 */
+/** 学习助手对话展示组件：头像、消息气泡和可折叠过程轨迹。 */
 import { el } from '../core/dom.js'
 
 function avatar(role) {
@@ -35,6 +35,8 @@ const TOOL_LABELS = Object.freeze({
   symbolic_equivalence: '符号等价校验',
 })
 
+const REASONING_TICKER_LINE_CHARS = 48
+
 function traceName(tool) {
   const raw = String(tool || '工具')
   const label = TOOL_LABELS[raw]
@@ -54,20 +56,155 @@ export function traceLabel(item) {
   return `${traceName(item?.tool)}${count}${duration}${reason}`
 }
 
-export function agentToolTrace({ trace = [], plan = null, running = false } = {}) {
-  if (!Array.isArray(trace) || !trace.length) return null
+/** 把连续思考文本切成固定长度的滚动预览行，只保留末尾两行。 */
+export function reasoningPreviewLines(value, limit = 2) {
+  const normalized = String(value || '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim()
+  if (!normalized) return []
+  const segments = normalized.split(/\n+/).flatMap((line) => (
+    line.match(/[^。！？；.!?;]+[。！？；.!?;]*/g) || [line]
+  ))
+  const lines = []
+  for (const segment of segments) {
+    const text = segment.trim()
+    if (!text) continue
+    for (let index = 0; index < text.length; index += REASONING_TICKER_LINE_CHARS) {
+      lines.push(text.slice(index, index + REASONING_TICKER_LINE_CHARS))
+    }
+  }
+  return lines.slice(-Math.max(1, Number(limit) || 2))
+}
+
+function tickerNode({ lines = [], hidden = false } = {}) {
+  const ticker = el('div', {
+    class: 'agent-tool-trace__ticker',
+    dataset: { reasoningTicker: '', lines: JSON.stringify(lines) },
+    hidden,
+  }, [
+    el('div', { class: 'agent-tool-trace__ticker-track', dataset: { reasoningTrack: '' } },
+      lines.map((line) => el('span', { class: 'agent-tool-trace__ticker-line', text: line }))),
+  ])
+  ticker.dataset.lines = JSON.stringify(lines)
+  return ticker
+}
+
+function processSummary({ thinking, running, toolCount, hasReasoning, reasoningStatus }) {
+  let status = ' · 已完成'
+  let meta = ''
+  if (thinking) {
+    status = ' · 正在思考…'
+    meta = toolCount ? `${toolCount} 个工具已完成` : ''
+  } else if (running) {
+    status = toolCount ? ' · 正在执行工具…' : ' · 正在处理…'
+    meta = toolCount ? `${toolCount} 个工具` : ''
+  } else {
+    const parts = []
+    if (toolCount) parts.push(`${toolCount} 个工具`)
+    if (hasReasoning) parts.push(reasoningStatus === 'failed' ? '思考未完成' : '思考')
+    meta = parts.join(' + ')
+  }
+  return { status, meta }
+}
+
+export function agentToolTrace({
+  trace = [],
+  plan = null,
+  running = false,
+  reasoning = null,
+  open = null,
+  reasoningOpen = null,
+  showReasoning = true,
+  onToggle = null,
+  onReasoningToggle = null,
+  renderReasoning = null,
+} = {}) {
+  const items = Array.isArray(trace) ? trace : []
+  const reasoningStatus = ['thinking', 'done', 'failed'].includes(reasoning?.status) ? reasoning.status : 'idle'
+  const hasReasoning = reasoningStatus !== 'idle'
+  if (!items.length && (!hasReasoning || !showReasoning)) return null
+
+  const thinking = reasoningStatus === 'thinking'
+  const isOpen = open === null || open === undefined ? Boolean(running) : Boolean(open)
+  const isReasoningOpen = reasoningOpen === null || reasoningOpen === undefined
+    ? thinking
+    : Boolean(reasoningOpen)
   const task = String(plan?.summary || '').trim()
-  const summary = task
-    ? `${task} · ${running ? `正在执行 ${trace.length} 个工具…` : `已完成 ${trace.length} 个工具调用`}`
-    : (running ? `正在执行 ${trace.length} 个工具…` : `已完成 ${trace.length} 个工具调用`)
-  return el('details', { class: 'agent-tool-trace', open: running }, [
-    el('summary', { text: summary }),
-    el('ol', { class: 'agent-tool-trace__list' }, trace.map((item) => el('li', {
-      class: 'agent-tool-trace__item',
-      dataset: { status: item.status || 'failed' },
+  const toolCount = items.length
+  const reasoningText = String(reasoning?.text || '')
+  const summary = processSummary({ thinking, running, toolCount, hasReasoning, reasoningStatus })
+
+  const bodyChildren = []
+  if (task) bodyChildren.push(el('p', { class: 'agent-tool-trace__plan', text: task }))
+
+  const steps = items.map((item) => el('li', {
+    class: 'agent-tool-trace__item',
+    dataset: { status: item.status || 'failed' },
+  }, [
+    el('span', { class: 'agent-tool-trace__dot', 'aria-hidden': 'true' }),
+    el('span', { class: 'agent-tool-trace__label', text: traceLabel(item) }),
+  ]))
+
+  if (hasReasoning) {
+    const thinkingState = thinking ? '正在思考' : reasoningStatus === 'failed' ? '思考未完成' : '思考已完成'
+    const hasReasoningBody = showReasoning && (thinking || Boolean(reasoningText))
+    const thinkingSummaryChildren = [
+      el('span', { class: 'agent-tool-trace__thinking-state', text: thinkingState }),
+      hasReasoningBody
+        ? el('span', { class: 'agent-tool-trace__thinking-chevron', 'aria-hidden': 'true', text: '›' })
+        : null,
+    ].filter(Boolean)
+
+    let thinkingRow = null
+    if (hasReasoningBody) {
+      const reasoningBodyChildren = []
+      if (thinking) {
+        const lines = reasoningPreviewLines(reasoningText)
+        reasoningBodyChildren.push(tickerNode({ lines, hidden: lines.length === 0 }))
+      } else {
+        const content = renderReasoning
+          ? renderReasoning(reasoningText)
+          : el('div', { class: 'agent-tool-trace__reasoning-plain', text: reasoningText })
+        reasoningBodyChildren.push(el('div', { class: 'agent-tool-trace__reasoning' }, [
+          content,
+          reasoning?.truncated ? el('p', { class: 'agent-tool-trace__reasoning-note', text: '后续思考内容已省略。' }) : null,
+          el('p', { class: 'agent-tool-trace__reasoning-note', text: '模型生成，仅供参考。' }),
+        ].filter(Boolean)))
+      }
+      thinkingRow = el('details', {
+        class: 'agent-tool-trace__thinking-details',
+        open: isReasoningOpen,
+      }, [
+        el('summary', {}, thinkingSummaryChildren),
+        el('div', { class: 'agent-tool-trace__thinking-body' }, reasoningBodyChildren),
+      ])
+      thinkingRow.addEventListener('toggle', () => {
+        if (typeof onReasoningToggle === 'function') onReasoningToggle(Boolean(thinkingRow.open))
+      })
+    } else {
+      thinkingRow = el('div', { class: 'agent-tool-trace__thinking-summary' }, thinkingSummaryChildren)
+    }
+
+    steps.push(el('li', {
+      class: 'agent-tool-trace__item agent-tool-trace__item--thinking',
+      dataset: { status: thinking ? 'thinking' : reasoningStatus === 'failed' ? 'failed' : 'ok' },
     }, [
       el('span', { class: 'agent-tool-trace__dot', 'aria-hidden': 'true' }),
-      el('span', { class: 'agent-tool-trace__label', text: traceLabel(item) }),
-    ]))),
+      el('div', { class: 'agent-tool-trace__thinking' }, [thinkingRow]),
+    ]))
+  }
+
+  if (steps.length) bodyChildren.push(el('ol', { class: 'agent-tool-trace__list' }, steps))
+
+  const details = el('details', { class: 'agent-tool-trace', open: isOpen }, [
+    el('summary', {}, [
+      el('span', { class: 'agent-tool-trace__chevron', 'aria-hidden': 'true', text: '›' }),
+      el('span', { class: 'agent-tool-trace__summary-title', text: '过程' }),
+      el('span', { class: 'agent-tool-trace__summary-status', text: summary.status }),
+      summary.meta ? el('span', { class: 'agent-tool-trace__summary-meta', text: summary.meta }) : null,
+    ].filter(Boolean)),
+    el('div', { class: 'agent-tool-trace__body' }, bodyChildren),
   ])
+  details.addEventListener('toggle', () => {
+    if (typeof onToggle === 'function') onToggle(Boolean(details.open))
+  })
+  return details
 }

@@ -1,4 +1,4 @@
-/** 正式前端界面偏好：只影响当前浏览器的字号、字重、侧栏和助手工作栏宽度。 */
+/** 正式前端界面偏好：只影响当前浏览器的字号、字重、侧栏、助手工作栏宽度与思考过程显示。 */
 
 export const UI_PREFERENCES_KEY = 'probc v2.ui.preferences.v1'
 
@@ -8,6 +8,7 @@ export const UI_PREFERENCE_DEFAULTS = Object.freeze({
   sidebarWidth: 232,
   sidebarCollapsed: false,
   assistantPanelWidth: 400,
+  showReasoning: false,
 })
 
 const LIMITS = Object.freeze({
@@ -36,6 +37,7 @@ function normalize(value = {}) {
       UI_PREFERENCE_DEFAULTS.assistantPanelWidth,
       LIMITS.assistantPanelWidth,
     )),
+    showReasoning: value.showReasoning === true,
   }
 }
 

@@ -85,10 +85,11 @@ export function renderAnswer(state) {
     ].filter(Boolean))
   }
   if (state.phase === 'generating' && !state.answer.body && !state.answer.finalAnswer) {
+    const waiting = state.reasoning?.status === 'thinking' ? '' : '正在使用工具结果生成回答…'
     return el('div', {}, [
-      el('p', { class: 'assistant__note', text: '正在使用工具结果生成回答…' }),
+      waiting ? el('p', { class: 'assistant__note', text: waiting }) : null,
       skeleton({ lines: 3 }),
-    ])
+    ].filter(Boolean))
   }
   if (state.phase === 'generating' && state.answer.streaming) {
     return el('div', { class: 'assistant__answer' }, [modelWarning(state), streamingBody(state)].filter(Boolean))
@@ -117,14 +118,31 @@ function evidenceLink(artifacts, onOpenEvidence) {
   })
 }
 
-export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = {}) {
+export function renderAssistantTurn(state, {
+  onOpenEvidence,
+  onOpenArtifact,
+  onProcessToggle,
+  onReasoningToggle,
+  showReasoning = true,
+} = {}) {
   if (state.phase === 'idle') return null
   return agentMessage({
     role: 'assistant',
     meta: '学习助手 · 工具证据优先',
     streaming: state.answer.streaming,
     children: [
-      agentToolTrace({ trace: state.trace, plan: state.plan, running: state.phase === 'searching' || state.phase === 'generating' }),
+      agentToolTrace({
+        trace: state.trace,
+        plan: state.plan,
+        running: state.phase === 'searching' || state.phase === 'generating',
+        reasoning: state.reasoning,
+        open: state.processOpen,
+        reasoningOpen: Boolean(state.reasoning?.open),
+        showReasoning,
+        onToggle: onProcessToggle,
+        onReasoningToggle,
+        renderReasoning: renderMixedMath,
+      }),
       renderAnswer(state),
       assistantArtifactList(visibleArtifacts(state.artifacts), {
         onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, state.artifacts),
@@ -135,7 +153,7 @@ export function renderAssistantTurn(state, { onOpenEvidence, onOpenArtifact } = 
   })
 }
 
-export function historyView(history, { onOpenEvidence, onOpenArtifact } = {}) {
+export function historyView(history, { onOpenEvidence, onOpenArtifact, showReasoning = true } = {}) {
   if (!history.length) return null
   return el('div', { class: 'assistant-thread__history' }, history.flatMap((turn) => [
     agentMessage({ role: 'user', children: [el('p', { text: turn.query })] }),
@@ -144,7 +162,16 @@ export function historyView(history, { onOpenEvidence, onOpenArtifact } = {}) {
       meta: '学习助手',
       children: [
         modelWarning({ modelStatus: turn.modelStatus, modelError: turn.modelError }),
-        agentToolTrace({ trace: turn.trace, plan: turn.plan, running: false }),
+        agentToolTrace({
+          trace: turn.trace,
+          plan: turn.plan,
+          running: false,
+          reasoning: turn.reasoning,
+          open: false,
+          reasoningOpen: false,
+          showReasoning,
+          renderReasoning: renderMixedMath,
+        }),
         turn.answer ? el('div', { class: 'assistant__answer-body' }, [renderMixedMath(turn.answer)]) : el('p', { text: historyFallback(turn.status) }),
         assistantArtifactList(visibleArtifacts(turn.artifacts), {
           onOpenEvidence: (artifact) => onOpenEvidence?.(artifact, turn.artifacts),

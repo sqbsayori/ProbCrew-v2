@@ -373,3 +373,91 @@
 - 修改原因：合并前本地 `main` 落后 `origin/main` 8 个提交；需要保留远端新增部署骨架、内容覆盖、前端测试门禁、用例视图等改动，同时把当前 Agent 编排重构提交纳入主线。
 - 修改内容：将 `origin/main` 的 8 个提交合并进 `codex/agent-plan-optimization`（无冲突），保留分支上的 Agent 任务计划、可视化重规划、长会话修复和统一 TaskPlan 重构提交；验证通过后将本地 `main` 快进到该合并提交并推送 `origin/main`，保留原分支不删除。
 - 验证：后端 `pytest` **544 passed**；前端 `node --test` **43 passed**；`scripts/verify.sh` **30 / 0 / 0**；正式服务 PID `149136`，`/api/health` 200。
+
+
+## 2026-12-18 02:05:27 +08:00 · Agent 在线延迟分阶段探针
+
+- 修改位置：`scripts/assistant_latency_probe.py`、`backend/tests/test_assistant_latency_probe.py`、`content/eval/assistant/README.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：48 条在线评测平均耗时 8369.4ms，但现有 `assistant_eval.py` 只保存整题耗时，无法区分规划模型、工具执行、成文首字、正文流式输出和校验收口；此前对 8.4 秒的解释缺少分阶段实测依据。
+- 修改内容：新增独立在线 SSE 探针，默认运行 12 条代表用例（覆盖五类、0–3 个工具与重规划），按客户端帧到达时间计算 `connect_ms / planning_ms / tool_wall_ms / tool_server_ms / compose_ttft_ms / compose_stream_ms / post_stream_ms / other_ms`，同时汇总 `answer_chars / plans / replanned / tool_count`；支持 `--all / --category / --case-id / --json-out`，复用现有 `PROBCREW_EVAL_*` 账号与模型 Key 环境变量，报告不保存回答正文、Token 或 Key。同步补测评 README 与调优记录 §3.11，说明工具本地基准和回答长度相关性，避免把总耗时直接归因于工具或规划。
+- 验证：新增探针回归 `5 passed`（阶段拆分、错误处理、默认样本覆盖、本地 SSE 到达时间、CLI 报告脱敏）；`scripts/verify.sh` **30 / 0 / 0**；完整后端 **546 passed / 3 failed**，3 项均为当前 `.venv` 缺少可选依赖 `pypdf` 的既有 `test_rag_local.py` 用例，与本次改动无关；未自动安装依赖。尚未进行在线正式模型实测，需启动正式服务并设置评测账号与模型 Key 后按 README 命令运行。
+
+
+## 2026-12-18 02:24:10 +08:00 · Agent 延迟探针在线实测
+
+- 修改位置：`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`、`output/assistant-latency-probe.json`、`output/assistant-latency-probe-2.json`（运行产物，不入库）
+- 修改原因：已启动正式服务并对真实模型运行延迟探针，需要把“平均 8.4 秒从哪里来”的推断替换为分阶段实测结论；同步确认上游流式响应是否包含正文之外的推理增量。
+- 修改内容：在调优记录 §3.11 记录 12 条探针的均值/中位/P90 与阶段占比；补充 `deepseek-flash` 直连探针确认先返回 `reasoning_content`、后返回正文 `content`，当前 `llm.py` 只消费正文导致首字等待被隐藏；明确下一步优先处理成文前反馈与规划耗时，不优先并行工具或压缩回答。
+- 验证：正式服务 PID `179616`，`/api/health` 200；2 条快速探针与 12 条默认探针均完成；12 条报告无回答正文、Token 或模型 Key。结果：平均总耗时 10208.5ms，规划 2356.0ms（23.1%），工具墙钟 33.0ms（0.3%），成文首字等待 5886.5ms（57.7%），正文流式 1885.2ms（18.5%）；模型相关阶段合计 99.2%。
+
+
+## 2026-12-18 02:57:49 +08:00 · 组件预览页增加“2 行滚动思考”候选
+
+- 修改位置：`frontend/preview/components.html`、`frontend/preview/preview.js`、`frontend/preview/styles/preview.css`、`frontend/preview/README.md`、`frontend/tests/preview-static.test.js`、`data.md`
+- 修改原因：用户确认先查看“思考和工具并列作为过程中的一步，折叠时 2 行快速向上滚动，推理结束后自动折叠”的视觉与交互效果；按项目约定先放在独立组件预览页，不改正式学习助手。
+- 修改内容：`components.html` 新增第 13 节互动预览：过程步骤中并列展示 2 个已完成工具和 1 个思考步骤；思考区固定 2 行高度，新行每 900ms 追加并向上滚动 1 行，推理结束后自动收起为“过程 · 已完成”一行；支持重新播放、手动展开/收起，并处理 `prefers-reduced-motion`。样式只复用 `preview/styles/tokens.css` 的语义变量，无硬编码颜色；正式 `features/assistant` 未修改。
+- 验证：`node --check frontend/preview/preview.js` 通过；`node --test frontend/tests/*.test.js` **44 passed**（含新增 2 行滚动候选回归）；`scripts/verify.sh` **30 / 0 / 0**；正式服务 `http://127.0.0.1:8000/preview/components.html` 返回 200 且包含 `data-reasoning-demo`。未自动截图，待用户手动查看第 13 节确认视觉与滚动速度。
+
+
+## 2026-12-18 03:27:25 +08:00 · 正式接入思考过程 2 行滚动 UI
+
+- 修改位置：`backend/app/tools/llm.py`、`backend/app/graph/assistant_graph.py`、`backend/app/api/schemas.py`、`backend/app/api/assistant.py`、`contracts/assistant.schema.json`、`frontend/core/ui-preferences.js`、`frontend/features/settings/index.js`、`frontend/features/settings/styles.css`、`frontend/components/agent-chat.js`、`frontend/features/assistant/state.js`、`frontend/features/assistant/events.js`、`frontend/features/assistant/conversation.js`、`frontend/features/assistant/index.js`、`frontend/features/assistant/styles.css`、`frontend/components/README.md`、`frontend/preview/README.md`、`docs/02-系统设计.md`、`docs/04-契约层说明.md`、`docs/06-开发计划与阶段门.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`backend/tests/test_tools.py`、`backend/tests/test_api_assistant.py`、`backend/tests/test_assistant_contract.py`、`frontend/tests/assistant-trace.test.js`、`frontend/tests/formal-pages.test.js`、`data.md`
+- 修改原因：延迟探针确认成文首字前存在模型 `reasoning_content` 阶段；用户确认将“工具 + 思考”合并为过程步骤，思考进行中固定 2 行向上滚动，推理结束自动折叠，并支持显示/隐藏选择。
+- 修改内容：Assistants 契约升至 v1.10，`assistantTurnRequest` 增加可选 `show_reasoning`；后端流式解析补充 `reasoning_content` 回调，以既有 `node.start/delta/end(node=reasoning)` 输出思考阶段，隐藏模式仅发状态、不发思考正文；设置页“界面与体验”增加“显示模型思考过程”开关（默认关闭），偏好保存在 `probc v2.ui.preferences.v1`；`agentToolTrace` 统一工具与思考步骤，思考中固定显示 2 行滚动窗口（新行向上滑出），推理结束自动折叠为 1 行，展开后显示完整过程并标注“模型生成，仅供参考”；正式前端请求携带 `show_reasoning`，本地历史按实际下发内容保存思考文本，隐藏模式不保存。
+- 验证：前后端定向回归 **131 passed**；完整后端 **549 passed / 3 failed**（当前 `.venv` 缺可选依赖 `pypdf` 的既有 `test_rag_local.py` 用例，与本次无关）；前端 **46 passed**；`scripts/verify.sh` **30 / 0 / 0**；正式服务重启 PID `182312`，`/api/health` 200；真实模型在线请求：隐藏模式 `reasoning_start=1 / reasoning_delta=0 / reasoning_end=1`，显示模式 `reasoning_start=1 / reasoning_delta=46 / reasoning_end=1`，两者 `status=ok`。未自动截图，待用户手动确认正式页视觉效果与交互。
+
+
+## 2026-12-18 03:50:03 +08:00 · 修复思考过程折叠入口与 t 分布图查询
+
+- 修改位置：`backend/app/learning/visualization.py`、`backend/app/graph/agent_tools/learning.py`、`backend/app/graph/assistant_planning.py`、`backend/app/graph/assistant_planner.py`、`frontend/components/agent-chat.js`、`frontend/features/assistant/index.js`、`frontend/features/assistant/styles.css`、`frontend/tests/formal-pages.test.js`、`backend/tests/test_visualization.py`、`backend/tests/test_agent_tools.py`、`backend/tests/test_assistant_planning.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：用户实测发现正式过程没有明确的“收起/展开”文案，思考项在部分路径下未稳定自动收起；同时截图中的“贝叶斯公式 + t 分布的图”请求返回空可视化并退化为生成 Python 代码。
+- 修改内容：过程 summary 增加显式 `收起/展开` 文字并同步 `toggle`；`node.end(reasoning)` 立即折叠，首个正文增量增加兜底收敛；无工具且隐藏模式不渲染空过程块。查询层新增分布别名归一；有具体分布时取消冲突的知识点硬过滤；`infer_kc_id` 支持忽略空格/标点；确定性重规划使用消息主题与 `available_standard_kcs` 重查；更新规划提示词避免使用 `t` 等非规范 id。
+- 验证：原截图请求在线复测返回 `vizstd_student_t` 并生成资源入口；无头浏览器 DOM 实测折叠文字 `收起→展开`、`open=true→false`、可重新展开；后端定向 **109 passed**，完整后端 **553 passed / 3 failed**（当前 `.venv` 缺 `pypdf`，与本次无关），前端 **46 passed**，`scripts/verify.sh` **30 / 0 / 0**；正式服务 PID `187268`，`/api/health` 200。未自动截图。
+
+
+## 2026-12-18 19:35:34 +08:00 · 暴露规划器工具参数 schema 并收紧分布校验
+
+- 修改位置：`backend/app/graph/assistant_planner.py`、`backend/app/graph/assistant_graph.py`、`backend/app/graph/assistant_planning.py`、`backend/app/graph/agent_tools/learning.py`、`backend/tests/test_assistant_planning.py`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：用户指出模型不知道 `distribution` 应填 `student_t` 是工具参数没有向模型说明清楚。核对确认规划器以前只看到手写 capability card（仅写“可选 distribution”），而 Pydantic 也把 distribution 当任意字符串，因此模型填 `t` 是可预期的。
+- 修改内容：规划请求新增 `tool_schemas`，从每个工具的真实 Pydantic 输入模型生成紧凑 `input_schema` 并放入 `allowed_tools[*]`，包含 `additionalProperties/required/properties/type/enum/default/min-max/description`；`VisualizationCatalogInput.distribution` 暴露 `student_t` 等规范枚举并通过 validator 拒绝未知分布，`t` 等常见别名仅作为执行层兼容归一；规划 prompt 明确以 `input_schema` 为参数权威，不能把自然语言简称当作枚举值。
+- 验证：新增 schema 暴露与枚举校验测试；后端定向 **110 passed**，前端 **46 passed**，`scripts/verify.sh` **30 / 0 / 0**；正式服务重启 PID `187496`，`/api/health` 200。
+
+
+## 2026-12-18 20:06:01 +08:00 · 统一工具层契约
+
+- 修改位置：`backend/app/tools/agent.py`、`backend/app/graph/agent_tools/__init__.py`、`backend/app/graph/agent_tools/course.py`、`backend/app/graph/agent_tools/learning.py`、`backend/app/graph/assistant_planning.py`、`backend/app/graph/assistant_planner.py`、`backend/app/graph/assistant_graph.py`、`contracts/assistant.schema.json`、`backend/tests/test_agent_tools.py`、`backend/tests/test_agent_tool_inventory.py`、`backend/tests/test_assistant_planning.py`、`docs/04-契约层说明.md`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：工具名称、公共 I/O、模型可见说明和 Pydantic 校验此前分属四处维护；组员的工具清单测试只保护启用集合，模型无法从手写说明得知 `distribution` 的规范枚举，导致填 `t` 后静默空结果。
+- 修改内容：`ToolSpec` 增加 description/use_when/avoid/scope/evidence_policy/output_kind 元数据并可自描述；`compact_json_schema` 递归保留嵌套 `$defs/$ref/anyOf`；注册表生成 `contract_cards()` 并在生产构建时执行 `validate_contracts()`；规划器 `allowed_tools` 改为直接消费注册表契约卡，删除手写 `TOOL_CAPABILITY_CARDS`；公共 `assistant.schema.json` 的 `x-tool-contracts` 与运行时 Pydantic 参数名、必填/可选和 output_kind 对齐（修正 `query_visualization_catalog.scope` 为可选）；补充嵌套 schema 兼容测试与未完成 ToolSpec 拒绝测试。
+- 验证：后端定向 **211 passed**，完整后端 **558 passed / 3 failed**（当前 `.venv` 缺 `pypdf` 的既有问题，与本次无关）；前端 **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。后台服务重启在当前环境策略下被拦截，当前进程 PID `187496` 仍为旧进程；需手动重启正式服务后再做最终在线复测。
+
+
+## 2026-12-18 20:14:04 +08:00 · 思考过程改为过程内部独立折叠
+
+- 修改位置：`frontend/components/agent-chat.js`、`frontend/features/assistant/conversation.js`、`frontend/features/assistant/events.js`、`frontend/features/assistant/state.js`、`frontend/features/assistant/index.js`、`frontend/features/assistant/styles.css`、`frontend/tests/assistant-trace.test.js`、`frontend/tests/formal-pages.test.js`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：用户澄清问题是“展开外层过程后，内部思考内容没有自己的折叠入口”，不是外层过程缺少折叠文字。
+- 修改内容：撤销外层过程 summary 上的 `收起/展开` 文案，恢复为只保留箭头；为过程内部的“思考”步骤增加独立 `details` 和折叠小箭头；思考进行中默认展开并显示 2 行滚动 ticker，`node.end(reasoning)` 或首个正文增量时自动设为收起；用户重新展开外层过程后，思考内容保持收起，点击内部箭头才展开完整文本；隐藏思考正文时显示静态“思考”状态行，不显示无内容箭头；增加 `reasoning.open` 状态投影和对应测试。
+- 验证：`node --test frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**；后端未再修改。正式服务前端为静态文件，刷新页面即可加载；后端统一工具契约改动仍需手动重启当前进程 PID `187496` 后生效。
+
+
+## 2026-12-18 21:12:14 +08:00 · 调整思考步骤箭头位置与工具行样式
+
+- 修改位置：`frontend/components/agent-chat.js`、`frontend/features/assistant/styles.css`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：用户要求把思考步骤的折叠小箭头移到右侧，并让思考步骤的字体和形式与其他工具步骤一致。
+- 修改内容：思考步骤内部文字改为“思考 + 状态 + 右端小箭头”，状态使用 `margin-left:auto`；移除思考标签特殊颜色和内部 summary 的悬浮底色，使其与工具行共享同一字号、颜色、圆点和缩进；外层过程条仍只保留原箭头。
+- 验证：`node --test frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。
+
+
+## 2026-12-18 21:18:00 +08:00 · 思考行去掉重复文字并左对齐
+
+- 修改位置：`frontend/components/agent-chat.js`、`frontend/features/assistant/styles.css`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：思考行同时显示左侧“思考”标签和右侧“正在思考/思考已完成+箭头”，文字重复，且箭头离状态文字过远。
+- 修改内容：移除思考行左侧的重复“思考”标签；思考行只保留“正在思考”或“思考已完成”状态文字，箭头紧跟文字右侧，整体左对齐；状态文字字号提升到与工具行相同的 `--font-size-sm`，移除右边距自动推开逻辑。
+- 验证：`node --test frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。
+
+
+## 2026-12-18 21:23:00 +08:00 · 思考状态行与工具行顶部对齐
+
+- 修改位置：`frontend/features/assistant/styles.css`、`docs/第四阶段D3-B-Agent调优记录.md`、`data.md`
+- 修改原因：截图显示思考步骤的绿色状态点高于文字，原因是对思考 `summary` 使用了垂直居中，而工具行是顶部行内对齐。
+- 修改内容：将思考 `summary` 的 `align-items` 从 `center` 改为 `flex-start`，与工具行共享相同行高和顶部对齐；思考小箭头增加微小顶部偏移以跟随文字基线；状态点与文字现在在同一行上。
+- 验证：`node --test frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。

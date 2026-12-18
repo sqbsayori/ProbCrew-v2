@@ -38,6 +38,8 @@
 
 2026-12-05：B3 已迁入正式 `frontend/index.html` 与 `styles/**`。预览目录继续独立维护，正式导航不链接预览；正式偏好使用 `probc v2.ui.preferences.v1`，本目录继续使用 `probc v2.preview.preferences.v1`。
 
+2026-12-18：`components.html` 新增“学习助手过程 · 2 行滚动思考”候选，用于确认思考和工具并列时的过程展示：进行中固定 2 行滚动，推理结束后自动折叠为 1 行，支持重新播放和手动展开/收起。该候选已于 2026-12-18 迁入正式学习助手：正式设置页提供显示开关，默认隐藏，隐藏模式只显示“正在思考…”状态，不传输思考正文；预览页作为视觉基线保留。
+
 2026-12-07：`components.html` 新增“统一基础组件”和“统一教学交互”两组候选，类名统一使用 `ui-*`。候选已完成正式迁移，预览页继续作为视觉基线。正式实现位于 `frontend/components/index.js`、`frontend/styles/components.css` 和 `frontend/styles/pages.css`。候选范围：
 
 - 基础件：`ui-badge`、`ui-resource-card`、`ui-field`、`ui-input`、`ui-parameter`、`ui-feedback`、`ui-formula`。资源卡不显示类型胶囊与辅助小字；标题左上、知识点胶囊右上、灰色简述居中、主操作左下。

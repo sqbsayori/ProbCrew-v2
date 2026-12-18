@@ -372,6 +372,7 @@ def call_model_stream(
     credential: "str | None" = None,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     on_delta: "Callable[[str], None] | None" = None,
+    on_reasoning: "Callable[[str], None] | None" = None,
 ) -> ToolResult:
     """流式 Agent 回答入口；只把模型正文增量交给回调。"""
     if credential is None or not isinstance(credential, str):
@@ -399,7 +400,15 @@ def call_model_stream(
 
     try:
         transport = _STREAM_TRANSPORT or _urllib_stream_transport
-        transport(request, timeout_s=timeout_s, max_bytes=MAX_RESPONSE_BYTES, on_delta=emit)
+        reasoning_callback = on_reasoning if callable(on_reasoning) else None
+        transport_kwargs = {
+            "timeout_s": timeout_s,
+            "max_bytes": MAX_RESPONSE_BYTES,
+            "on_delta": emit,
+        }
+        if reasoning_callback is not None:
+            transport_kwargs["on_reasoning"] = reasoning_callback
+        transport(request, **transport_kwargs)
     except StreamUnsupported as exc:
         return ToolResult(ok=False, reason=str(exc) or "stream_unavailable")
     except urllib.error.HTTPError as exc:
@@ -426,6 +435,7 @@ def _urllib_stream_transport(
     timeout_s: float,
     max_bytes: int,
     on_delta: "Callable[[str], None]",
+    on_reasoning: "Callable[[str], None] | None" = None,
 ) -> None:
     """读取 OpenAI 兼容 SSE；只有解析出正文增量才算流式可用。"""
     parts = urllib.parse.urlsplit(request.url)
@@ -450,6 +460,15 @@ def _urllib_stream_transport(
             if payload == "[DONE]":
                 break
             data = json.loads(payload)
+            reasoning = _dig(data, ("choices", 0, "delta", "reasoning_content"))
+            if not isinstance(reasoning, str):
+                reasoning = _dig(data, ("choices", 0, "delta", "reasoning"))
+            if isinstance(reasoning, str) and reasoning:
+                total += len(reasoning.encode("utf-8"))
+                if total > max_bytes:
+                    raise EgressRejected(f"流式响应体超过上界 {max_bytes} 字节")
+                if on_reasoning is not None:
+                    on_reasoning(reasoning)
             delta = _dig(data, ("choices", 0, "delta", "content"))
             if isinstance(delta, str) and delta:
                 total += len(delta.encode("utf-8"))

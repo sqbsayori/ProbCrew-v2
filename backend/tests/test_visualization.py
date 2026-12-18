@@ -194,6 +194,20 @@ def test_auto_catalog_empty_does_not_become_personal_assets_disabled(client):
         conn.close()
 
 
+def test_catalog_query_normalizes_distribution_aliases(client):
+    user_id = _seed("viz_alias")
+    conn = db.initialize()
+    try:
+        for alias in ("t", "t分布", "student_t"):
+            result = visualization.query_visualization_catalog(
+                conn, user_id, scope="standard", distribution=alias, limit=3,
+            )
+            assert result["status"] == "ok"
+            assert result["items"][0]["asset_id"] == "vizstd_student_t"
+    finally:
+        conn.close()
+
+
 def test_agent_catalog_query_keeps_standard_first_and_returns_compact_items(client):
     user_id = _seed("viz_catalog_query")
     conn = db.initialize()

@@ -244,6 +244,45 @@ target 仅 `chat_07`～`chat_10` 通过 live：回答正常，但仍走 `clarifi
 
 > §3.5、§3.6 及旧 SVG 中的双轨/白名单/pending_intents 拓扑属于历史阶段快照；现行拓扑为统一 TaskPlan 循环。
 
+## 3.11 延迟分阶段探针与初步分析（2026-12-18）
+
+- **背景**：统一 TaskPlan 前后，同一套 48 题在线平均耗时由 6836ms 上升到 8369ms，但现有报告只保存整题耗时，无法判断耗时来自规划模型、工具还是成文模型。
+- **初步数据**：当前 48 题中，正常交流平均 1468ms、工具调用 6352ms、口语化混合 16520ms；耗时与回答字符数相关系数约 0.852，与工具数约 0.765。对 7 个只读工具做本地热态基准，中位耗时为 1.6–17.7ms，说明工具执行不是秒级瓶颈。
+- **对照口径**：重构前平均回答 644 字符、8 张可见资源卡；重构后平均 754 字符、15 张可见资源卡。因此 8.4 秒不能全部解释为规划模型增加，部分来自复杂任务回答了更多内容。以上仍是全量总和与相关性分析，不能替代分阶段实测。
+- **新增脚本**：`scripts/assistant_latency_probe.py` 复用在线账号与模型 Key 环境变量，记录每个 SSE 帧到达时间并计算：连接/鉴权、规划与重规划、工具墙钟与服务端耗时、成文首字等待、正文流式输出、校验收口与未归因间隔；默认跑 12 条代表性用例，报告不包含回答正文、凭据。
+- **在线实测（2026-12-18，`deepseek-flash`，默认 12 条探针；该样本刻意覆盖 0–3 工具与重规划，难度偏重，均值不可直接替代全量 48 题均值）**：
+  - 总耗时平均 **10208.5ms**、中位 **6768.4ms**、P90 **20135.9ms**；12/12 完成，2 条发生重规划。
+  - 阶段均值：连接 `23.9ms`；规划 `2356.0ms`（23.1%）；工具墙钟 `33.0ms`（0.3%）；成文首字等待 `5886.5ms`（57.7%）；正文流式 `1885.2ms`（18.5%）；校验收口 `4.5ms`。模型相关阶段合计占 **99.2%**。
+  - 最慢 `col_05` 为 31065ms（规划 4956ms、首字等待 18516ms、流式 7464ms、工具 55ms）；`hid_01` 为 20689ms（首字等待 13376ms、工具 46ms）。同一 `col_05` 前一轮复测为 22737ms，说明模型推理/输出耗时存在明显波动。
+  - 直连上游流式确认：响应会先返回 `reasoning_content`，后返回正文 `content`。复杂课程问题上，首个上游增量约 355ms、首个 `reasoning_content` 约 1445ms、首个 `content` 约 5275ms、总计约 10696ms。接入前 `backend/app/tools/llm.py` 只消费 `delta.content`，忽略 `reasoning_content`，因此前端在约 5 秒内看不到任何正文增量。
+- **结论修正**：回答字符数与总耗时的相关性（0.852）主要由复杂任务同时触发“更长推理 + 更长成文”造成；分阶段实测表明首要瓶颈是**规划非流式等待 + 成文首字前的模型推理等待**，正文流式输出只占约 18.5%，工具仅占 0.3%。先前优先压短回答的推断不足以解决主要等待。
+- **下一步决策规则**：优先研究“成文前的可见阶段反馈”和模型推理配置（不得向用户暴露隐藏思维链，只能给通用阶段状态）；其次优化规划模型的非流式耗时与无意义重规划；最后再评估正文长度。工具暂不并行。
+
+## 3.12 思考过程显示正式接入（2026-12-18）
+
+- **背景**：延迟探针确认成文首字等待占平均耗时约 57.7%，上游 `deepseek-flash` 会先返回 `reasoning_content` 再返回正文；需要在不暴露隐藏推理、不污染正文与课程证据的前提下，让用户可选择查看思考过程。
+- **契约与事件**：`assistant.schema.json` 升至 **v1.10**，`assistantTurnRequest` 增加可选 `show_reasoning`（默认 `false`）。复用既有 14 类事件，以 `node.start / node.delta / node.end` 且 `node="reasoning"` 表示思考步骤；`show_reasoning=false` 时仍发送开始/结束状态，但不下发思考正文。未新增 HTTP 路径、事件类型或数据库字段。
+- **后端实现**：`tools/llm.py` 解析上游 `delta.reasoning_content`（兼容 `delta.reasoning`），通过独立 `on_reasoning` 回调转交，仍只把正文 `content` 作为回答；`assistant_graph.py` 的 `compose` 将思考阶段包在 `node.start/end` 中，隐藏模式过滤 `node.delta(reasoning)`，并处理首段正文、异常和空流；`AgentRuntime.show_reasoning` 由请求体传入，不进入模型上下文或会话摘要。
+- **前端实现**：设置页“界面与体验”增加“显示模型思考过程”开关，偏好键 `probc v2.ui.preferences.v1` 增加 `showReasoning`，默认关闭；学习助手请求携带 `show_reasoning`。`agentToolTrace` 将工具轨迹和思考步骤合并到同一“过程”，思考进行中固定显示 2 行滚动窗口，新行向上滑出，推理结束后自动折叠为 1 行；点击可展开完整思考过程，完整内容经现有安全 Markdown/KaTeX 渲染，并标注“模型生成，仅供参考”。本地历史仅在文本实际下发时保存思考内容，隐藏模式不保存。
+- **验证**：`backend/tests` 完整 **549 passed / 3 failed**（3 条为当前 `.venv` 缺少可选依赖 `pypdf` 的既有 `test_rag_local.py` 用例，与本次无关）；前后端定向回归 **131 passed**；`frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**。正式服务 PID `182312`，`/api/health` 200；真实模型在线检查：`show_reasoning=false` 为 `reasoning_start=1 / reasoning_delta=0 / reasoning_end=1`，`show_reasoning=true` 为 `reasoning_start=1 / reasoning_delta=46 / reasoning_end=1`，两者 `status=ok / model_status=ok`。待人工验证视觉与交互：设置打开/关闭、`正在思考…` 状态、2 行滚动、推理结束自动折叠及刷新后历史显示。
+
+## 3.13 折叠入口与 t 分布可视化查询修复（2026-12-18）
+
+- **问题一：外层过程与内部思考的折叠粒度不一致**：正式过程条打开时，里面一大段思考过程会跟着展开；用户实际需要的是“过程”本身仍按原样式折叠，展开过程后“思考”作为独立项再折叠。修复：撤销过程 summary 上的 `收起/展开` 文字，外层恢复为只保留折叠箭头；过程内部增加独立的 `agent-tool-trace__thinking-details` 小箭头并紧跟状态文字左对齐；思考行只显示“正在思考 / 思考已完成”+箭头，不再重复“思考”标签，且与工具行保持相同字号、颜色和顶部对齐；思考中默认展开并显示 2 行 ticker，收到 `node.end(reasoning)` 或首个正文 `node.delta` 时自动设为收起；之后展开外层过程时，思考内容保持收起，用户点击内部小箭头才展开完整思考。隐藏思考正文时显示静态“思考”状态行，不显示无内容的小箭头；无工具且隐藏模式仍不渲染空过程块。
+- **问题二：t 分布图无法命中**：真实请求显示模型先传 `distribution="t"`，目录只认 `student_t`，返回空；后续同一句包含“贝叶斯公式”时，又同时叠加 `distribution=student_t` 与从整句推断出的 `kc_bayes_formula`，两个硬过滤条件交集为空，最终退化为用 Python 代码画图。
+- **修复**：`learning/visualization.py` 增加 `canonical_distribution_id()`，将 `t / t分布 / student_t`、`χ² / 卡方`、`f / f分布` 等归一为规范 id；`query_visualization_catalog` 在已出现具体分布时不再叠加从整句推断出的冲突 KC；`infer_kc_id()` 支持忽略名称中的空格与标点；确定性重规划可用消息主题 KC 与 `available_standard_kcs` 重查；规划提示词同步明确规范分布 id 与重查规则。
+- **模型可见参数契约**：`Planner` 的 `allowed_tools[*].input_schema` 现在携带每个 Pydantic 输入模型的紧凑 schema（`additionalProperties / required / properties / type / enum / default / min-max / description`）；`VisualizationCatalogInput.distribution` 暴露规范枚举并拒绝未知值，`t` 等别名只在执行层兼容归一。规划 prompt 明确要求按 `input_schema` 填写参数，避免模型猜测 `t` 等内部简称。
+- **验证**：截图原问题在线复测：`query_visualization_catalog` 收到规范 `distribution=student_t`，返回 1 条 `vizstd_student_t` 并生成可视化资源入口，不再退化为代码画图。前端静态回归确认外层过程不再含 `收起/展开` 文案，内部存在独立的思考 `details` 与小箭头，状态投影在 `node.start` 时 `open=true`、`node.end` 时 `open=false`；正式页 UI 最终观感待人工确认。后端定向 **211 passed**，完整后端 **558 passed / 3 failed**（3 条为当前 `.venv` 缺少 `pypdf` 的既有问题），前端 **46 passed**，`scripts/verify.sh` **30 / 0 / 0**；当前正式服务进程 PID `187496`，后端需手动重启后加载统一工具契约改动。
+
+## 3.14 统一工具层契约与后续工具兼容规则（2026-12-18）
+
+- **背景**：工具名称、模型说明、Pydantic 参数校验和公共 JSON 契约此前分别维护；组员新增的 `test_agent_tool_inventory.py` 只守住了“工具清单 ⊆ 契约白名单”。`distribution` 填 `t` 的问题证明模型可见参数不能靠手写摘要。
+- **统一后的单一执行源**：`ToolSpec` 声明 `name / description / use_when / avoid / scope / evidence_policy / output_kind / input_model / timeout_seconds / max_model_context_chars / requires_connection`。`build_agent_tool_registry` 在启动时执行 `validate_contracts()`，缺元数据直接失败；`AgentToolRegistry.contract_cards()` 自动生成模型可见工具卡，包含递归保留的 `input_schema`（`$defs/$ref/anyOf` 等不丢失）与统一 `output_schema`（`ObservationPack` 信封、模型视图上限、raw_result 仅服务端）。
+- **模型规划层**：删除手写 `TOOL_CAPABILITY_CARDS`，`PlanRequest.tool_contracts` 由当前注册表生成并传给 `allowed_tools`；新增工具注册后自动出现在规划器，无需再改第二份描述。
+- **公共契约层**：`contracts/assistant.schema.json` 的 `x-tool-contracts` 继续冻结公开 I/O（参数名、必填/可选、输出类型）；`test_agent_tool_inventory.py` 逐项比对运行时 Pydantic `required/properties` 和输出类型，并校验工具卡完整性与未实现工具差额。同时修正 `query_visualization_catalog.scope` 为可选，与 Pydantic 默认值 `auto` 对齐。
+- **以后新增工具必须遵守**：先定义 Pydantic 输入模型和带完整元数据的 `ToolSpec`，再注册到 `COURSE_TOOL_SPECS/LEARNING_TOOL_SPECS`；准备好启用时更新 `ENABLED_TOOL_NAMES` 与 `assistant.schema.json` 的 `toolName.enum/x-tool-contracts`，按 `PENDING_TOOL_NAMES` 删除对应待启用项。新增可选参数/枚举值是兼容增量；把可选改必填、删除字段或改变输出类型必须同步契约版本与 changelog。别名归一化只允许留在执行边界，模型可见 schema 只暴露规范值。
+- **验证**：后端定向 **211 passed**，完整后端 **558 passed / 3 failed**（3 条为当前 `.venv` 缺少 `pypdf` 的既有 `test_rag_local.py` 用例，与本次无关）；`frontend/tests/*.test.js` **46 passed**；`scripts/verify.sh` **30 / 0 / 0**；正式服务重启后待人工复测。
+
 ## 4. 调优顺序
 
 1. P0-1 / P0-2（手测 #5、#3 的直接问题）
@@ -277,4 +316,12 @@ python scripts/assistant_eval.py --live `
   --provider deepseek --model deepseek-flash `
   --endpoint-base-url https://api.deepseek.com/v1 `
   --json-out output/assistant-eval-live.json
+```
+
+```powershell
+# 在线延迟分阶段探针（默认 12 条代表用例；报告不含正文与凭据）
+python scripts/assistant_latency_probe.py `
+  --provider deepseek --model deepseek-flash `
+  --endpoint-base-url https://api.deepseek.com/v1 `
+  --json-out output/assistant-latency-probe.json
 ```

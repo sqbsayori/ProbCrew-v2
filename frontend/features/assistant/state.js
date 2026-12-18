@@ -2,6 +2,7 @@
 
 export const EVIDENCE_LIMIT = 3
 export const HISTORY_LIMIT = 24
+export const REASONING_TEXT_LIMIT = 32000
 export const ASSISTANT_HISTORY_PREFIX = 'probc v2.assistant.history.v1'
 export const ASSISTANT_SESSION_PREFIX = 'probc v2.assistant.session.v1'
 
@@ -57,6 +58,14 @@ export function createState() {
     modelStatus: 'ok',
     modelError: '',
     contextUsage: null,
+    reasoning: {
+      status: 'idle',
+      text: '',
+      truncated: false,
+      open: true,
+    },
+    processOpen: true,
+    processTouched: false,
   }
 }
 
@@ -95,6 +104,16 @@ function normalizeTrace(value) {
   }))
 }
 
+function normalizeReasoning(value) {
+  const status = ['idle', 'thinking', 'done', 'failed'].includes(value?.status) ? value.status : 'idle'
+  return {
+    status,
+    text: String(value?.text || '').slice(0, REASONING_TEXT_LIMIT),
+    truncated: Boolean(value?.truncated),
+    open: false,
+  }
+}
+
 export function normalizeStoredHistory(value) {
   if (!Array.isArray(value)) return []
   return value.filter((turn) => turn && typeof turn.query === 'string').slice(-HISTORY_LIMIT).map((turn) => ({
@@ -110,6 +129,7 @@ export function normalizeStoredHistory(value) {
       ? turn.modelStatus
       : 'ok',
     modelError: String(turn.modelError || '').slice(0, 64),
+    reasoning: normalizeReasoning(turn.reasoning),
     status: String(turn.status || 'evidence_only').slice(0, 64),
   }))
 }

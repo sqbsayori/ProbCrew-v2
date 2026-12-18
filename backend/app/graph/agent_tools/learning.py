@@ -14,6 +14,7 @@ from app.tools.agent import ToolContext, ToolPayload, ToolSpec, canonical_char_c
 
 KC_ID_PATTERN = re.compile(r"^kc_[a-z0-9_]+$")
 CASE_ID_PATTERN = re.compile(r"^case_[a-z0-9_]+$")
+DISTRIBUTION_IDS = tuple(str(item["id"]) for item in visualization.DISTRIBUTIONS)
 
 
 class _Input(BaseModel):
@@ -80,10 +81,23 @@ class VisualizationCatalogInput(_Input):
     scope: Literal["auto", "standard", "mine"] = "auto"
     query: str = Field(default="", max_length=200)
     kind: str = Field(default="", max_length=64)
-    distribution: str = Field(default="", max_length=64)
+    distribution: str = Field(
+        default="",
+        max_length=64,
+        description="分布规范 id；为空表示不按分布过滤。例如 t 分布使用 student_t，不使用 t。",
+        json_schema_extra={"enum": ["", *DISTRIBUTION_IDS]},
+    )
     kc_id: "str | None" = Field(default=None, max_length=64)
     asset_id: "str | None" = Field(default=None, max_length=128)
     limit: int = Field(default=5, ge=1, le=5)
+
+    @field_validator("distribution")
+    @classmethod
+    def _canonicalize_distribution(cls, value: str) -> str:
+        canonical = visualization.canonical_distribution_id(value)
+        if canonical and canonical not in DISTRIBUTION_IDS:
+            raise ValueError("distribution 不在规范分布白名单内")
+        return canonical
 
     @field_validator("kc_id")
     @classmethod
@@ -386,8 +400,16 @@ def get_case(ctx: ToolContext, args: GetCaseInput) -> ToolPayload:
 
 def query_visualization_catalog(ctx: ToolContext, args: VisualizationCatalogInput) -> ToolPayload:
     conn = _connection(ctx)
+    explicit_distribution = bool(args.distribution)
     distribution = args.distribution or _distribution_id(args.query)
-    kc_id = args.kc_id or _kc_id(args.query, ctx.page_context, [])
+    if args.kc_id:
+        kc_id = args.kc_id
+    elif explicit_distribution or distribution:
+        # 查询里已经出现具体分布（如 t 分布）时，不再同时叠加整句推断出的
+        # 另一个知识点过滤，否则“贝叶斯公式 + t 分布的图”会被两个硬条件交集成空。
+        kc_id = ""
+    else:
+        kc_id = _kc_id(args.query, ctx.page_context, [])
     query_text = "" if distribution or kc_id else _clean_catalog_query(args.query)
     result = visualization.query_visualization_catalog(
         conn,
@@ -486,10 +508,62 @@ def _bounded_case_model(model: "dict[str, Any]", max_chars: int) -> "dict[str, A
 
 
 LEARNING_TOOL_SPECS = (
-    ToolSpec("get_learning_snapshot", LearningSnapshotInput, get_learning_snapshot, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
-    ToolSpec("query_case_catalog", CaseCatalogInput, query_case_catalog, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
-    ToolSpec("get_case", GetCaseInput, get_case, timeout_seconds=3.0, max_model_context_chars=3000, requires_connection=True),
-    ToolSpec("query_visualization_catalog", VisualizationCatalogInput, query_visualization_catalog, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
+    ToolSpec(
+        "get_learning_snapshot",
+        LearningSnapshotInput,
+        get_learning_snapshot,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="读取当前用户的掌握度、错题和学情摘要",
+        use_when="询问薄弱点、进度、错题或学习计划",
+        avoid="不要在课程事实问题上代替教材证据",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="LearningSnapshot",
+    ),
+    ToolSpec(
+        "query_case_catalog",
+        CaseCatalogInput,
+        query_case_catalog,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="查询教师案例摘要",
+        use_when="用户需要案例列表或案例主题",
+        avoid="目录没有返回 case_id 时不得编造",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CaseCatalogResult",
+    ),
+    ToolSpec(
+        "get_case",
+        GetCaseInput,
+        get_case,
+        timeout_seconds=3.0,
+        max_model_context_chars=3000,
+        requires_connection=True,
+        description="读取一个已知 case_id 的案例摘要和步骤",
+        use_when="目录唯一命中且用户要求打开详情",
+        avoid="不得使用未由目录返回的 case_id",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CaseSpec",
+    ),
+    ToolSpec(
+        "query_visualization_catalog",
+        VisualizationCatalogInput,
+        query_visualization_catalog,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="查询标准或个人可视化资源",
+        use_when="用户需要分布图、交互可视化或个人资产；根据错题推荐时使用薄弱知识点",
+        avoid="参数以 input_schema 为准：distribution 必须用规范 id（如 student_t，不能写 t）；不要同时传冲突的 distribution 与 kc_id；empty 时结合 available_standard_kcs 重查",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="VisualizationCatalogResult",
+    ),
 )
 
 __all__ = [

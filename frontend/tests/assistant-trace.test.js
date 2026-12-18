@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { traceLabel } from '../components/agent-chat.js'
+import { reasoningPreviewLines, traceLabel } from '../components/agent-chat.js'
 import { recordFrame } from '../features/assistant/events.js'
 import { createState } from '../features/assistant/state.js'
 import { modelWarningMessage } from '../features/assistant/model-status.js'
@@ -47,6 +47,34 @@ test('trace labels hide absent counts and durations and name legacy tools', () =
     traceLabel({ tool: 'llm', status: 'running', duration_ms: null, result_count: null, reason: '' }),
     '调用模型（llm）',
   )
+})
+
+test('reasoning preview keeps two rolling lines and caps line width', () => {
+  assert.deepEqual(
+    reasoningPreviewLines('先判断用户目标。再检查课程证据。最后整理回答。'),
+    ['再检查课程证据。', '最后整理回答。'],
+  )
+  const long = '甲'.repeat(110)
+  const lines = reasoningPreviewLines(long)
+  assert.equal(lines.length, 2)
+  assert.ok(lines.every((line) => line.length <= 48))
+  assert.deepEqual(reasoningPreviewLines('   '), [])
+})
+
+test('reasoning frames stay separate from the answer stream', () => {
+  const state = createState()
+  recordFrame(state, { type: 'node.start', payload: { node: 'reasoning' } })
+  assert.equal(state.reasoning.status, 'thinking')
+  assert.equal(state.reasoning.open, true)
+  recordFrame(state, { type: 'node.delta', payload: { node: 'reasoning', text: '先分析条件。' } })
+  assert.equal(state.reasoning.text, '先分析条件。')
+  assert.equal(state.answer.body, '')
+  recordFrame(state, { type: 'node.end', payload: { node: 'reasoning', ok: true } })
+  assert.equal(state.reasoning.status, 'done')
+  assert.equal(state.reasoning.open, false)
+  recordFrame(state, { type: 'node.delta', payload: { node: 'compose', text: '最终回答。' } })
+  assert.equal(state.answer.body, '最终回答。')
+  assert.equal(state.reasoning.text, '先分析条件。')
 })
 
 test('model warning distinguishes per-turn call failure from missing configuration', () => {

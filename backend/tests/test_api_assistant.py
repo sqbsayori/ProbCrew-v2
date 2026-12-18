@@ -1229,3 +1229,48 @@ def test_proactive_signal_switches_fast_lane_to_model_and_persists_cooldown(assi
     assert summary.get("last_proactive_turn") == 2
     assert "case_bayes_screening" in (summary.get("resource_ids") or [])
 
+def test_reasoning_stream_respects_show_reasoning(assistant_client, monkeypatch) -> None:
+    client, headers, _ = assistant_client
+    import app.graph.assistant_graph as assistant_graph
+
+    def stream(_messages, *, on_delta=None, on_reasoning=None, **_kwargs):
+        if callable(on_reasoning):
+            on_reasoning("先确认知识点。")
+        if callable(on_delta):
+            on_delta("这是最终回答。")
+        return ToolResult(ok=True, value={"text": "这是最终回答。"})
+
+    monkeypatch.setattr(assistant_graph, "call_model_stream", stream)
+
+    def run(show_reasoning: bool) -> "list[dict[str, Any]]":
+        body = _request(f"ses_reasoning_{str(show_reasoning).lower()}")
+        body["message"] = "你好"
+        body["page_context"] = {"route": "#/assistant"}
+        body["show_reasoning"] = show_reasoning
+        response = client.post("/api/assistant/turn", headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        frames = _frames(response.text)
+        for frame in frames:
+            assert not list(EVENT_VALIDATOR.iter_errors(frame)), frame
+        return frames
+
+    hidden = run(False)
+    assert any(frame["type"] == "node.start" and frame["payload"]["node"] == "reasoning" for frame in hidden)
+    assert not any(frame["type"] == "node.delta" and frame["payload"]["node"] == "reasoning" for frame in hidden)
+    assert all("先确认知识点" not in json.dumps(frame, ensure_ascii=False) for frame in hidden)
+    assert any(frame["type"] == "node.end" and frame["payload"]["node"] == "reasoning" for frame in hidden)
+    assert hidden[-1]["payload"]["final_answer"] == "这是最终回答。"
+
+    shown = run(True)
+    reasoning_deltas = [
+        frame for frame in shown
+        if frame["type"] == "node.delta" and frame["payload"]["node"] == "reasoning"
+    ]
+    assert reasoning_deltas
+    assert reasoning_deltas[0]["payload"]["text"] == "先确认知识点。"
+    assert any(frame["type"] == "node.end" and frame["payload"]["node"] == "reasoning" for frame in shown)
+    assert any(
+        frame["type"] == "node.delta" and frame["payload"]["node"] == "compose"
+        for frame in shown
+    )
+

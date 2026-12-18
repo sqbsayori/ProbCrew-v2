@@ -365,9 +365,45 @@ def _bounded_context_model(model: "dict[str, Any]", max_chars: int) -> "dict[str
 
 
 COURSE_TOOL_SPECS = (
-    ToolSpec("search_course_evidence", SearchEvidenceInput, search_course_evidence, timeout_seconds=8.0, max_model_context_chars=1500),
-    ToolSpec("get_course_map", CourseMapInput, get_course_map, timeout_seconds=3.0, max_model_context_chars=1500),
-    ToolSpec("get_course_context", CourseContextInput, get_course_context, timeout_seconds=3.0, max_model_context_chars=1500),
+    ToolSpec(
+        "search_course_evidence",
+        SearchEvidenceInput,
+        search_course_evidence,
+        timeout_seconds=8.0,
+        max_model_context_chars=1500,
+        description="检索教材原文与可核对证据",
+        use_when="需要解释概念、公式、定理或回答课程事实",
+        avoid="不要用于查询个人资产目录",
+        scope="read_only",
+        evidence_policy="optional",
+        output_kind="EvidencePack",
+    ),
+    ToolSpec(
+        "get_course_map",
+        CourseMapInput,
+        get_course_map,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        description="读取章节目录和知识点覆盖结构",
+        use_when="需要总览、章节范围或学习计划结构",
+        avoid="不要用它代替具体课程证据",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CourseMap",
+    ),
+    ToolSpec(
+        "get_course_context",
+        CourseContextInput,
+        get_course_context,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        description="读取知识点、前置后继与公式",
+        use_when="已有明确 kc_id，需要结构或先修关系",
+        avoid="kc_id 不明确时先澄清或检索",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CourseContext",
+    ),
 )
 
 __all__ = ["COURSE_TOOL_SPECS", "CourseContextInput", "CourseMapInput", "SearchEvidenceInput"]

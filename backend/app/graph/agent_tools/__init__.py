@@ -27,6 +27,7 @@ def build_agent_tool_registry(*, audit_sink: "AuditSink | None" = None) -> Agent
         registry.register(spec)
     if registry.names() != tuple(sorted(ENABLED_TOOL_NAMES)):
         raise RuntimeError("已启用工具清单与注册表不一致")
+    registry.validate_contracts()
     return registry
 
 

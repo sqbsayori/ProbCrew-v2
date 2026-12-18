@@ -1,4 +1,4 @@
-"""Agent 工具清单的防回归：**启用集合必须是契约白名单的子集**。
+"""Agent 工具清单与参数契约的防回归：**查询清单、运行时 ToolSpec 和公开 I/O 必须一致**。
 
 为什么单独一条用例
 ------------------
@@ -20,6 +20,8 @@ import json
 from pathlib import Path
 
 from app.graph.agent_tools import ENABLED_TOOL_NAMES, build_agent_tool_registry
+from app.tools.agent import AgentToolRegistry, ToolDefinitionError, ToolSpec
+from pydantic import BaseModel, ConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = json.loads((REPO_ROOT / "contracts" / "assistant.schema.json").read_text(encoding="utf-8"))
@@ -76,3 +78,50 @@ def test_pending_tools_are_exactly_the_documented_gap() -> None:
         f"  已启用但仍列在 PENDING：{sorted(set(PENDING_TOOL_NAMES) - missing)}\n"
         "—— 若这是 B5.3 的落地，请同步更新 PENDING_TOOL_NAMES。"
     )
+
+class _ContractInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str
+
+
+def test_enabled_tools_have_complete_runtime_contract_cards() -> None:
+    registry = build_agent_tool_registry(audit_sink=lambda *args, **kwargs: None)
+    cards = registry.contract_cards()
+    assert {card["name"] for card in cards} == set(ENABLED_TOOL_NAMES)
+    for card in cards:
+        assert card["description"]
+        assert card["use_when"]
+        assert card["avoid"]
+        assert card["scope"] in {"read_only", "proposal", "write"}
+        assert card["evidence_policy"] in {"none", "optional", "required"}
+        assert card["input_schema"]["additionalProperties"] is False
+        assert card["input_schema"]["properties"]
+        assert card["output_schema"]["x-kind"]
+        assert card["output_schema"]["x-envelope"] == "ObservationPack"
+
+
+def test_public_tool_contract_inputs_match_pydantic_models() -> None:
+    registry = build_agent_tool_registry(audit_sink=lambda *args, **kwargs: None)
+    for name in ENABLED_TOOL_NAMES:
+        spec = registry.get(name)
+        assert spec is not None
+        contract = TOOL_CONTRACTS[name]
+        schema = spec.input_model.model_json_schema()
+        required = {item for item in contract["input"] if not item.endswith("?")}
+        optional = {item[:-1] for item in contract["input"] if item.endswith("?")}
+        assert set(schema.get("properties") or {}) == required | optional, name
+        assert set(schema.get("required") or []) == required, name
+        assert spec.output_kind == contract["output"], name
+
+
+def test_incomplete_tool_contract_is_rejected_before_production_use() -> None:
+    registry = AgentToolRegistry(audit_sink=lambda *args, **kwargs: None)
+    registry.register(ToolSpec("incomplete", _ContractInput, lambda _ctx, _args: None))
+    try:
+        registry.validate_contracts()
+    except ToolDefinitionError as exc:
+        message = str(exc)
+        assert "description_missing" in message
+        assert "output_kind_missing" in message
+    else:
+        raise AssertionError("不完整 ToolSpec 应被生产契约校验拒绝")

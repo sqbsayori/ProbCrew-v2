@@ -217,6 +217,28 @@ def test_context_sized_message_is_allowed() -> None:
     assert payload["messages"][0]["content"] == content
 
 
+def test_stream_forwards_reasoning_and_answer_separately(monkeypatch) -> None:
+    seen: "dict[str, list[str]]" = {"reasoning": [], "delta": []}
+
+    def transport(_request, *, timeout_s, max_bytes, on_delta, on_reasoning=None):
+        assert timeout_s > 0 and max_bytes > 0
+        assert callable(on_reasoning)
+        on_reasoning("先确认条件。")
+        on_delta("最终答案。")
+
+    monkeypatch.setattr(llm, "_STREAM_TRANSPORT", transport)
+    result = llm.call_model_stream(
+        [{"role": "user", "content": "hi"}],
+        endpoint=validate_endpoint(remote_endpoint()),
+        credential="k",
+        on_delta=seen["delta"].append,
+        on_reasoning=seen["reasoning"].append,
+    )
+    assert result.ok is True
+    assert seen == {"reasoning": ["先确认条件。"], "delta": ["最终答案。"]}
+    assert result.value["text"] == "最终答案。"
+
+
 def test_stream_http_429_maps_to_quota_exceeded(monkeypatch) -> None:
     import urllib.error
 
@@ -354,6 +376,48 @@ class _FakeOpener:
 
     def open(self, request: Any, timeout: "float | None" = None) -> _FakeResponse:
         return self._response
+
+
+def test_urllib_stream_transport_parses_reasoning_content(monkeypatch: pytest.MonkeyPatch) -> None:
+    class SSEResponse:
+        status = 200
+
+        def __init__(self) -> None:
+            self.lines = [
+                'data: {"choices":[{"delta":{"reasoning_content":"先分析"}}]}\n\n'.encode('utf-8'),
+                'data: {"choices":[{"delta":{"content":"最终答案"}}]}\n\n'.encode('utf-8'),
+                b'data: [DONE]\n\n',
+            ]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def __iter__(self):
+            return iter(self.lines)
+
+    class Opener:
+        def open(self, _request, timeout=None):
+            return SSEResponse()
+
+    monkeypatch.setattr(llm.socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 443))])
+    monkeypatch.setattr(llm.urllib.request, "build_opener", lambda *a, **k: Opener())
+    request = llm.build_request(
+        [{"role": "user", "content": "hi"}],
+        endpoint=validate_endpoint(remote_endpoint()),
+        credential="sk-test",
+        stream=True,
+    )
+    reasoning: "list[str]" = []
+    answer: "list[str]" = []
+    llm._urllib_stream_transport(
+        request, timeout_s=1.0, max_bytes=1024,
+        on_delta=answer.append, on_reasoning=reasoning.append,
+    )
+    assert reasoning == ["先分析"]
+    assert answer == ["最终答案"]
 
 
 def test_response_over_the_byte_cap_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
