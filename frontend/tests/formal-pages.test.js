@@ -89,6 +89,7 @@ test('formal assistant keeps the fixed thread, composer, and keyboard-resizable 
   assert.match(chat, /agent-tool-trace__thinking-chevron/)
   assert.match(chat, /onReasoningToggle/)
   assert.match(conversation, /reasoningOpen:/)
+  assert.match(css, /\.agent-message--assistant \.agent-message__main \{[\s\S]*?width: min\(86%, 920px\);/)
   assert.match(css, /\.agent-tool-trace__ticker \{/)
   assert.match(css, /\.agent-tool-trace__thinking-details\[open\] > summary \.agent-tool-trace__thinking-chevron/)
   assert.match(js, /data-streaming-text/)

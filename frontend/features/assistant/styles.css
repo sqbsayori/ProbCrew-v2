@@ -533,6 +533,10 @@
 }
 .agent-message__avatar--user { background: var(--color-warn-wash); color: var(--color-warn); }
 .agent-message__main { display: grid; min-width: 0; max-width: min(86%, 920px); gap: var(--space-2); }
+.agent-message--assistant .agent-message__main {
+  width: min(86%, 920px);
+  max-width: min(86%, 920px);
+}
 .agent-message--user .agent-message__main { max-width: min(72%, 760px); }
 .agent-message__meta { padding-left: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .agent-message__body {
