@@ -1,9 +1,8 @@
 /** 练习页内的错题复习视图；保留 #/wrong 深链接但不再维护第二套一级页面。 */
 import { el, mount, qs } from '../../core/dom.js'
-import { navigate } from '../../core/router.js'
 import { get } from '../../core/api.js'
 import { card, table, notice, emptyState, skeleton } from '../../components/index.js'
-import { knowledgeLabel, loadKnowledgeNodes, resolveKnowledgeQuery } from '../../core/knowledge.js'
+import { knowledgeLabel } from '../../core/knowledge.js'
 
 if (!document.querySelector('link[data-wrong-style]')) {
   document.head.append(el('link', {
@@ -36,41 +35,6 @@ function redoHref(row, kc) {
   return `#/practice?${query.toString()}`
 }
 
-function filterForm() {
-  const input = el('input', {
-    class: 'practice-filter__input',
-    type: 'search',
-    list: 'practice-review-kc-options',
-    placeholder: '输入中文知识点，例如“贝叶斯”或“条件”',
-    value: state.kcQuery || '',
-  })
-  const options = el('datalist', { id: 'practice-review-kc-options' }, state.nodes.map((node) => el('option', {
-    value: node.name,
-    label: `${node.kc_id} · 第${node.chapter}章`,
-  })))
-  const form = el('form', { class: 'practice-filter' }, [
-    input,
-    options,
-    el('button', { class: 'button button--primary', type: 'submit', text: '筛选' }),
-  ])
-  form.addEventListener('submit', (event) => {
-    event.preventDefault()
-    const raw = input.value.trim()
-    if (!raw) {
-      navigate('#/practice?view=wrong')
-      return
-    }
-    const resolved = resolveKnowledgeQuery(state.nodes, raw)
-    if (!resolved.selected) {
-      state.filterError = `未找到知识点“${raw}”，请从候选名称中选择。`
-      draw()
-      return
-    }
-    navigate(`#/practice?view=wrong&kc=${encodeURIComponent(resolved.selected.kc_id)}`)
-  })
-  return form
-}
-
 function groupCard(kc, rows) {
   const body = table({
     columns: [
@@ -100,8 +64,6 @@ function draw() {
   if (!mainEl || !state) return
   mount(mainEl, el('div', { class: 'wrong-content', dataset: { block: 'practice-wrong-view' } }, [
     state.error ? notice({ message: state.error, tone: 'danger' }) : null,
-    state.filterError ? notice({ message: state.filterError, tone: 'warn' }) : null,
-    card({ title: '按知识点筛选', body: filterForm() }),
     reviewGroups(),
   ].filter(Boolean)))
 }
@@ -113,26 +75,20 @@ async function fetchWrong(kc) {
   return Array.isArray(page?.items) ? page.items : []
 }
 
-export async function renderWrongReview(route = { query: {} }, host = null) {
+export async function renderWrongReview(route = { query: {} }, host = null, nodes = []) {
   const main = host || qs('#app-main')
   if (!main) return
   const current = ++seq
   mainEl = main
   mount(main, card({ title: '正在读取错题', body: skeleton({ lines: 4 }) }))
-  let nodes = []
   let items = []
   let error = ''
-  try {
-    nodes = await loadKnowledgeNodes()
-  } catch {
-    nodes = []
-  }
   try {
     items = await fetchWrong(route.query.kc || '')
   } catch (err) {
     error = `错题加载失败：${err?.message || '未知错误'}`
   }
   if (current !== seq) return
-  state = { nodes, items, error, filterError: '', kcQuery: route.query.kc || '' }
+  state = { nodes: Array.isArray(nodes) ? nodes : [], items, error }
   draw()
 }

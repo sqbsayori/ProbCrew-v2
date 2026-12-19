@@ -130,64 +130,75 @@ function pageSubtitle(tab) {
     : '浏览课程知识依赖图，查看节点关系、相关公式、课程证据与练习入口。'
 }
 
-function knowledgeTabs({ activeTab, hrefFor }) {
-  const link = (tab, label) => el('a', {
-    class: 'page-standard-tab knowledge-tab',
-    href: hrefFor(tab),
-    'aria-current': activeTab === tab ? 'page' : null,
+function knowledgeTabs({ activeTab, onSelect }) {
+  const tab = (key, label) => el('button', {
+    class: activeTab === key ? 'button button--primary' : 'button',
+    type: 'button',
     text: label,
+    'aria-pressed': String(activeTab === key),
+    onclick: () => onSelect?.(key),
   })
-  const graph = link('graph', '知识图谱')
-  const search = link('search', '教材检索')
-  return {
-    node: el('nav', { class: 'page-standard-tabs knowledge-tabs', 'aria-label': '知识点视图' }, [graph, search]),
-    links: { graph, search },
-  }
+  return el('nav', { class: 'page-action-tabs knowledge-tabs', 'aria-label': '知识点视图' }, [
+    tab('graph', '知识图谱'),
+    tab('search', '教材检索'),
+  ])
 }
 
-function buildKnowledgeHeader({ tree, tab, feedback, tabs, onSearch }) {
-  const actions = el('div', { class: 'knowledge-head__actions' })
-  if (tree) {
-    const input = el('input', {
-      class: 'ui-input knowledge-search__input',
-      type: 'search',
-      list: 'knowledge-node-options',
-      maxlength: '64',
-      placeholder: '搜索知识点，例如“贝叶斯”或“条件概率”',
-      'aria-label': '搜索知识点',
-    })
-    const button = el('button', { class: 'button button--primary', type: 'submit', text: '查找' })
-    const form = searchBar({
-      input,
-      action: button,
-      onSubmit: (value) => onSearch?.(value),
-      className: 'knowledge-search',
-    })
-    const options = el('datalist', { id: 'knowledge-node-options' }, (tree.nodes || []).map((node) => el('option', {
-      value: node.name,
-      label: `第${node.chapter}章`,
-    })))
-    actions.append(el('div', { class: 'knowledge-head__search' }, [form, options, feedback]))
-  }
-  actions.append(tabs.node)
+function buildKnowledgeHeader({ tab }) {
   return el('header', { class: 'knowledge-head page-standard-head app-sticky-head' }, [
     el('div', { class: 'page-standard-head__copy knowledge-head__copy' }, [
       el('h1', { text: '知识点' }),
       el('p', { text: pageSubtitle(tab) }),
     ]),
-    actions,
   ])
+}
+
+function knowledgeSearchBar({ tree, kc, onSelect }) {
+  const current = (tree.nodes || []).find((node) => node.kc_id === kc)
+  const input = el('input', {
+    class: 'ui-input knowledge-search__input',
+    type: 'search',
+    list: 'knowledge-node-options',
+    maxlength: '64',
+    placeholder: '搜索知识点，例如“贝叶斯”或“条件概率”',
+    value: current?.name || '',
+    'aria-label': '搜索知识点',
+  })
+  const feedback = el('p', { class: 'knowledge-search__feedback', role: 'status', 'aria-live': 'polite', hidden: true })
+  const options = el('datalist', { id: 'knowledge-node-options' }, (tree.nodes || []).map((node) => el('option', {
+    value: node.name,
+    label: `第${node.chapter}章`,
+  })))
+  const form = searchBar({
+    input,
+    action: el('button', { class: 'button button--primary', type: 'submit', text: '查找' }),
+    className: 'knowledge-search',
+    onSubmit: (value) => {
+      const queryText = String(value || '').trim()
+      if (!queryText) {
+        setFeedback(feedback, '请输入知识点名称。', 'warn')
+        return
+      }
+      const resolved = resolveKnowledgeQuery(tree.nodes, queryText)
+      if (!resolved.selected) {
+        setFeedback(feedback, `未找到知识点“${queryText}”。`, 'warn')
+        return
+      }
+        onSelect?.(resolved.selected.kc_id)
+    },
+  })
+  return el('div', { class: 'knowledge-search-wrap' }, [form, options, feedback])
 }
 
 function loadingPage(tab, kc, mode) {
   const tabs = knowledgeTabs({
     activeTab: tab,
-    hrefFor: (target) => knowledgeHref({ tab: target, kc, mode }),
+    onSelect: (target) => navigate(knowledgeHref({ tab: target, kc, mode })),
   })
-  const feedback = el('p', { class: 'knowledge-search__feedback', role: 'status', 'aria-live': 'polite', hidden: true })
-  const header = buildKnowledgeHeader({ tree: null, tab, feedback, tabs, onSearch: () => {} })
+  const header = buildKnowledgeHeader({ tab })
   return el('section', { class: 'page-shell knowledge-page' }, [
     header,
+    tabs,
     card({ title: '正在加载知识点', body: skeleton({ lines: 4 }) }),
   ])
 }
@@ -685,7 +696,6 @@ function mountGraphWorkbench({ main, tree, graph, state, invalidKc }) {
     el('div', { class: 'knowledge-graph__zoom', role: 'group', 'aria-label': '图谱缩放' }, [zoomOut, zoomOutput, zoomIn, fitButton, resetButton]),
     el('div', { class: 'knowledge-graph__trace' }, [traceButton]),
   ])
-  const feedback = el('p', { class: 'knowledge-search__feedback', role: 'status', 'aria-live': 'polite', hidden: true })
   const graphPanel = el('section', { class: 'knowledge-graph-panel', 'aria-label': '知识点依赖图' }, [
     toolbar,
     traceStatus,
@@ -770,12 +780,6 @@ function mountGraphWorkbench({ main, tree, graph, state, invalidKc }) {
     }
   }
 
-  function syncHeaderTabs() {
-    if (!tabs?.links) return
-    tabs.links.graph.setAttribute('href', knowledgeHref({ tab: 'graph', kc: selectedId, mode }))
-    tabs.links.search.setAttribute('href', knowledgeHref({ tab: 'search', kc: selectedId, mode }))
-  }
-
   function syncToolbar() {
     fullButton.setAttribute('aria-pressed', String(mode === 'full'))
     focusButton.setAttribute('aria-pressed', String(mode === 'focus'))
@@ -783,14 +787,12 @@ function mountGraphWorkbench({ main, tree, graph, state, invalidKc }) {
     zoomOutput.textContent = `${Math.round(scale * 100)}%`
     traceButton.textContent = traceActive ? '清除错题定位' : '按错题定位'
     traceButton.disabled = traceLoading
-    syncHeaderTabs()
   }
 
   function selectNode(kcId) {
     if (!graph.byId.has(kcId)) return
     selectedId = kcId
     updateUrl()
-    setFeedback(feedback)
     renderGraph({ fit: mode === 'focus', centerId: mode === 'focus' ? null : kcId })
     syncToolbar()
     loadDetail(kcId)
@@ -901,33 +903,18 @@ function mountGraphWorkbench({ main, tree, graph, state, invalidKc }) {
 
   tabs = knowledgeTabs({
     activeTab: 'graph',
-    hrefFor: (target) => knowledgeHref({ tab: target, kc: selectedId, mode }),
+    onSelect: (target) => navigate(knowledgeHref({ tab: target, kc: selectedId, mode })),
   })
-  const header = buildKnowledgeHeader({
-    tree,
-    tab: 'graph',
-    feedback,
+  const header = buildKnowledgeHeader({ tab: 'graph' })
+  const search = knowledgeSearchBar({ tree, kc: selectedId, onSelect: selectNode })
+  const fallback = tree.live ? null : notice({ message: '课程知识目录暂不可用，当前展示示例结构；接口恢复后会加载完整图谱。', tone: 'warn' })
+  mount(main, el('section', { class: 'page-shell knowledge-page', dataset: { block: 'knowledge-workbench' } }, [
+    header,
     tabs,
-    onSearch: (raw) => {
-      const queryText = String(raw || '').trim()
-      if (!queryText) {
-        setFeedback(feedback, '请输入知识点名称。', 'warn')
-        return
-      }
-      const resolved = resolveKnowledgeQuery(tree.nodes, queryText)
-      if (!resolved.selected) {
-        setFeedback(feedback, `未找到知识点“${queryText}”。`, 'warn')
-        return
-      }
-      setFeedback(feedback)
-      selectNode(resolved.selected.kc_id)
-    },
-  })
-  const content = el('div', { class: 'knowledge-content' }, [
-    tree.live ? null : notice({ message: '课程知识目录暂不可用，当前展示示例结构；接口恢复后会加载完整图谱。', tone: 'warn' }),
+    search,
+    fallback,
     layout,
-  ].filter(Boolean))
-  mount(main, el('section', { class: 'page-shell knowledge-page', dataset: { block: 'knowledge-workbench' } }, [header, content]))
+  ].filter(Boolean)))
 
   const initialNode = selectedId ? graph.byId.get(selectedId) : null
   renderGraph({
@@ -996,33 +983,22 @@ async function paint(main, { token, tab, mode, kc }) {
   if (tab === 'search') {
     const tabs = knowledgeTabs({
       activeTab: 'search',
-      hrefFor: (target) => knowledgeHref({ tab: target, kc: selectedId, mode }),
+      onSelect: (target) => navigate(knowledgeHref({ tab: target, kc: selectedId, mode })),
     })
-    const feedback = el('p', { class: 'knowledge-search__feedback', role: 'status', 'aria-live': 'polite', hidden: true })
-    const header = buildKnowledgeHeader({
+    const header = buildKnowledgeHeader({ tab: 'search' })
+    const search = knowledgeSearchBar({
       tree,
-      tab: 'search',
-      feedback,
-      tabs,
-      onSearch: (raw) => {
-        const queryText = String(raw || '').trim()
-        if (!queryText) {
-          setFeedback(feedback, '请输入知识点名称。', 'warn')
-          return
-        }
-        const resolved = resolveKnowledgeQuery(tree.nodes, queryText)
-        if (!resolved.selected) {
-          setFeedback(feedback, `未找到知识点“${queryText}”。`, 'warn')
-          return
-        }
-        navigate(knowledgeHref({ tab: 'graph', kc: resolved.selected.kc_id, mode }))
-      },
+      kc: selectedId,
+      onSelect: (id) => navigate(knowledgeHref({ tab: 'graph', kc: id, mode })),
     })
-    const content = el('div', { class: 'knowledge-content' }, [
-      tree.live ? null : notice({ message: '课程知识目录暂不可用，当前检索仍可使用已有课程证据和公式。', tone: 'warn' }),
+    const fallback = tree.live ? null : notice({ message: '课程知识目录暂不可用，当前检索仍可使用已有课程证据和公式。', tone: 'warn' })
+    mount(main, el('section', { class: 'page-shell knowledge-page', dataset: { block: 'knowledge-search' } }, [
+      header,
+      tabs,
+      search,
+      fallback,
       renderSearchTab(tree),
-    ].filter(Boolean))
-    mount(main, el('section', { class: 'page-shell knowledge-page', dataset: { block: 'knowledge-search' } }, [header, content]))
+    ].filter(Boolean)))
     return
   }
 

@@ -482,3 +482,10 @@
 - 修改原因：错题页面已并入练习页，侧边栏和内部入口仍保留旧一级页；练习页宽度、边距和标题未与其他全高页面统一；知识点页缺少清晰标题、图谱浏览和节点完整学习信息，原有 RAG/公式/上溯内容堆叠且暴露内部编号。
 - 修改内容：移除正式及预览侧边栏“错题本”，保留 `#/wrong` 兼容重定向并把首页入口改为 `#/practice?view=wrong`；练习页和知识点页接入全高 page mode，统一 1040px 内容宽、32px 页边距和 22px 吸顶标题；练习页改为单标题 +“刷题/错题复习”双标签，错题复习只渲染页内内容并保留 `kc` 过滤；知识点页新增“知识图谱/教材检索”双标签，默认展示确定性分层的 83 节点 SVG 完整依赖图，支持全图/聚焦前后 2 层、缩放、适应画布、重置、拖动平移、节点高亮和“按错题定位”，右侧展示直接/全部前置、直接后续、相关公式、课程证据和练习入口；新增 `GET /api/knowledge/formulas?kc=` 只读接口与 `knowledge.schema.json` v1.4，更新三处公开路径计数为 42 条唯一 path / 50 个 method+path。
 - 验证：前端 `node --test frontend/tests/*.test.js` **54 passed**；后端完整回归 **563 passed / 3 failed**（3 条均为 `.venv` 缺少可选依赖 `pypdf` 的既有 `test_rag_local.py` 用例）；`scripts/verify.sh` **30 / 0 / 0**（含知识契约 64 条 examples 与 42 条 path 覆盖）。未自动截图，待人工在 1280 / 900 / 390px 验证侧边栏、练习双标签、知识点全图/聚焦、节点详情和“按错题定位”。
+
+## 2026-12-19 15:06:50 +08:00 · 案例、练习与知识点页统一为可视化页操作结构
+
+- 修改位置：`frontend/features/cases/index.js`、`frontend/features/practice/{index.js,wrong-review.js,styles.css}`、`frontend/features/knowledge/{index.js,styles.css}`、`frontend/features/wrong/styles.css`、`frontend/styles/pages.css`、`frontend/tests/{cases.test.js,formal-pages.test.js}`、`data.md`
+- 修改原因：案例库、练习页和知识点页的范围切换按钮与搜索框排布和概率可视化页不一致；练习页筛选框仍包在卡片中，错题视图也维护了第二套筛选逻辑。
+- 修改内容：新增共享 `.page-action-tabs` 两列移动端响应式按钮栏；案例库增加“课程案例 / 我的案例”两个按钮、独立搜索栏和“我的案例”显式空状态，并支持 `tab=course|mine`；练习页改为单标题 +“刷题 / 错题”按钮 + 公共知识点搜索栏，错题视图只负责错题分组内容，不再重复渲染筛选卡片；知识点页改为标题、范围按钮、知识点搜索栏和下方内容的统一顺序，保留“知识图谱 / 教材检索”功能。
+- 验证：`node --test frontend/tests/*.test.js` **54 passed**；`scripts/verify.sh` **30 / 0 / 0**。未自动截图，待人工确认三页按钮与搜索栏间距、按钮主次状态以及 1280 / 900 / 390px 下的换行布局。

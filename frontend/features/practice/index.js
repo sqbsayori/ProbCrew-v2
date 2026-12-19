@@ -16,7 +16,7 @@ import {
   normalizeHitlOptions,
   qaAvailability,
 } from './hitl.js'
-import { absorbAnswerFrame, card, table, notice, emptyState, renderAnswerResult, skeleton } from '../../components/index.js'
+import { absorbAnswerFrame, card, emptyState, notice, renderAnswerResult, searchBar, skeleton, table } from '../../components/index.js'
 import { knowledgeLabel, loadKnowledgeNodes, resolveKnowledgeQuery } from '../../core/knowledge.js'
 import { renderWrongReview } from './wrong-review.js'
 
@@ -128,7 +128,7 @@ function practiceTabHref(view, kc) {
   return `#/practice${suffix ? `?${suffix}` : ''}`
 }
 
-function practiceHeader(view, kc) {
+function practiceHeader(view) {
   const subtitle = view === 'wrong'
     ? '按知识点复习错题 · 筛选 · 重做'
     : '按知识点刷题 · 作答 · 提示 · 判定与依据'
@@ -137,60 +137,72 @@ function practiceHeader(view, kc) {
       el('h1', { text: '练习' }),
       el('p', { text: subtitle }),
     ]),
-    el('nav', { class: 'page-standard-tabs practice-tabs', 'aria-label': '练习视图' }, [
-      el('a', {
-        class: 'page-standard-tab practice-tab', href: practiceTabHref('practice', kc),
-        'aria-current': view === 'practice' ? 'page' : null, text: '刷题',
-      }),
-      el('a', {
-        class: 'page-standard-tab practice-tab', href: practiceTabHref('wrong', kc),
-        'aria-current': view === 'wrong' ? 'page' : null, text: '错题复习',
-      }),
-    ]),
   ])
 }
 
-function buildPracticeShell(view, kc, content) {
-  return el('section', { class: 'page-shell practice-page', dataset: { block: 'practice-shell' } }, [
-    practiceHeader(view, kc),
-    content,
+function practiceTabs(view, kc) {
+  const tab = (key, label) => el('button', {
+    class: view === key ? 'button button--primary' : 'button',
+    type: 'button',
+    text: label,
+    'aria-pressed': String(view === key),
+    onclick: () => navigate(practiceTabHref(key, kc)),
+  })
+  return el('nav', { class: 'page-action-tabs practice-tabs', 'aria-label': '练习视图' }, [
+    tab('practice', '刷题'),
+    tab('wrong', '错题'),
   ])
 }
 
-function buildFilter() {
+function practiceSearch(view, kc, nodes) {
+  const current = (nodes || []).find((node) => node.kc_id === kc)
   const input = el('input', {
-    class: 'practice-filter__input',
+    class: 'ui-input practice-filter__input',
     type: 'search',
     list: 'practice-kc-options',
-    placeholder: '输入中文知识点，例如“贝叶斯”或“条件”',
-    value: state.kc || '',
+    placeholder: '搜索知识点，例如“贝叶斯”或“条件”',
+    value: current?.name || '',
+    'aria-label': '按知识点检索练习',
   })
-  const options = el('datalist', { id: 'practice-kc-options' }, (state.knowledge || []).map((node) => el('option', {
+  const options = el('datalist', { id: 'practice-kc-options' }, (nodes || []).map((node) => el('option', {
     value: node.name,
-    label: `${node.kc_id} · 第${node.chapter}章`,
+    label: `第${node.chapter}章`,
   })))
-  const form = el('form', { class: 'practice-filter' }, [
+  const feedback = el('p', { class: 'practice-filter__feedback', role: 'status', 'aria-live': 'polite', hidden: true })
+  const showFeedback = (message = '') => {
+    feedback.hidden = !message
+    feedback.textContent = message
+  }
+  const form = searchBar({
     input,
-    options,
-    el('button', { class: 'button button--primary', type: 'submit', text: '筛选' }),
-  ])
-  form.addEventListener('submit', (event) => {
-    event.preventDefault()
-    const next = new URLSearchParams()
-    const raw = input.value.trim()
-    const resolved = resolveKnowledgeQuery(state.knowledge || [], raw)
-    if (raw && !resolved.selected) {
-      state.filterError = `未找到知识点“${raw}”，请从候选名称中选择。`
-      draw()
-      return
-    }
-    const kc = resolved.selected?.kc_id || ''
-    if (kc) next.set('kc', kc)
-    if (state.selected) next.set('item', problemId(state.selected))
-    if (state.view === 'wrong') next.set('view', 'wrong')
-    navigate(`#/practice?${next.toString()}`)
+    action: el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
+    className: 'practice-search',
+    onSubmit: (value) => {
+      const raw = String(value || '').trim()
+      if (!raw) {
+        showFeedback()
+        navigate(practiceTabHref(view, ''))
+        return
+      }
+      const resolved = resolveKnowledgeQuery(nodes || [], raw)
+      if (!resolved.selected) {
+        showFeedback(`未找到知识点“${raw}”，请从候选名称中选择。`)
+        return
+      }
+      showFeedback()
+      navigate(practiceTabHref(view, resolved.selected.kc_id))
+    },
   })
-  return el('div', {}, [form, state.filterError ? notice({ message: state.filterError, tone: 'warn' }) : null].filter(Boolean))
+  return el('div', { class: 'practice-search-wrap' }, [form, options, feedback])
+}
+
+function buildPracticeShell(view, kc, nodes, content) {
+  return el('section', { class: 'page-shell practice-page', dataset: { block: 'practice-shell' } }, [
+    practiceHeader(view),
+    practiceTabs(view, kc),
+    practiceSearch(view, kc, nodes),
+    content,
+  ])
 }
 
 function buildProblemList() {
@@ -678,7 +690,6 @@ function buildPracticeContent(current) {
   ])
   return el('div', { class: 'practice-content', dataset: { block: 'practice-content' } }, [
     ...notices,
-    card({ title: '按知识点筛选', body: buildFilter() }),
     el('div', { class: 'practice-layout' }, [
       card({ title: '题目列表', body: buildProblemList() }),
       el('div', { class: 'practice-workspace' }, [
@@ -761,17 +772,18 @@ export async function renderPractice(route = { query: {} }) {
   const kc = String(route.query.kc || '')
   const seq = ++renderSeq
   if (activeChatAbort) { activeChatAbort.abort(); activeChatAbort = null }
+  const knowledge = await loadKnowledgeNodes().catch(() => [])
+  if (seq !== renderSeq) return
   const contentHost = el('div', { class: 'practice-content-host', dataset: { practiceContent: '' } })
-  mount(main, buildPracticeShell(view, kc, contentHost))
+  mount(main, buildPracticeShell(view, kc, knowledge, contentHost))
   if (view === 'wrong') {
-    await renderWrongReview(route, contentHost)
+    await renderWrongReview(route, contentHost, knowledge)
     return
   }
   mainEl = contentHost
   mount(contentHost, buildLoading())
 
   let problems = FALLBACK_PROBLEMS
-  let knowledge = []
   let backendUnavailable = false
   let noticeText = '题库接口尚未就绪（属 W2 · 后端与数据）；当前显示契约示例，接口接通后自动加载真实题目。'
   try {
@@ -782,19 +794,12 @@ export async function renderPractice(route = { query: {} }) {
     backendUnavailable = true
     noticeText = fallbackMessage(error)
   }
-  try {
-    knowledge = await loadKnowledgeNodes()
-  } catch {
-    knowledge = []
-  }
-
   if (seq !== renderSeq) return
   if (activeChatAbort) { activeChatAbort.abort(); activeChatAbort = null }
   state = {
     kc: route.query.kc || '',
     view: 'practice',
     knowledge,
-    filterError: '',
     problems,
     selected: chooseProblem(problems, route.query.item),
     answer: '',

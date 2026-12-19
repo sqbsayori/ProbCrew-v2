@@ -4,8 +4,9 @@
 .practice-content,
 .wrong-content { display: grid; min-width: 0; gap: var(--space-5); }
 .practice-layout { display: grid; grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.25fr); gap: var(--space-4); align-items: start; }
-.practice-filter { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.practice-filter__input { flex: 1 1 220px; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.practice-search-wrap { display: grid; min-width: 0; gap: var(--space-1); }
+.practice-filter__feedback { margin: 0; color: var(--color-warn); font-size: var(--font-size-caption); }
+.practice-filter__feedback[hidden] { display: none; }
 .practice-problem-link { color: var(--color-primary); text-decoration: none; }
 .practice-problem-link:hover { text-decoration: underline; }
 .practice-problem { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -13,7 +14,7 @@
 .practice-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .practice-badge { display: inline-flex; align-items: center; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface-muted); }
 .practice-answer { width: 100%; min-height: 8rem; box-sizing: border-box; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; resize: vertical; }
-.practice-answer:focus, .practice-filter__input:focus { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.practice-answer:focus { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .practice-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .practice-hints { display: flex; flex-direction: column; gap: var(--space-2); }
 .practice-hint { margin: 0; padding: var(--space-3); border: 1px solid var(--color-border); border-left: 3px solid var(--color-primary); border-radius: var(--radius-sm); background: var(--color-surface-muted); white-space: pre-wrap; }
