@@ -14,6 +14,7 @@ from app.tools.agent import ToolContext, ToolPayload, ToolSpec, canonical_char_c
 
 KC_ID_PATTERN = re.compile(r"^kc_[a-z0-9_]+$")
 CASE_ID_PATTERN = re.compile(r"^case_[a-z0-9_]+$")
+DISTRIBUTION_IDS = tuple(str(item["id"]) for item in visualization.DISTRIBUTIONS)
 
 
 class _Input(BaseModel):
@@ -80,10 +81,23 @@ class VisualizationCatalogInput(_Input):
     scope: Literal["auto", "standard", "mine"] = "auto"
     query: str = Field(default="", max_length=200)
     kind: str = Field(default="", max_length=64)
-    distribution: str = Field(default="", max_length=64)
+    distribution: str = Field(
+        default="",
+        max_length=64,
+        description="分布规范 id；为空表示不按分布过滤。例如 t 分布使用 student_t，不使用 t。",
+        json_schema_extra={"enum": ["", *DISTRIBUTION_IDS]},
+    )
     kc_id: "str | None" = Field(default=None, max_length=64)
     asset_id: "str | None" = Field(default=None, max_length=128)
     limit: int = Field(default=5, ge=1, le=5)
+
+    @field_validator("distribution")
+    @classmethod
+    def _canonicalize_distribution(cls, value: str) -> str:
+        canonical = visualization.canonical_distribution_id(value)
+        if canonical and canonical not in DISTRIBUTION_IDS:
+            raise ValueError("distribution 不在规范分布白名单内")
+        return canonical
 
     @field_validator("kc_id")
     @classmethod
@@ -91,6 +105,137 @@ class VisualizationCatalogInput(_Input):
         if value is not None and not KC_ID_PATTERN.fullmatch(value):
             raise ValueError("kc_id 格式不正确")
         return value
+
+
+class _Output(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class WeakSummaryOutput(_Output):
+    available: bool
+    note: str = Field(max_length=120)
+
+
+class MasteryTopicOutput(_Output):
+    topic: str = Field(max_length=64)
+    attempts: int | None = None
+    correct: int | None = None
+    accuracy: float = Field(ge=0.0, le=1.0)
+    updated_at: float | None = None
+
+
+class MasteryOutput(_Output):
+    topics: "list[MasteryTopicOutput]"
+    truncated: bool
+
+
+class WrongQuestionOutput(_Output):
+    item_id: str = Field(max_length=96)
+    kc_ids: "list[str]" = Field(max_length=20)
+    created_at: float | None
+    hint_used_total: int | None
+    stem: str = Field(max_length=120)
+    wrong_count: int | None = None
+
+
+class WrongQuestionsOutput(_Output):
+    items: "list[WrongQuestionOutput]"
+    truncated: bool
+
+
+class EmptyJourneyOutput(_Output):
+    status: Literal["empty"]
+    journey: None
+    reason: Literal["journey_not_available_until_b7"]
+
+
+class EmptySummaryOutput(_Output):
+    status: Literal["empty"]
+    summary: None
+    reason: Literal["summary_not_available_until_b4"]
+
+
+class LearningSnapshotOutput(_Output):
+    scope: Literal["all", "current"]
+    total_attempts: int = Field(ge=0)
+    profile_status: Literal["unavailable_until_b4"]
+    weak: WeakSummaryOutput
+    mastery: MasteryOutput | None = None
+    wrong_questions: WrongQuestionsOutput | None = None
+    journey: EmptyJourneyOutput | None = None
+    recent_summary: EmptySummaryOutput | None = None
+
+
+class CaseCatalogItemOutput(_Output):
+    case_id: str = Field(max_length=64)
+    title: str = Field(max_length=500)
+    display_label: str = Field(max_length=500)
+    hook_question: str = Field(max_length=500)
+    summary: str = Field(max_length=240)
+    difficulty: Literal["intro", "intermediate", "advanced"]
+    estimated_minutes: int = Field(ge=0)
+    concept_ids: "list[str]" = Field(max_length=50)
+
+
+class CaseCatalogOutput(_Output):
+    status: Literal["ok", "empty"]
+    scope: Literal["teacher", "auto", "personal"]
+    warnings: "list[str]"
+    items: "list[CaseCatalogItemOutput]" = Field(max_length=5)
+    truncated: bool
+
+
+class CaseStepTitleOutput(_Output):
+    step_id: str = Field(max_length=64)
+    title: str = Field(max_length=200)
+
+
+class CaseBrowseStateOutput(_Output):
+    current_step_id: "str | None"
+    visited_step_ids: "list[str]" = Field(max_length=20)
+
+
+class GetCaseOutput(_Output):
+    case_id: str = Field(max_length=64)
+    title: str = Field(max_length=500)
+    display_label: str = Field(max_length=500)
+    hook_question: str = Field(max_length=500)
+    summary: str = Field(max_length=300)
+    difficulty: Literal["intro", "intermediate", "advanced"]
+    estimated_minutes: int = Field(ge=0)
+    concept_ids: "list[str]" = Field(max_length=8)
+    prerequisite_ids: "list[str]" = Field(max_length=8)
+    learning_goal: str = Field(max_length=300)
+    learning_objectives: "list[str]" = Field(max_length=5)
+    real_world_context: str = Field(max_length=400)
+    assumptions: "list[str]" = Field(max_length=5)
+    problem: str = Field(max_length=300)
+    formula_ids: "list[str]"
+    step_titles: "list[CaseStepTitleOutput]"
+    conclusion: str = Field(max_length=300)
+    source_status: str = Field(max_length=100)
+    browse_state: CaseBrowseStateOutput
+    checkpoint_count: int = Field(ge=0)
+
+
+class VisualizationCatalogItemOutput(_Output):
+    asset_id: str = Field(max_length=128)
+    source: Literal["builtin", "personal"]
+    title: str = Field(max_length=500)
+    summary: str = Field(max_length=200)
+    kind: str = Field(max_length=100)
+    distribution_ids: "list[str]"
+    kc_ids: "list[str]"
+    tags: "list[str]"
+    match_reason: str = Field(max_length=200)
+
+
+class VisualizationCatalogOutput(_Output):
+    status: Literal["ok", "empty", "personal_assets_disabled"]
+    personal_status: Literal["not_requested", "ok", "personal_assets_disabled"]
+    items: "list[VisualizationCatalogItemOutput]" = Field(max_length=5)
+    truncated: bool
+    available_standard_kcs: "list[str] | None" = None
 
 
 _CATALOG_FILLERS = (
@@ -386,8 +531,16 @@ def get_case(ctx: ToolContext, args: GetCaseInput) -> ToolPayload:
 
 def query_visualization_catalog(ctx: ToolContext, args: VisualizationCatalogInput) -> ToolPayload:
     conn = _connection(ctx)
+    explicit_distribution = bool(args.distribution)
     distribution = args.distribution or _distribution_id(args.query)
-    kc_id = args.kc_id or _kc_id(args.query, ctx.page_context, [])
+    if args.kc_id:
+        kc_id = args.kc_id
+    elif explicit_distribution or distribution:
+        # 查询里已经出现具体分布（如 t 分布）时，不再同时叠加整句推断出的
+        # 另一个知识点过滤，否则“贝叶斯公式 + t 分布的图”会被两个硬条件交集成空。
+        kc_id = ""
+    else:
+        kc_id = _kc_id(args.query, ctx.page_context, [])
     query_text = "" if distribution or kc_id else _clean_catalog_query(args.query)
     result = visualization.query_visualization_catalog(
         conn,
@@ -486,16 +639,76 @@ def _bounded_case_model(model: "dict[str, Any]", max_chars: int) -> "dict[str, A
 
 
 LEARNING_TOOL_SPECS = (
-    ToolSpec("get_learning_snapshot", LearningSnapshotInput, get_learning_snapshot, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
-    ToolSpec("query_case_catalog", CaseCatalogInput, query_case_catalog, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
-    ToolSpec("get_case", GetCaseInput, get_case, timeout_seconds=3.0, max_model_context_chars=3000, requires_connection=True),
-    ToolSpec("query_visualization_catalog", VisualizationCatalogInput, query_visualization_catalog, timeout_seconds=3.0, max_model_context_chars=1500, requires_connection=True),
+    ToolSpec(
+        "get_learning_snapshot",
+        LearningSnapshotInput,
+        get_learning_snapshot,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="读取当前用户的掌握度、错题和学情摘要",
+        use_when="询问薄弱点、进度、错题或学习计划",
+        avoid="不要在课程事实问题上代替教材证据",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="LearningSnapshot",
+        output_model=LearningSnapshotOutput,
+    ),
+    ToolSpec(
+        "query_case_catalog",
+        CaseCatalogInput,
+        query_case_catalog,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="查询教师案例摘要",
+        use_when="用户需要案例列表或案例主题",
+        avoid="目录没有返回 case_id 时不得编造",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CaseCatalogResult",
+        output_model=CaseCatalogOutput,
+    ),
+    ToolSpec(
+        "get_case",
+        GetCaseInput,
+        get_case,
+        timeout_seconds=3.0,
+        max_model_context_chars=3000,
+        requires_connection=True,
+        description="读取一个已知 case_id 的案例摘要和步骤",
+        use_when="目录唯一命中且用户要求打开详情",
+        avoid="不得使用未由目录返回的 case_id",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="CaseSpec",
+        output_model=GetCaseOutput,
+    ),
+    ToolSpec(
+        "query_visualization_catalog",
+        VisualizationCatalogInput,
+        query_visualization_catalog,
+        timeout_seconds=3.0,
+        max_model_context_chars=1500,
+        requires_connection=True,
+        description="查询标准或个人可视化资源",
+        use_when="用户需要分布图、交互可视化或个人资产；根据错题推荐时使用薄弱知识点",
+        avoid="参数以 input_schema 为准：distribution 必须用规范 id（如 student_t，不能写 t）；不要同时传冲突的 distribution 与 kc_id；empty 时结合 available_standard_kcs 重查",
+        scope="read_only",
+        evidence_policy="none",
+        output_kind="VisualizationCatalogResult",
+        output_model=VisualizationCatalogOutput,
+    ),
 )
 
 __all__ = [
     "CaseCatalogInput",
+    "CaseCatalogOutput",
     "GetCaseInput",
+    "GetCaseOutput",
     "LEARNING_TOOL_SPECS",
     "LearningSnapshotInput",
+    "LearningSnapshotOutput",
     "VisualizationCatalogInput",
+    "VisualizationCatalogOutput",
 ]

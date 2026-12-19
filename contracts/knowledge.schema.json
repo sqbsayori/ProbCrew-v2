@@ -2,8 +2,8 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://probcrew.local/contracts/knowledge.schema.json",
   "title": "知识点与公式（Knowledge · API 视图）",
-  "description": "知识页三个端点的响应形状：知识点 DAG、精确公式检索和课程证据 RAG 检索。证据检索不调用模型，命中项包含可核对的 cite_id、来源、许可和正文摘录。",
-  "version": "v1.3",
+  "description": "知识页四个只读端点的响应形状：知识点 DAG、精确公式检索、按知识点读取公式和课程证据 RAG 检索。证据检索不调用模型，命中项包含可核对的 cite_id、来源、许可和正文摘录。",
+  "version": "v1.4",
   "oneOf": [
     {
       "title": "知识点树（GET /api/knowledge/tree）",
@@ -48,6 +48,10 @@
       "$ref": "content.schema.json#/definitions/formulaEntry"
     },
     {
+      "title": "按知识点读取公式（GET /api/knowledge/formulas）",
+      "$ref": "#/definitions/knowledgeFormulasResponse"
+    },
+    {
       "title": "课程证据检索结果（GET /api/knowledge/search）",
       "$ref": "#/definitions/knowledgeSearchResponse"
     }
@@ -75,6 +79,33 @@
         "kc": {
           "$ref": "#/definitions/kcId",
           "description": "可选知识点筛选。"
+        }
+      }
+    },
+    "knowledgeFormulasQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kc"],
+      "description": "GET /api/knowledge/formulas 的查询参数形状，不是请求体。",
+      "properties": {
+        "kc": {
+          "$ref": "#/definitions/kcId",
+          "description": "要读取关联公式的知识点 ID。"
+        }
+      }
+    },
+    "knowledgeFormulasResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kc_id", "count", "items"],
+      "description": "按知识点汇总的公式条目；items 按 fm_id 稳定排序，未知知识点由 404 not_found 承担。",
+      "properties": {
+        "kc_id": {"$ref": "#/definitions/kcId"},
+        "count": {"type": "integer", "minimum": 0},
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {"$ref": "content.schema.json#/definitions/formulaEntry"}
         }
       }
     },
@@ -152,17 +183,31 @@
         "not_found": "未命中返回 404 not_found，不增加 null 响应分支"
       },
       {
+        "path": "GET /api/knowledge/formulas",
+        "definition": "#/definitions/knowledgeFormulasQuery",
+        "response": "#/definitions/knowledgeFormulasResponse",
+        "not_found": "未知知识点返回 404 not_found；已知知识点没有公式时返回空 items"
+      },
+      {
         "path": "GET /api/knowledge/search",
         "definition": "#/definitions/knowledgeSearchQuery",
         "response": "#/definitions/knowledgeSearchResponse",
         "not_found": "无证据不是 HTTP 错误；返回 status=empty，语料不可用返回 unavailable"
       }
     ],
-    "not_covered": "GET /api/knowledge/tree 无查询参数；分页参数归 pagination.schema.json。"
+    "not_covered": "GET /api/knowledge/tree 无查询参数；GET /api/knowledge/formulas 的查询参数由 knowledgeFormulasQuery 约束；分页参数归 pagination.schema.json。"
   },
   "x-changelog": {
     "description": "契约变更记录；历史由 git log 承担。",
     "entries": [
+      {
+        "version": "v1.4",
+        "date": "2026-12-19",
+        "type": "兼容增量",
+        "change": "新增 GET /api/knowledge/formulas 查询参数与响应定义",
+        "why": "知识点图谱节点详情需要按稳定 kc_id 一次读取全部关联公式，避免前端猜测或复制公式资产。",
+        "compat": "现有 tree/formula/search 形状不变；新增一个只读 path，未知知识点返回 404 not_found。"
+      },
       {
         "version": "v1.2",
         "date": "2026-11-21",
@@ -242,6 +287,19 @@
         "kc_conditional_prob"
       ],
       "conditions": "P(B)>0，且 {A_i} 构成完备事件组时使用全概率形式。"
+    },
+    {
+      "kc_id": "kc_bayes",
+      "count": 1,
+      "items": [
+        {
+          "fm_id": "fm_bayes",
+          "name": "贝叶斯公式",
+          "latex": "P(A|B)=\\frac{P(B|A)P(A)}{P(B)}",
+          "kc_ids": ["kc_bayes", "kc_conditional_prob"],
+          "conditions": "P(B)>0，且 {A_i} 构成完备事件组时使用全概率形式。"
+        }
+      ]
     },
     {
       "query": "协方差为零时随机变量和差的方差",

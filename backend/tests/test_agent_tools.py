@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import db
 from app.identity import users
@@ -22,6 +22,7 @@ from app.tools.agent import (
     ToolContext,
     ToolPayload,
     ToolSpec,
+    compact_json_schema,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,11 @@ SCHEMA = json.loads((ROOT / "contracts" / "assistant.schema.json").read_text(enc
 class DemoInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str
+
+
+class DemoOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=20)
 
 
 def _noop_audit(*_: object, **__: object) -> None:
@@ -50,6 +56,22 @@ def test_enabled_tools_are_a_contract_subset(registry: AgentToolRegistry) -> Non
     policy = SCHEMA["x-tool-policy"]
     assert policy["turn_max_model_context_chars"] == 3000
     assert policy["tools"]["search_course_evidence"]["max_k"] == 5
+
+
+def test_compact_json_schema_preserves_nested_structures_for_future_tools() -> None:
+    class NestedOptions(BaseModel):
+        mode: str
+
+    class NestedInput(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        options: NestedOptions
+
+    schema = compact_json_schema(NestedInput)
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == ["options"]
+    assert "title" not in schema
+    assert "NestedOptions" in schema.get("$defs", {})
+    assert schema["properties"]["options"].get("$ref") == "#/$defs/NestedOptions"
 
 
 def test_registry_rejects_duplicate_and_invalid_names() -> None:
@@ -77,6 +99,35 @@ def test_execute_rejects_unknown_invalid_and_bad_context() -> None:
     assert registry.execute('call_3', 'echo', {'text': 'x'}, ToolContext('')).error_code == 'invalid_context'
     missing_db = registry.execute('call_4', 'needs_db', {'text': 'x'}, ctx)
     assert missing_db.status == 'rejected' and missing_db.error_code == 'invalid_context'
+
+
+def test_execute_validates_model_view_against_output_model() -> None:
+    registry = AgentToolRegistry(audit_sink=_noop_audit)
+    registry.register(ToolSpec(
+        'echo', DemoInput,
+        lambda _ctx, args: ToolPayload({'raw': args.text}, {'text': args.text}),
+        output_model=DemoOutput,
+    ))
+    ok = registry.execute('call_output_ok', 'echo', {'text': 'visible'}, ToolContext('usr_test'))
+    assert ok.status == 'ok' and ok.observation is not None
+    assert ok.observation.data == {'text': 'visible'}
+
+    registry.register(ToolSpec(
+        'bad_output', DemoInput,
+        lambda _ctx, _args: ToolPayload({'raw': 'secret'}, {'unexpected': 'text', 'extra': True}),
+        output_model=DemoOutput,
+    ))
+    failed = registry.execute('call_output_bad', 'bad_output', {'text': 'visible'}, ToolContext('usr_test'))
+    assert failed.status == 'failed' and failed.error_code == 'internal_error'
+    assert failed.observation is None and failed.raw_result is None
+
+    registry.register(ToolSpec(
+        'too_long_output', DemoInput,
+        lambda _ctx, _args: ToolPayload({}, {'text': 'x' * 21}),
+        output_model=DemoOutput,
+    ))
+    oversized = registry.execute('call_output_long', 'too_long_output', {'text': 'visible'}, ToolContext('usr_test'))
+    assert oversized.status == 'failed' and oversized.error_code == 'internal_error'
 
 
 def test_execute_separates_raw_and_model_view() -> None:
@@ -361,6 +412,25 @@ def test_catalog_tools_normalize_natural_language_queries(
     )
     assert case_result.status == 'ok' and case_result.observation is not None
     assert case_result.observation.data['items'][0]['case_id'] == 'case_bayes_screening'
+
+
+def test_visualization_query_handles_t_distribution_aliases_without_conflicting_kc(
+    registry: AgentToolRegistry, learning_context
+) -> None:
+    conn, first, _ = learning_context
+    ctx = ToolContext(first, {'route': '#/assistant'}, conn)
+    natural = registry.execute(
+        'call_viz_t_natural', 'query_visualization_catalog',
+        {'scope': 'auto', 'query': '介绍一下贝叶斯公式，还有t分布的图', 'limit': 3}, ctx,
+    )
+    assert natural.status == 'ok' and natural.observation is not None
+    assert [item['asset_id'] for item in natural.observation.data['items']] == ['vizstd_student_t']
+    alias = registry.execute(
+        'call_viz_t_alias', 'query_visualization_catalog',
+        {'scope': 'standard', 'distribution': 't'}, ctx,
+    )
+    assert alias.status == 'ok' and alias.observation is not None
+    assert alias.observation.data['items'][0]['asset_id'] == 'vizstd_student_t'
 
 
 def test_case_and_visualization_tools_return_bounded_summaries(

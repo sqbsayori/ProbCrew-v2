@@ -3,7 +3,7 @@ import { el, mount, qs } from '../../core/dom.js'
 import { register } from '../../core/router.js'
 import { get, stream } from '../../core/api.js'
 import { endpoint, modelKey, user } from '../../core/auth.js'
-import { agentMessage } from '../../components/agent-chat.js'
+import { agentMessage, reasoningPreviewLines } from '../../components/agent-chat.js'
 import { emptyState } from '../../components/index.js'
 import { qaAvailability } from '../../core/model.js'
 import {
@@ -68,11 +68,17 @@ async function fetchAssistantMode() {
   }
 }
 
-function phaseLabel(phase) {
+function phaseLabel(phase, state = null) {
+  if (phase === 'generating') {
+    if (state?.reasoning?.status === 'thinking') return '正在思考…'
+    if (Array.isArray(state?.trace) && state.trace.some((item) => item?.status === 'running')) return '正在调用工具…'
+    if (state?.answer?.streaming) return '正在生成回答…'
+    return '正在整理回答…'
+  }
   return {
     idle: '尚未提问',
     searching: '正在检索课程结果…',
-    generating: '正在用工具结果生成回答…',
+    generating: '正在生成回答…',
     ok: '回答完成',
     evidence_only: '仅工具结果模式',
     partial: '部分完成：请查看缺失项',
@@ -94,6 +100,9 @@ export function renderAssistant() {
   let controller = null
   let runSeq = 0
   let streamPaintTimer = null
+  let reasoningPaintTimer = null
+  let reasoningScrollTimer = null
+  let reasoningScrollFrame = null
   const initialWorkspace = loadWorkspaceState(user()?.user_id)
   let workspaceTabs = initialWorkspace.tabs
   let activeWorkspaceTabId = initialWorkspace.activeTabId
@@ -289,11 +298,36 @@ export function renderAssistant() {
     if (event.key === 'End') { event.preventDefault(); setPanelWidth(PANEL_WIDTH_MAX) }
   })
 
+  const clearReasoningAnimation = () => {
+    if (reasoningScrollFrame !== null) {
+      cancelAnimationFrame(reasoningScrollFrame)
+      reasoningScrollFrame = null
+    }
+    if (reasoningScrollTimer !== null) {
+      clearTimeout(reasoningScrollTimer)
+      reasoningScrollTimer = null
+    }
+    const ticker = qs('[data-reasoning-ticker]', answer)
+    const track = qs('[data-reasoning-track]', answer)
+    if (ticker) ticker.classList.remove('is-scrolling')
+    if (track) {
+      while (track.children.length > 2) track.firstElementChild?.remove()
+      track.style.transition = 'none'
+      window.requestAnimationFrame(() => {
+        if (track.isConnected) track.style.transition = ''
+      })
+    }
+  }
   const clearStreamPaint = () => {
     if (streamPaintTimer !== null) {
       clearTimeout(streamPaintTimer)
       streamPaintTimer = null
     }
+    if (reasoningPaintTimer !== null) {
+      clearTimeout(reasoningPaintTimer)
+      reasoningPaintTimer = null
+    }
+    clearReasoningAnimation()
   }
   const paintStreamingText = (token) => {
     if (token !== runSeq || !state.answer.streaming) return
@@ -313,27 +347,97 @@ export function renderAssistant() {
       paintStreamingText(token)
     }, 100)
   }
+  const reasoningLine = (text) => el('span', { class: 'agent-tool-trace__ticker-line', text })
+  const readTickerLines = (ticker) => {
+    try {
+      const parsed = JSON.parse(ticker?.dataset?.lines || '[]')
+      return Array.isArray(parsed) ? parsed.map((line) => String(line)) : []
+    } catch {
+      return []
+    }
+  }
+  const paintReasoningTicker = (token) => {
+    if (token !== runSeq) return
+    const ticker = qs('[data-reasoning-ticker]', answer)
+    const track = qs('[data-reasoning-track]', answer)
+    if (!ticker || !track) return
+    const lines = reasoningPreviewLines(state.reasoning?.text || '')
+    if (!lines.length) return
+    ticker.hidden = false
+    const previous = readTickerLines(ticker)
+    if (previous.length === lines.length && previous.every((line, index) => line === lines[index])) return
+    clearReasoningAnimation()
+    const current = [...track.children].map((node) => node.textContent)
+    const needsScroll = previous.length === 2
+      && lines.length === 2
+      && previous[1] === lines[0]
+      && current.length === 2
+      && current[0] === previous[0]
+      && current[1] === previous[1]
+    if (needsScroll) {
+      track.append(reasoningLine(lines[1]))
+      reasoningScrollFrame = window.requestAnimationFrame(() => {
+        reasoningScrollFrame = null
+        ticker.classList.add('is-scrolling')
+        reasoningScrollTimer = setTimeout(() => {
+          reasoningScrollTimer = null
+          while (track.children.length > 2) track.firstElementChild?.remove()
+          ticker.classList.remove('is-scrolling')
+          track.style.transition = 'none'
+          window.requestAnimationFrame(() => {
+            if (track.isConnected) track.style.transition = ''
+          })
+        }, 220)
+      })
+    } else {
+      mount(track, ...lines.map(reasoningLine))
+      ticker.classList.remove('is-scrolling')
+      track.style.transition = ''
+    }
+    ticker.dataset.lines = JSON.stringify(lines)
+  }
+  const scheduleReasoningPaint = (token) => {
+    if (reasoningPaintTimer !== null) return
+    reasoningPaintTimer = setTimeout(() => {
+      reasoningPaintTimer = null
+      paintReasoningTicker(token)
+    }, 80)
+  }
   const draw = () => {
     const busy = state.phase === 'searching' || state.phase === 'generating'
     submit.disabled = busy
     status.dataset.assistantState = state.phase
     statusSpinner.hidden = !busy
     status.setAttribute('aria-busy', String(busy))
-    statusText.textContent = phaseLabel(state.phase)
+    statusText.textContent = phaseLabel(state.phase, state)
     modelName.textContent = endpoint()?.model || '未配置模型'
     const active = state.phase !== 'idle'
+    const showReasoning = Boolean(readUiPreferences().showReasoning)
     const completedHistory = active && history.at(-1)?.query === state.query ? history.slice(0, -1) : history
     const renderedHistory = historyView(completedHistory, {
       onOpenEvidence: openEvidence,
       onOpenArtifact: openArtifactFromItem,
+      showReasoning,
     })
     mount(historySlot, ...(renderedHistory ? [renderedHistory] : []))
     mount(userSlot, ...(active && state.query
       ? [agentMessage({ role: 'user', children: [el('p', { text: state.query })] })]
       : []))
+    const handleProcessToggle = (open) => {
+      if (state.processOpen === open) return
+      state.processOpen = open
+      state.processTouched = true
+    }
+    const handleReasoningToggle = (open) => {
+      if (!state.reasoning || state.reasoning.open === open) return
+      state.reasoning = { ...state.reasoning, open }
+    }
     const turn = renderAssistantTurn(state, {
       onOpenEvidence: openEvidence,
       onOpenArtifact: openArtifactFromItem,
+      onProcessToggle: handleProcessToggle,
+      onReasoningToggle: handleReasoningToggle,
+      showReasoning,
     })
     const intro = !active && !history.length
       ? emptyState({
@@ -411,6 +515,8 @@ export function renderAssistant() {
       artifacts: state.artifacts,
       trace: state.trace,
       plan: state.plan,
+      plans: state.plans,
+      reasoning: state.reasoning,
       contextUsage: state.contextUsage,
       modelStatus: state.modelStatus,
       modelError: state.modelError,
@@ -450,6 +556,8 @@ export function renderAssistant() {
       artifacts: state.artifacts,
       trace: state.trace,
       plan: state.plan,
+      plans: state.plans,
+      reasoning: state.reasoning,
       contextUsage: state.contextUsage,
       modelStatus: state.modelStatus,
       modelError: state.modelError,
@@ -465,6 +573,8 @@ export function renderAssistant() {
     clearStreamPaint()
     controller = new AbortController()
     state = { ...createState(), phase: 'searching', query }
+    state.processOpen = true
+    state.processTouched = false
     draw()
     const available = qaAvailability(endpoint(), modelKey())
     try {
@@ -474,18 +584,55 @@ export function renderAssistant() {
         message: query,
         page_context: { route: '#/assistant' },
         endpoint: available.available ? endpoint() : null,
+        show_reasoning: Boolean(readUiPreferences().showReasoning),
       }, {
         signal: controller.signal,
         modelKey: available.available,
         onFrame: (frame) => {
           if (token !== runSeq) return
+          const node = String(frame.payload?.node || '')
+          const reasoningNode = node === 'reasoning'
+          const wasStreaming = state.answer.streaming
           recordFrame(state, frame)
+          if (reasoningNode && frame.type === 'node.start') {
+            state.phase = 'generating'
+            if (!state.processTouched) state.processOpen = true
+            draw()
+            return
+          }
+          if (reasoningNode && frame.type === 'node.delta') {
+            state.phase = 'generating'
+            if (!qs('[data-reasoning-ticker]', answer)) {
+              if (!state.processTouched) state.processOpen = true
+              draw()
+            }
+            scheduleReasoningPaint(token)
+            return
+          }
+          if (reasoningNode && frame.type === 'node.end') {
+            state.phase = 'generating'
+            state.processOpen = false
+            state.processTouched = true
+            clearStreamPaint()
+            draw()
+            return
+          }
+          if (['plan', 'tool.call', 'tool.result'].includes(frame.type) && !state.processTouched) {
+            state.processOpen = true
+          }
           if (['plan', 'tool.call', 'tool.result', 'node.delta'].includes(frame.type)) state.phase = 'generating'
           if (frame.type === 'node.delta') {
+            if (state.reasoning?.status === 'thinking') {
+              state.reasoning = { ...state.reasoning, status: 'done', open: false }
+            }
+            if (!wasStreaming) {
+              if (!state.processTouched) state.processOpen = false
+              draw()
+            }
             scheduleStreamingPaint(token)
-          } else {
-            draw()
+            return
           }
+          draw()
         },
       })
       if (token !== runSeq) return

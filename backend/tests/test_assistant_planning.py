@@ -5,9 +5,11 @@ import asyncio
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from app.core.config import load_settings
 from app.graph.agent_tools import build_agent_tool_registry
+from app.graph.agent_tools.learning import VisualizationCatalogInput
 from app.graph.assistant_planner import (
     DeterministicPlannerAdapter,
     ModelPlannerAdapter,
@@ -23,9 +25,11 @@ from app.graph.assistant_planner import (
 from app.graph.assistant_planning import (
     conversation_signals,
     detect_intent_candidates,
+    infer_kc_id,
     intent_names,
     merge_observations,
 )
+from app.tools.agent import compact_json_schema
 from app.graph.assistant_task import (
     MAX_REPLANS,
     GoalAttempt,
@@ -101,6 +105,7 @@ def _obs(tool, *, status="ok", count=None, refs=(), call_id=None, arguments=None
 
 
 def _request(message, *, plan=None, observations=None, hints=None, registry=None, signals=None, page_context=None):
+    tool_registry = registry or build_agent_tool_registry()
     return PlanRequest(
         message=message,
         history=[],
@@ -109,7 +114,8 @@ def _request(message, *, plan=None, observations=None, hints=None, registry=None
         signals=signals or {},
         task_plan=plan or TaskPlan(),
         observations=observations or {},
-        available_tools=tuple(registry.names()) if registry is not None else tuple(build_agent_tool_registry().names()),
+        available_tools=tuple(tool_registry.names()),
+        tool_contracts=tuple(tool_registry.contract_cards()),
         remaining_tool_calls=3,
         remaining_planner_calls=2,
     )
@@ -350,6 +356,35 @@ def test_deterministic_adapter_retries_visualization_by_weak_kc() -> None:
     assert outcome.decision.tool_calls[0].arguments == {"scope": "standard", "kc_id": "kc_bayes_formula", "limit": 3}
 
 
+def test_infer_kc_id_compacts_t_distribution_name() -> None:
+    assert infer_kc_id("还有t分布的图", {"route": "#/assistant"}) == "kc_t_distribution"
+
+
+def test_deterministic_adapter_retries_visualization_from_message_topic() -> None:
+    plan = TaskPlan(goals=[TaskGoal(kind="visualization", status="empty")])
+    observations = {
+        "tools": [{
+            "tool": "query_visualization_catalog",
+            "data": {"status": "empty", "available_standard_kcs": ["kc_t_distribution"]},
+        }],
+        "evidence": [],
+        "truncated": False,
+    }
+    message = "还有t分布的图"
+    request = _request(
+        message, plan=plan, observations=observations,
+        registry=build_agent_tool_registry(), hints=detect_intent_candidates(message, {"route": "#/assistant"}),
+        page_context={"route": "#/assistant"},
+    )
+    outcome = asyncio.run(DeterministicPlannerAdapter().propose(request, validate=lambda _decision: []))
+    assert outcome.decision is not None
+    assert outcome.decision.action == "call_tools"
+    assert outcome.decision.tool_calls[0].name == "query_visualization_catalog"
+    assert outcome.decision.tool_calls[0].arguments == {
+        "scope": "standard", "kc_id": "kc_t_distribution", "limit": 3,
+    }
+
+
 def test_deterministic_adapter_retries_case_detail_from_catalog() -> None:
     plan = TaskPlan(goals=[TaskGoal(kind="case", status="pending", warning="case_detail_pending")])
     observations = {
@@ -391,6 +426,31 @@ def test_deterministic_adapter_skips_completed_tools_and_fills_learning_plan_sea
     outcome = asyncio.run(DeterministicPlannerAdapter().propose(request, validate=lambda _decision: []))
     assert outcome.decision is not None
     assert [call.name for call in outcome.decision.tool_calls] == ["search_course_evidence"]
+
+
+def test_tool_contract_exposes_distribution_enum_and_canonicalizes_aliases() -> None:
+    registry = build_agent_tool_registry()
+    card = registry.contract_card("query_visualization_catalog")
+    assert card is not None
+    assert card["input_schema"]["additionalProperties"] is False
+    distribution = card["input_schema"]["properties"]["distribution"]
+    assert distribution["enum"][0] == ""
+    assert "student_t" in distribution["enum"]
+    assert "t" not in distribution["enum"]
+    assert card["output_schema"]["x-kind"] == "VisualizationCatalogResult"
+    assert card["scope"] == "read_only"
+    assert card["description"]
+    assert compact_json_schema(VisualizationCatalogInput)["properties"]["distribution"] == distribution
+    assert VisualizationCatalogInput(distribution="t").distribution == "student_t"
+    with pytest.raises(ValidationError):
+        VisualizationCatalogInput(distribution="not-a-real-distribution")
+
+    request = _request("t分布有哪些可视化", registry=registry)
+    payload = json.loads(planner_messages(request)[1]["content"])
+    planner_card = next(item for item in payload["allowed_tools"] if item["name"] == "query_visualization_catalog")
+    assert planner_card["input_schema"] == card["input_schema"]
+    assert planner_card["output_schema"]["x-kind"] == "VisualizationCatalogResult"
+    assert "input_schema 是参数权威" in planner_messages(request)[0]["content"]
 
 
 def test_planner_messages_include_task_plan_replan_and_signals() -> None:

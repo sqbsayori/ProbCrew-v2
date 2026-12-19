@@ -37,6 +37,12 @@ TOOL_ERROR_CODES = frozenset({
 })
 
 
+ToolScope = Literal["read_only", "proposal", "write"]
+EvidencePolicy = Literal["none", "optional", "required"]
+_TOOL_SCOPES = frozenset({"read_only", "proposal", "write"})
+_EVIDENCE_POLICIES = frozenset({"none", "optional", "required"})
+
+
 class ToolDefinitionError(ValueError):
     """工具注册形状不合法。"""
 
@@ -89,9 +95,40 @@ class ToolExecution:
     duration_ms: float = 0.0
 
 
+def _strip_schema_titles(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {
+            str(key): _strip_schema_titles(item)
+            for key, item in value.items()
+            if str(key) != "title"
+        }
+    if isinstance(value, (list, tuple)):
+        return [_strip_schema_titles(item) for item in value]
+    return value
+
+
+def compact_json_schema(model: type[BaseModel]) -> "dict[str, Any]":
+    """从 Pydantic 输入模型生成模型可见的 JSON Schema。
+
+    保留嵌套对象、数组、$defs/$ref、anyOf 和全部约束，只移除冗余 title，
+    避免未来新增复杂参数时模型卡丢失结构。
+    """
+    raw = model.model_json_schema()
+    compact = _strip_schema_titles(raw)
+    if not isinstance(compact, dict):
+        return {"type": "object"}
+    compact.setdefault("additionalProperties", False)
+    return compact
+
+
 @dataclass(frozen=True)
 class ToolSpec:
-    """一个只读工具的定义。"""
+    """一个工具的完整执行契约与模型可见契约描述。
+
+    前三个字段保持位置参数兼容；新增的元数据字段全部带默认值，因此旧测试/局部工具
+    可以渐进补齐。生产注册入口 ``build_agent_tool_registry`` 会调用
+    ``validate_contracts`` 强制完整元数据。
+    """
 
     name: str
     input_model: type[BaseModel]
@@ -99,6 +136,73 @@ class ToolSpec:
     timeout_seconds: float = 3.0
     max_model_context_chars: int = 1500
     requires_connection: bool = False
+    description: str = ""
+    use_when: str = ""
+    avoid: str = ""
+    scope: ToolScope = "read_only"
+    evidence_policy: EvidencePolicy = "none"
+    output_kind: str = ""
+    output_model: "type[BaseModel] | None" = None
+
+    def output_schema(self) -> "dict[str, Any]":
+        """生成模型可见的输出 schema；生产工具必须提供 output_model。"""
+        if self.output_model is None:
+            schema: "dict[str, Any]" = {"type": "object"}
+        else:
+            schema = compact_json_schema(self.output_model)
+        schema.update({
+            "x-kind": self.output_kind,
+            "x-envelope": "ObservationPack",
+            "x-model-view-max-chars": self.max_model_context_chars,
+            "x-raw-result": "server_only",
+        })
+        return schema
+
+    def contract_card(self) -> "dict[str, Any]":
+        """返回直接送入规划器的统一工具卡。"""
+        return {
+            "name": self.name,
+            "description": self.description.strip(),
+            "use_when": self.use_when.strip(),
+            "avoid": self.avoid.strip(),
+            "scope": self.scope,
+            "evidence_policy": self.evidence_policy,
+            "input_schema": compact_json_schema(self.input_model),
+            "output_schema": self.output_schema(),
+        }
+
+    def contract_errors(self) -> "list[str]":
+        errors: "list[str]" = []
+        if not str(self.description or "").strip():
+            errors.append("description_missing")
+        if not str(self.use_when or "").strip():
+            errors.append("use_when_missing")
+        if not str(self.avoid or "").strip():
+            errors.append("avoid_missing")
+        if self.scope not in _TOOL_SCOPES:
+            errors.append("scope_invalid")
+        if self.evidence_policy not in _EVIDENCE_POLICIES:
+            errors.append("evidence_policy_invalid")
+        if not str(self.output_kind or "").strip():
+            errors.append("output_kind_missing")
+        if self.output_model is None:
+            errors.append("output_model_missing")
+        elif not isinstance(self.output_model, type) or not issubclass(self.output_model, BaseModel):
+            errors.append("output_model_invalid")
+        try:
+            input_schema = compact_json_schema(self.input_model)
+            if not isinstance(input_schema.get("properties"), Mapping) or not input_schema["properties"]:
+                errors.append("input_schema_empty")
+        except Exception:
+            errors.append("input_schema_invalid")
+        if self.output_model is not None:
+            try:
+                output_schema = compact_json_schema(self.output_model)
+                if not isinstance(output_schema.get("properties"), Mapping) or not output_schema["properties"]:
+                    errors.append("output_schema_empty")
+            except Exception:
+                errors.append("output_schema_invalid")
+        return errors
 
 
 class AuditSink(Protocol):
@@ -192,12 +296,22 @@ class AgentToolRegistry:
             raise ToolDefinitionError(f"工具重复注册: {spec.name!r}")
         if not isinstance(spec.input_model, type) or not issubclass(spec.input_model, BaseModel):
             raise ToolDefinitionError(f"工具 {spec.name} 的 input_model 必须是 Pydantic BaseModel 子类")
+        if spec.output_model is not None and (
+            not isinstance(spec.output_model, type) or not issubclass(spec.output_model, BaseModel)
+        ):
+            raise ToolDefinitionError(f"工具 {spec.name} 的 output_model 必须是 Pydantic BaseModel 子类")
         if not callable(spec.handler):
             raise ToolDefinitionError(f"工具 {spec.name} 的 handler 必须可调用")
         if spec.timeout_seconds <= 0:
             raise ToolDefinitionError(f"工具 {spec.name} 的 timeout 必须大于 0")
         if spec.max_model_context_chars < 1:
             raise ToolDefinitionError(f"工具 {spec.name} 的上下文预算必须大于 0")
+        if spec.scope not in _TOOL_SCOPES:
+            raise ToolDefinitionError(f"工具 {spec.name} 的 scope 非法: {spec.scope!r}")
+        if spec.evidence_policy not in _EVIDENCE_POLICIES:
+            raise ToolDefinitionError(
+                f"工具 {spec.name} 的 evidence_policy 非法: {spec.evidence_policy!r}"
+            )
         self._specs[spec.name] = spec
 
     def names(self) -> "tuple[str, ...]":
@@ -205,6 +319,24 @@ class AgentToolRegistry:
 
     def get(self, name: str) -> "ToolSpec | None":
         return self._specs.get(name)
+
+    def contract_card(self, name: str) -> "dict[str, Any] | None":
+        spec = self._specs.get(name)
+        return spec.contract_card() if spec is not None else None
+
+    def contract_cards(self) -> "tuple[dict[str, Any], ...]":
+        """按稳定顺序返回所有已注册工具的完整模型可见契约。"""
+        return tuple(self._specs[name].contract_card() for name in self.names())
+
+    def validate_contracts(self) -> None:
+        """生产注册表启动/构建时强制每个工具具备完整契约元数据。"""
+        problems: "list[str]" = []
+        for name in self.names():
+            spec = self._specs[name]
+            for error in spec.contract_errors():
+                problems.append(f"{name}:{error}")
+        if problems:
+            raise ToolDefinitionError("工具契约不完整：" + ", ".join(problems))
 
     def execute(
         self,
@@ -287,9 +419,19 @@ class AgentToolRegistry:
                 call_id=call_id, name=name, status="failed",
                 error_code="internal_error", started=started, context=context,
             )
+        if not isinstance(payload.model_view, Mapping):
+            return self._finish(
+                call_id=call_id, name=name, status="failed",
+                error_code="internal_error", started=started, context=context,
+            )
         try:
-            char_count = canonical_char_count(dict(payload.model_view))
-        except (TypeError, ValueError):
+            if spec.output_model is not None:
+                validated_output = spec.output_model.model_validate(dict(payload.model_view))
+                model_view = validated_output.model_dump(mode="json", exclude_unset=True)
+            else:
+                model_view = dict(payload.model_view)
+            char_count = canonical_char_count(model_view)
+        except (TypeError, ValueError, ValidationError):
             return self._finish(
                 call_id=call_id, name=name, status="failed",
                 error_code="internal_error", started=started, context=context,
@@ -300,7 +442,7 @@ class AgentToolRegistry:
                 error_code="observation_budget_exceeded", started=started, context=context,
             )
         observation = ObservationPack(
-            data=dict(payload.model_view),
+            data=model_view,
             evidence_refs=_unique_refs(payload.evidence_refs),
             char_count=char_count,
         )
@@ -370,13 +512,16 @@ __all__ = [
     "ObservationBudget",
     "ObservationBudgetExceeded",
     "ObservationPack",
+    "EvidencePolicy",
     "TOOL_ERROR_CODES",
     "ToolContext",
     "ToolDefinitionError",
     "ToolExecution",
     "ToolPayload",
+    "ToolScope",
     "ToolSpec",
     "canonical_char_count",
+    "compact_json_schema",
     "default_audit_sink",
     "fit_list_to_budget",
 ]

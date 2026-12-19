@@ -3,7 +3,7 @@
   "$id": "https://probcrew.local/contracts/assistant.schema.json",
   "title": "个性化综合学习助教契约",
   "description": "D3-B 的请求、Agent 状态、Course Journey、独立案例、概率可视化、学习画像、记忆候选、工具调用与结构化产物。所有对象以 contract_type 区分；长期记忆不得进入课程证据，案例不得成为 Journey 节点，VisualizationSpec 只能使用白名单类型。",
-  "version": "v1.9",
+  "version": "v1.10",
   "oneOf": [
     {"$ref": "#/definitions/assistantTurnRequest"},
     {"$ref": "#/definitions/assistantRuntimeConfig"},
@@ -72,7 +72,12 @@
         "session_id": {"$ref": "#/definitions/identifier"},
         "message": {"type": "string", "minLength": 1, "maxLength": 4000},
         "page_context": {"$ref": "#/definitions/pageContext"},
-        "endpoint": {"$ref": "chat.schema.json#/definitions/endpoint"}
+        "endpoint": {"$ref": "chat.schema.json#/definitions/endpoint"},
+        "show_reasoning": {
+          "type": "boolean",
+          "default": false,
+          "description": "是否把模型返回的 reasoning_content 增量作为 node.delta(node=reasoning) 下发给浏览器；false 时仍下发思考阶段开始/结束状态，但不传输思考正文。"
+        }
       }
     },
     "assistantRuntimeConfig": {
@@ -526,14 +531,14 @@
     }
   },
   "x-tool-contracts": {
-    "description": "12 个工具白名单及其 I/O 冻结。复合工具一次返回完整上下文，降低模型规划和工具调用次数；runtime 必须拒绝未列出的工具和不符合 input 的参数。",
+    "description": "12 个工具白名单及公开 I/O 冻结。名称、必填/可选参数名和输出类型以本表为公开契约；完整参数类型、枚举、默认值与范围由运行时 ToolSpec/Pydantic schema 提供，并由契约测试校验与本表一致。",
     "search_course_evidence": {"input": ["query", "k?", "kc_ids?"], "output": "EvidencePack"},
     "get_course_map": {"input": ["scope?", "current_kc_id?"], "output": "CourseMap"},
     "get_course_context": {"input": ["kc_id", "include?", "max_items?"], "output": "CourseContext"},
     "get_learning_snapshot": {"input": ["scope?", "kc_ids?", "include?", "limit?"], "output": "LearningSnapshot"},
     "query_case_catalog": {"input": ["scope", "query?", "kc_ids?", "difficulty?", "limit?"], "output": "CaseCatalogResult"},
     "get_case": {"input": ["case_id"], "output": "CaseSpec"},
-    "query_visualization_catalog": {"input": ["scope", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
+    "query_visualization_catalog": {"input": ["scope?", "query?", "kind?", "distribution?", "kc_id?", "asset_id?", "limit?"], "output": "VisualizationCatalogResult"},
     "propose_journey_update": {"input": ["journey_id", "patch", "reason", "evidence_refs"], "output": "JourneyProposal"},
     "propose_memory_update": {"input": ["memory_kind", "structured_value", "reason", "confidence"], "output": "MemoryCandidate"},
     "create_case_spec": {"input": ["kc_ids", "learning_goal", "evidence_refs", "visualization_hint?"], "output": "CaseSpec"},
@@ -581,6 +586,13 @@
     ]
   },
   "x-changelog": [
+    {
+      "version": "v1.10",
+      "date": "2026-12-18",
+      "type": "兼容增量",
+      "change": "assistantTurnRequest 增加可选 show_reasoning；Agent 在成文前可输出 node.start/delta/end(node=reasoning)，隐藏模式只输出状态不输出思考正文；x-tool-contracts 与运行时 ToolSpec/Pydantic 参数契约对齐（query_visualization_catalog.scope 为可选）",
+      "compat": "字段缺省为 false；不新增端点、事件类型、工具或数据库字段，旧客户端和不支持 reasoning_content 的模型保持原有行为。"
+    },
     {
       "version": "v1.9",
       "date": "2026-12-14",
@@ -644,6 +656,7 @@
       "session_id": "ses_demo",
       "message": "用案例解释贝叶斯公式",
       "page_context": {"route": "#/assistant", "kc_id": "kc_bayes_formula"},
+      "show_reasoning": false,
       "endpoint": {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"}
     },
     {

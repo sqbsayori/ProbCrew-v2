@@ -350,6 +350,74 @@
         </div>
       </div>
     </section>
+    <section class="pv-section" aria-labelledby="reasoning-process-title">
+      <div class="pv-section__head">
+        <div>
+          <h2 id="reasoning-process-title">13 · 学习助手过程 · 2 行滚动思考（候选）</h2>
+          <p>思考和工具并列作为“过程”中的步骤。进行中固定显示 2 行，新行快速向上滚动；推理结束后自动折叠为 1 行，可手动展开查看完整过程。</p>
+        </div>
+        <span class="ui-badge ui-badge--muted">交互预览</span>
+      </div>
+
+      <div class="pv-reasoning-demo" data-reasoning-demo>
+        <div class="pv-reasoning-demo__bar">
+          <div>
+            <strong>进行中：2 行滚动窗口</strong>
+            <p class="pv-caption">进入本区域后自动播放；也可以重新播放。</p>
+          </div>
+          <button class="pv-btn pv-btn--primary" type="button" data-action="replay-reasoning">重新播放</button>
+        </div>
+
+        <article class="pv-agent-card" aria-label="学习助手过程示例">
+          <div class="pv-process" data-reasoning-process data-state="running">
+            <button class="pv-process__summary" type="button" data-action="toggle-reasoning-process" aria-expanded="true">
+              <span class="pv-process__chevron" data-process-chevron aria-hidden="true">⌄</span>
+              <span class="pv-process__summary-text" data-process-summary>过程 · 正在思考…</span>
+              <span class="pv-process__summary-meta" data-process-meta>2 个工具已完成</span>
+            </button>
+            <div class="pv-process__body" data-process-body>
+              <ol class="pv-process__steps">
+                <li class="pv-process__step" data-step-status="done">
+                  <span class="pv-process__dot" aria-hidden="true"></span>
+                  <span class="pv-process__step-label">读取学情快照</span>
+                  <span class="pv-process__step-meta">8ms</span>
+                </li>
+                <li class="pv-process__step" data-step-status="done">
+                  <span class="pv-process__dot" aria-hidden="true"></span>
+                  <span class="pv-process__step-label">检索课程证据</span>
+                  <span class="pv-process__step-meta">18ms</span>
+                </li>
+                <li class="pv-process__step pv-process__step--thinking" data-step-status="thinking">
+                  <span class="pv-process__dot" aria-hidden="true"></span>
+                  <div class="pv-process__thinking">
+                    <div class="pv-process__thinking-head">
+                      <span class="pv-process__step-label">思考</span>
+                      <span class="pv-process__thinking-state" data-thinking-state>正在思考…</span>
+                    </div>
+                    <div class="pv-process__ticker" data-reasoning-ticker aria-label="模型思考内容的两行滚动预览">
+                      <div class="pv-process__ticker-track" data-reasoning-track>
+                        <span class="pv-process__ticker-line">先确认用户需要学情诊断和可视化推荐。</span>
+                        <span class="pv-process__ticker-line">错题集中在条件概率与全概率公式。</span>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div class="pv-process-answer" data-reasoning-answer hidden>
+            <span class="pv-caption">正式回答</span>
+            <p>你的薄弱点主要集中在条件概率和全概率公式。建议先查看贝叶斯公式案例，再对比患病检测可视化。</p>
+          </div>
+        </article>
+
+        <div class="pv-reasoning-demo__status" role="status" aria-live="polite">
+          <span class="pv-process__dot" data-demo-status-dot data-state="running" aria-hidden="true"></span>
+          <span data-reasoning-status>正在思考…</span>
+          <span class="pv-caption">推理结束后自动折叠</span>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="pv-overlay" id="modal-demo" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">

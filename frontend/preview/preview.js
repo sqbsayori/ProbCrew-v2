@@ -4,6 +4,14 @@ const STORAGE_KEY = 'probc v2.preview.preferences.v1'
 const PANEL_BREAKPOINT = 1280
 const root = document.documentElement
 const TOAST_DURATION = Object.freeze({ info: 1500, success: 2000, warning: 3000, danger: 4000 })
+const REASONING_PREVIEW_LINES = Object.freeze([
+  '先确认用户需要学情诊断和可视化推荐。',
+  '错题集中在条件概率与全概率公式。',
+  '检查标准目录中是否有匹配的可视化。',
+  '贝叶斯公式有案例和患病检测可视化。',
+  '正文先概括薄弱点，再说明推荐理由。',
+  '资源卡只展示建议，不自动打开右栏。',
+])
 const DEFAULT_PREFERENCES = Object.freeze({
   fontScale: 1,
   fontWeight: 400,
@@ -358,7 +366,11 @@ function handleAction(event) {
   const target = event.target.closest('[data-action]')
   if (!target) return
   const { action } = target.dataset
-  if (action === 'toast') {
+  if (action === 'replay-reasoning') {
+    target.closest('[data-reasoning-demo]')?.dispatchEvent(new Event('reasoning-replay'))
+  } else if (action === 'toggle-reasoning-process') {
+    target.closest('[data-reasoning-demo]')?.dispatchEvent(new Event('reasoning-toggle'))
+  } else if (action === 'toast') {
     event.preventDefault()
     showToast(target.dataset.message || '操作已完成', target.dataset.tone || 'info')
   } else if (action === 'simulate-loading') {
@@ -624,6 +636,128 @@ function initializePreferenceControls() {
   }
 }
 
+function initializeReasoningDemos() {
+  const reducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  for (const root of document.querySelectorAll('[data-reasoning-demo]')) {
+    const process = root.querySelector('[data-reasoning-process]')
+    const summary = root.querySelector('[data-action="toggle-reasoning-process"]')
+    const summaryText = root.querySelector('[data-process-summary]')
+    const meta = root.querySelector('[data-process-meta]')
+    const chevron = root.querySelector('[data-process-chevron]')
+    const body = root.querySelector('[data-process-body]')
+    const track = root.querySelector('[data-reasoning-track]')
+    const ticker = root.querySelector('[data-reasoning-ticker]')
+    const thinkingState = root.querySelector('[data-thinking-state]')
+    const thinkingStep = root.querySelector('.pv-process__step--thinking')
+    const answer = root.querySelector('[data-reasoning-answer]')
+    const status = root.querySelector('[data-reasoning-status]')
+    const statusDot = root.querySelector('[data-demo-status-dot]')
+    if (!process || !summary || !body || !track || !ticker) continue
+
+    let tickerTimer = null
+    let scrollTimer = null
+    let lineIndex = 2
+    let started = false
+
+    const createLine = (text) => {
+      const line = document.createElement('span')
+      line.className = 'pv-process__ticker-line'
+      line.textContent = text
+      return line
+    }
+
+    const setExpanded = (expanded) => {
+      summary.setAttribute('aria-expanded', String(expanded))
+      body.hidden = !expanded
+      if (chevron) chevron.textContent = expanded ? '⌄' : '›'
+    }
+
+    const clearTimers = () => {
+      if (tickerTimer !== null) window.clearInterval(tickerTimer)
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer)
+      tickerTimer = null
+      scrollTimer = null
+    }
+
+    const finish = () => {
+      clearTimers()
+      process.dataset.state = 'done'
+      if (thinkingStep) thinkingStep.dataset.stepStatus = 'done'
+      if (summaryText) summaryText.textContent = '过程 · 已完成'
+      if (meta) meta.textContent = '2 个工具 + 思考'
+      if (thinkingState) thinkingState.textContent = '思考已完成'
+      if (status) status.textContent = '回答完成'
+      if (statusDot) statusDot.dataset.state = 'done'
+      if (answer) answer.hidden = false
+      setExpanded(false)
+    }
+
+    const appendLine = (text) => {
+      track.append(createLine(text))
+      if (reducedMotion) {
+        while (track.children.length > 2) track.firstElementChild?.remove()
+        return
+      }
+      ticker.classList.add('is-scrolling')
+      scrollTimer = window.setTimeout(() => {
+        while (track.children.length > 2) track.firstElementChild?.remove()
+        track.style.transition = 'none'
+        ticker.classList.remove('is-scrolling')
+        window.requestAnimationFrame(() => { track.style.transition = '' })
+      }, 260)
+    }
+
+    const advance = () => {
+      if (lineIndex >= REASONING_PREVIEW_LINES.length) {
+        finish()
+        return
+      }
+      appendLine(REASONING_PREVIEW_LINES[lineIndex])
+      lineIndex += 1
+    }
+
+    const start = () => {
+      clearTimers()
+      started = true
+      lineIndex = 2
+      process.dataset.state = 'running'
+      if (thinkingStep) thinkingStep.dataset.stepStatus = 'thinking'
+      if (summaryText) summaryText.textContent = '过程 · 正在思考…'
+      if (meta) meta.textContent = '2 个工具已完成'
+      if (thinkingState) thinkingState.textContent = '正在思考…'
+      if (status) status.textContent = '正在思考…'
+      if (statusDot) statusDot.dataset.state = 'running'
+      if (answer) answer.hidden = true
+      ticker.classList.remove('is-scrolling')
+      track.style.transition = ''
+      track.replaceChildren(
+        createLine(REASONING_PREVIEW_LINES[0]),
+        createLine(REASONING_PREVIEW_LINES[1]),
+      )
+      setExpanded(true)
+      tickerTimer = window.setInterval(advance, 900)
+    }
+
+    root.addEventListener('reasoning-replay', start)
+    root.addEventListener('reasoning-toggle', () => {
+      setExpanded(summary.getAttribute('aria-expanded') !== 'true')
+    })
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        if (!started && entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect()
+          start()
+        }
+      }, { threshold: 0.35 })
+      observer.observe(root)
+    } else {
+      start()
+    }
+  }
+}
+
 function renderFormulas() {
   for (const node of document.querySelectorAll('[data-katex]')) {
     try {
@@ -669,6 +803,7 @@ initializeAgentInsets()
 initializeTabKeyboard()
 initializeChoiceGroups()
 initializeParameterControls()
+initializeReasoningDemos()
 initializeSearchFilter()
 initializeSidebarResize()
 initializeWorkspacePanelResize()

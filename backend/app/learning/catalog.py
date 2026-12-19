@@ -108,13 +108,17 @@ def find_formula_by_id(fm_id: str) -> "dict[str, Any] | None":
     return None
 
 
-def formulas_for_kc(kc_id: str, *, limit: int = 20) -> "list[dict[str, Any]]":
-    """返回关联指定知识点的公式条目；只读、稳定按 ``fm_id`` 排序。"""
-    if limit < 1:
+def formulas_for_kc(kc_id: str, *, limit: "int | None" = 20) -> "list[dict[str, Any]]":
+    """返回关联指定知识点的公式条目；只读、稳定按 ``fm_id`` 排序。
+
+    ``limit=None`` 表示返回全部关联公式，供知识页节点详情使用；
+    其他调用方仍可显式限制条目数。
+    """
+    if limit is not None and limit < 1:
         return []
     items = [item for item in _items("formula") if kc_id in item.get("kc_ids", [])]
     items.sort(key=lambda item: str(item.get("fm_id", "")))
-    return items[:limit]
+    return items if limit is None else items[:limit]
 
 
 def find_problem(item_id: str) -> "dict[str, Any] | None":

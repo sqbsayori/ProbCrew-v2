@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal, Mapping, Sequence
 
@@ -51,51 +52,6 @@ INTENT_LABELS = {
     "unrelated": "说明能力边界",
     "conversation": "回应对话",
     "clarification": "确认问题范围",
-}
-
-TOOL_CAPABILITY_CARDS: Mapping[str, Mapping[str, str]] = {
-    "search_course_evidence": {
-        "purpose": "检索教材原文与可核对证据",
-        "use_when": "需要解释概念、公式、定理或回答课程事实",
-        "required": "query；可选 k=1..5、kc_ids",
-        "avoid": "不要用于查询个人资产目录",
-    },
-    "get_course_map": {
-        "purpose": "读取章节目录和知识点覆盖结构",
-        "use_when": "需要总览、章节范围或学习计划结构",
-        "required": "scope=all|current；current 需要 current_kc_id",
-        "avoid": "不要用它代替具体课程证据",
-    },
-    "get_course_context": {
-        "purpose": "读取知识点、前置后继与公式",
-        "use_when": "已有明确 kc_id，需要结构或先修关系",
-        "required": "kc_id",
-        "avoid": "kc_id 不明确时先澄清或检索",
-    },
-    "get_learning_snapshot": {
-        "purpose": "读取当前用户的掌握度、错题和学情摘要",
-        "use_when": "询问薄弱点、进度、错题或学习计划",
-        "required": "scope；可选 kc_ids、include、limit",
-        "avoid": "不要在课程事实问题上代替教材证据",
-    },
-    "query_case_catalog": {
-        "purpose": "查询教师案例摘要",
-        "use_when": "用户需要案例列表或案例主题",
-        "required": "scope=teacher|auto|personal",
-        "avoid": "目录没有返回 case_id 时不得编造",
-    },
-    "get_case": {
-        "purpose": "读取一个已知 case_id 的案例摘要和步骤",
-        "use_when": "目录唯一命中且用户要求打开详情",
-        "required": "case_id",
-        "avoid": "不得使用未由目录返回的 case_id",
-    },
-    "query_visualization_catalog": {
-        "purpose": "查询标准或个人可视化资源",
-        "use_when": "用户需要分布图、交互可视化或个人资产；根据错题推荐时使用薄弱知识点",
-        "required": "scope=auto|standard|mine；可选 query、distribution、kc_id、asset_id",
-        "avoid": "目录没有返回 asset_id 时不得编造；empty 时可参考 available_standard_kcs 选择已有覆盖的薄弱知识点重查",
-    },
 }
 
 PROBABILITY_HINTS = ("概率", "贝叶斯", "条件", "分布", "随机", "样本", "检验", "期望", "方差")
@@ -233,11 +189,13 @@ def infer_kc_id(message: str, page_context: Mapping[str, Any]) -> "str | None":
     current = page_context.get("kc_id")
     if isinstance(current, str) and current.startswith("kc_"):
         return current
+    compact_message = re.sub(r"[\s，。！？、,.!?：:；;（）()\[\]【】]+", "", str(message or "").lower())
     matches = []
     for node in catalog.knowledge_tree().get("nodes") or []:
         name = str(node.get("name") or "")
-        if name and name in message:
-            matches.append((len(name), str(node.get("kc_id") or "")))
+        compact_name = re.sub(r"[\s，。！？、,.!?：:；;（）()\[\]【】]+", "", name.lower())
+        if compact_name and compact_name in compact_message:
+            matches.append((len(compact_name), str(node.get("kc_id") or "")))
     return max(matches)[1] if matches else None
 
 
@@ -470,7 +428,6 @@ __all__ = [
     "MAX_PLAN_TOOLS",
     "PROACTIVE_COOLDOWN_TURNS",
     "PROBABILITY_HINTS",
-    "TOOL_CAPABILITY_CARDS",
     "TOOL_LABELS",
     "compact_observation_data",
     "compact_page_context",

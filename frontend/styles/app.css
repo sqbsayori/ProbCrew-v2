@@ -467,6 +467,8 @@ body {
 html[data-page-mode="settings"],
 html[data-page-mode="cases"],
 html[data-page-mode="visualizations"],
+html[data-page-mode="practice"],
+html[data-page-mode="knowledge"],
 html[data-page-mode="assistant"] {
   height: 100%;
   overflow: hidden;
@@ -475,6 +477,8 @@ html[data-page-mode="assistant"] {
 body[data-page-mode="settings"],
 body[data-page-mode="cases"],
 body[data-page-mode="visualizations"],
+body[data-page-mode="practice"],
+body[data-page-mode="knowledge"],
 body[data-page-mode="assistant"] {
   height: 100%;
   min-height: 0;
@@ -484,6 +488,8 @@ body[data-page-mode="assistant"] {
 .app-shell[data-page-mode="settings"],
 .app-shell[data-page-mode="cases"],
 .app-shell[data-page-mode="visualizations"],
+.app-shell[data-page-mode="practice"],
+.app-shell[data-page-mode="knowledge"],
 .app-shell[data-page-mode="assistant"] {
   height: 100vh;
   height: 100dvh;
@@ -495,6 +501,8 @@ body[data-page-mode="assistant"] {
 .app-shell[data-page-mode="settings"] .app-main,
 .app-shell[data-page-mode="cases"] .app-main,
 .app-shell[data-page-mode="visualizations"] .app-main,
+.app-shell[data-page-mode="practice"] .app-main,
+.app-shell[data-page-mode="knowledge"] .app-main,
 .app-shell[data-page-mode="assistant"] .app-main {
   height: 100%;
   min-height: 0;
@@ -503,7 +511,9 @@ body[data-page-mode="assistant"] {
 
 .app-shell[data-page-mode="settings"] .app-main,
 .app-shell[data-page-mode="cases"] .app-main,
-.app-shell[data-page-mode="visualizations"] .app-main {
+.app-shell[data-page-mode="visualizations"] .app-main,
+.app-shell[data-page-mode="practice"] .app-main,
+.app-shell[data-page-mode="knowledge"] .app-main {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -516,21 +526,29 @@ body[data-page-mode="assistant"] {
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar,
 .app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar,
 .app-shell[data-page-mode="visualizations"] .app-main::-webkit-scrollbar,
+.app-shell[data-page-mode="practice"] .app-main::-webkit-scrollbar,
+.app-shell[data-page-mode="knowledge"] .app-main::-webkit-scrollbar,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar { width: 8px; height: 8px; }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-track,
 .app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-track,
 .app-shell[data-page-mode="visualizations"] .app-main::-webkit-scrollbar-track,
+.app-shell[data-page-mode="practice"] .app-main::-webkit-scrollbar-track,
+.app-shell[data-page-mode="knowledge"] .app-main::-webkit-scrollbar-track,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-track,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-track { background: transparent; }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="visualizations"] .app-main::-webkit-scrollbar-thumb,
+.app-shell[data-page-mode="practice"] .app-main::-webkit-scrollbar-thumb,
+.app-shell[data-page-mode="knowledge"] .app-main::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-thumb,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-thumb { border-radius: var(--radius-pill); background: var(--color-scrollbar-thumb); }
 .app-shell[data-page-mode="settings"] .app-main::-webkit-scrollbar-button,
 .app-shell[data-page-mode="cases"] .app-main::-webkit-scrollbar-button,
 .app-shell[data-page-mode="visualizations"] .app-main::-webkit-scrollbar-button,
+.app-shell[data-page-mode="practice"] .app-main::-webkit-scrollbar-button,
+.app-shell[data-page-mode="knowledge"] .app-main::-webkit-scrollbar-button,
 .app-shell[data-page-mode="assistant"] .assistant-thread::-webkit-scrollbar-button,
 .app-shell[data-page-mode="assistant"] .assistant-workspace__panel::-webkit-scrollbar-button { display: none; }
 
@@ -539,6 +557,8 @@ body[data-page-mode="assistant"] {
   .app-shell[data-page-mode="settings"],
   .app-shell[data-page-mode="cases"],
   .app-shell[data-page-mode="visualizations"],
+  .app-shell[data-page-mode="practice"],
+  .app-shell[data-page-mode="knowledge"],
   .app-shell[data-page-mode="assistant"] {
     grid-template-areas: "main";
     grid-template-columns: minmax(0, 1fr);
@@ -547,6 +567,8 @@ body[data-page-mode="assistant"] {
   .app-shell[data-page-mode="settings"] .app-main,
   .app-shell[data-page-mode="cases"] .app-main,
   .app-shell[data-page-mode="visualizations"] .app-main,
+  .app-shell[data-page-mode="practice"] .app-main,
+  .app-shell[data-page-mode="knowledge"] .app-main,
   .app-shell[data-page-mode="assistant"] .app-main {
     padding-top: 52px;
   }

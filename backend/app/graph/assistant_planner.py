@@ -17,7 +17,6 @@ from app.graph.assistant_planning import (
     INTENT_LABELS,
     MAX_INTENTS,
     MAX_PLAN_TOOLS,
-    TOOL_CAPABILITY_CARDS,
     TOOL_LABELS,
     IntentCandidate,
     compact_page_context,
@@ -64,6 +63,7 @@ class PlanRequest:
     session_summary: Mapping[str, Any] = field(default_factory=dict)
     replan_reason: str = ""
     available_tools: tuple[str, ...] = ()
+    tool_contracts: "tuple[Mapping[str, Any], ...]" = ()
     remaining_tool_calls: int = MAX_TOOL_CALLS
     remaining_planner_calls: int = MAX_PLANNER_MODEL_CALLS
 
@@ -106,6 +106,7 @@ PLANNER_SYSTEM_PROMPT = (
     "\"clarification_question\":\"可选问题\",\"reason_code\":\"短代码\"}。"
     "intent 只能取 10 个枚举之一：greeting、course_question、learning_status、learning_plan、case、visualization、checkpoint、unrelated、conversation、clarification。"
     "可以使用 allowed_tools 中的任意工具；rule_hints 只是规则提示，不是工具白名单。"
+    "allowed_tools[*].input_schema 是参数权威：严格按 properties 的类型、enum、默认值和描述填写；不要把自然语言简称当成枚举值（例如 distribution 必须写 student_t，不能写 t）。"
     "默认最多 2 个工具调用，确有必要最多 3 个；不得编造 ID、证据或资源。"
     "task_plan.goals 是当前任务的唯一状态来源：不要删除已有 goal；"
     "action=finalize 时所有 goal 必须已经 satisfied/empty/blocked，禁止在 pending goal 上 finalize。"
@@ -113,8 +114,8 @@ PLANNER_SYSTEM_PROMPT = (
     "task_plan.goals[*].missing_tools 是当前尚未完成的要求；pending/empty goal 仍存在时优先补齐这些工具，不要重复已经成功的工具或改用无关工具。"
     "若 observations 中某个 goal 为 empty 或仍 pending，并且还有工具/规划预算，"
     "请调整 query、scope、kc_id、distribution 等参数或者改选工具后继续；不要重复完全相同的 name+arguments。"
-    "若 get_learning_snapshot 的 weak_kc_ids / 错题 kc_ids 与 available_standard_kcs 有交集，"
-    "visualization 为 empty 时必须用 scope=standard 和该匹配 kc_id 重查一次，不能直接 finalize。"
+    "若 visualization 为 empty 且 available_standard_kcs 非空，先从 get_learning_snapshot 的 weak_kc_ids、错题 kc_ids 或用户消息主题中选出与 available_standard_kcs 匹配的 kc_id，"
+    "使用 scope=standard 和该 kc_id（或规范 distribution id，例如 student_t）重查一次，不能直接 finalize。"
     "若已有 get_learning_snapshot，推荐案例或可视化时优先使用错题 kc_ids、知识点名称与 available_standard_kcs 匹配。"
     "若确认资料不存在或工具失败，finalize 并在 reason_code 中说明，或 clarify 提出一个具体问题。"
     "clarify 必须提出具体问题且不得调用工具。不要输出隐藏推理。"
@@ -124,11 +125,10 @@ PLANNER_SYSTEM_PROMPT = (
 
 
 def planner_messages(request: PlanRequest) -> "list[dict[str, str]]":
-    cards = [
-        {"name": name, **dict(TOOL_CAPABILITY_CARDS[name])}
-        for name in request.available_tools
-        if name in TOOL_CAPABILITY_CARDS
-    ]
+    cards = [dict(card) for card in request.tool_contracts if isinstance(card, Mapping)]
+    if request.available_tools:
+        available = set(request.available_tools)
+        cards = [card for card in cards if str(card.get("name") or "") in available]
     payload: "dict[str, Any]" = {
         "message": request.message,
         "history": [dict(item) for item in list(request.history)[-4:]],
@@ -351,10 +351,10 @@ def _case_detail_id(observations: Mapping[str, Any]) -> str:
     return ""
 
 
-def _weak_visualization_kc(observations: Mapping[str, Any]) -> str:
+def _weak_visualization_kc(request: PlanRequest) -> str:
     available: "set[str]" = set()
     weak: "list[str]" = []
-    for entry in _observation_tools(observations):
+    for entry in _observation_tools(request.observations):
         tool = str(entry.get("tool") or "")
         data = entry.get("data") if isinstance(entry.get("data"), Mapping) else {}
         if tool == "query_visualization_catalog":
@@ -370,6 +370,9 @@ def _weak_visualization_kc(observations: Mapping[str, Any]) -> str:
         for item in mastery.get("topics") or []:
             if isinstance(item, Mapping) and item.get("topic"):
                 weak.append(str(item["topic"]))
+    message_kc = infer_kc_id(request.message, request.page_context)
+    if message_kc:
+        weak.append(message_kc)
     for kc in weak:
         if kc in available:
             return kc
@@ -400,7 +403,7 @@ def _deterministic_retry_calls(request: PlanRequest) -> "list[PlannerToolCall]":
             if case_id:
                 add("get_case", {"case_id": case_id})
         if goal.kind == "visualization" and goal.status == "empty":
-            kc = _weak_visualization_kc(request.observations)
+            kc = _weak_visualization_kc(request)
             if kc:
                 add("query_visualization_catalog", {"scope": "standard", "kc_id": kc, "limit": 3})
 

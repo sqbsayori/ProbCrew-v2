@@ -131,6 +131,7 @@ class AgentRuntime:
     endpoint: Any = None
     credential: str = field(default="", repr=False)
     planner_mode: str = "guided"
+    show_reasoning: bool = False
     context_summary: dict[str, Any] = field(default_factory=dict, repr=False)
     recent_messages: "list[dict[str, Any]]" = field(default_factory=list, repr=False)
     context_update: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -163,18 +164,24 @@ class AgentRuntime:
             return None, "invalid_response"
         return text, None
 
-    async def model_stream(self, messages: "list[dict[str, str]]", on_delta: "Callable[[str], None]") -> "tuple[str | None, str | None]":
+    async def model_stream(
+        self,
+        messages: "list[dict[str, str]]",
+        on_delta: "Callable[[str], None]",
+        on_reasoning: "Callable[[str], None] | None" = None,
+    ) -> "tuple[str | None, str | None]":
         if self.endpoint is None:
             return None, "endpoint_missing"
         try:
             client = self.model_stream_client or call_model_stream
-            result = await asyncio.to_thread(
-                client,
-                messages,
-                endpoint=self.endpoint,
-                credential=self.credential,
-                on_delta=on_delta,
-            )
+            kwargs: "dict[str, Any]" = {
+                "endpoint": self.endpoint,
+                "credential": self.credential,
+                "on_delta": on_delta,
+            }
+            if on_reasoning is not None:
+                kwargs["on_reasoning"] = on_reasoning
+            result = await asyncio.to_thread(client, messages, **kwargs)
         except Exception:
             return None, "model_unreachable"
         value = getattr(result, "value", None)
@@ -317,6 +324,7 @@ async def plan(state: TutorGraphState, config: RunnableConfig) -> "dict[str, Any
             session_summary=context_bundle["summary"],
             replan_reason="" if first_plan else "observation_insufficient",
             available_tools=tuple(runtime.tools.names()),
+            tool_contracts=tuple(runtime.tools.contract_cards()),
             remaining_tool_calls=remaining_tools,
             remaining_planner_calls=remaining_planner,
         )
@@ -682,14 +690,57 @@ async def compose(state: TutorGraphState, config: RunnableConfig) -> "dict[str, 
     ]
     loop = asyncio.get_running_loop()
     chunks: "list[str]" = []
+    reasoning_started = False
+    reasoning_finished = False
+    reasoning_started_at = 0.0
+    content_started = False
+
+    def emit_reasoning(event: str, **payload: Any) -> None:
+        loop.call_soon_threadsafe(functools.partial(runtime.frames.emit, event, **payload))
+
+    def finish_reasoning(ok: bool, *, scheduled: bool = True) -> None:
+        nonlocal reasoning_finished
+        if not reasoning_started or reasoning_finished:
+            return
+        reasoning_finished = True
+        duration_ms = round(max(0.0, (time.perf_counter() - reasoning_started_at) * 1000.0), 1)
+        emit = functools.partial(
+            runtime.frames.emit,
+            "node.end",
+            node="reasoning",
+            ok=ok,
+            duration_ms=duration_ms,
+            summary="思考完成" if ok else "思考未完成",
+        )
+        if scheduled:
+            loop.call_soon_threadsafe(emit)
+        else:
+            emit()
+
+    def on_reasoning(chunk: str) -> None:
+        nonlocal reasoning_started, reasoning_started_at
+        if not chunk or content_started:
+            return
+        if not reasoning_started:
+            reasoning_started = True
+            reasoning_started_at = time.perf_counter()
+            emit_reasoning("node.start", node="reasoning", label="思考")
+        if runtime.show_reasoning:
+            emit_reasoning("node.delta", node="reasoning", text=chunk)
 
     def on_delta(chunk: str) -> None:
+        nonlocal content_started
         if not chunk:
             return
+        content_started = True
+        finish_reasoning(True)
         chunks.append(chunk)
-        loop.call_soon_threadsafe(functools.partial(runtime.frames.emit, "node.delta", node="compose", text=chunk))
+        emit_reasoning("node.delta", node="compose", text=chunk)
 
-    streamed_text, stream_error = await runtime.model_stream(messages, on_delta)
+    streamed_text, stream_error = await runtime.model_stream(messages, on_delta, on_reasoning=on_reasoning)
+    await asyncio.sleep(0)
+    if reasoning_started and not reasoning_finished:
+        finish_reasoning(not bool(streamed_text), scheduled=False)
     if streamed_text:
         return {
             "answer": streamed_text,

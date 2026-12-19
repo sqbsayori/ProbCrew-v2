@@ -165,7 +165,6 @@
       visualizations: ['M4 19V5M4 19h16', 'm7 16 4-5 3 2 5-7'],
       practice: ['M6 3h12v18H6z', 'M9 8h6M9 12h6M9 16h4'],
       knowledge: ['M6 6h12M6 12h12M6 18h7', 'M3 6h.01M3 12h.01M3 18h.01'],
-      wrong: ['M5 4h14v16H5z', 'm8 8 3 3-3 3M13 14h3'],
       admin: ['M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z', 'M9 12h6M12 9v6'],
     })
 
@@ -417,7 +416,6 @@
             { href: '#/visualizations', label: '概率可视化', icon: 'visualizations' },
             { href: '#/practice', label: '练习', icon: 'practice' },
             { href: '#/knowledge', label: '知识点', icon: 'knowledge' },
-            { href: '#/wrong', label: '错题本', icon: 'wrong' },
             ...(isAdmin() ? [{ href: '#/admin', label: '管理', icon: 'admin' }] : []),
           ]
         : [{ href: '#/login', label: '登录', icon: 'home' }]
@@ -435,7 +433,9 @@
       const pageMode = route.path === '/assistant' ? 'assistant'
         : route.path === '/settings' ? 'settings'
           : route.path === '/cases' ? 'cases'
-            : route.path === '/visualizations' ? 'visualizations' : 'default'
+            : route.path === '/visualizations' ? 'visualizations'
+              : route.path === '/practice' ? 'practice'
+                : route.path === '/knowledge' ? 'knowledge' : 'default'
       shell.dataset.pageMode = pageMode
       document.documentElement.dataset.pageMode = pageMode
       document.body.dataset.pageMode = pageMode

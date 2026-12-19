@@ -42,7 +42,7 @@ def test_schema_and_all_examples_validate() -> None:
         for error in validator.iter_errors(example)
     ]
     assert errors == []
-    assert SCHEMA["version"] == "v1.9"
+    assert SCHEMA["version"] == "v1.10"
 
 
 def test_tool_whitelist_and_tool_io_are_identical() -> None:
@@ -98,7 +98,10 @@ def test_assistant_runtime_config_and_user_endpoint() -> None:
     del turn["endpoint"]
     assert not list(_validator("assistantTurnRequest").iter_errors(turn))
     turn["endpoint"] = {"provider": "deepseek", "model": "deepseek-chat", "base_url": "https://api.deepseek.com/v1"}
+    turn["show_reasoning"] = True
     assert not list(_validator("assistantTurnRequest").iter_errors(turn))
+    turn["show_reasoning"] = "yes"
+    assert list(_validator("assistantTurnRequest").iter_errors(turn))
     assert set(SCHEMA["definitions"]["tutorState"]["properties"]["secondary_intents"]["items"]["enum"]) >= {
         "course_question", "learning_status", "case", "visualization"
     }

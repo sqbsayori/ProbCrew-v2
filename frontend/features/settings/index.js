@@ -136,6 +136,7 @@ function visualizationPreferenceCard(preferences, box) {
 
 function uiPreferenceCard() {
   let preferences = readUiPreferences();
+  const update = (patch) => { preferences = patchUiPreferences(preferences, patch); };
   const fontScale = el('input', {
     class: 'settings-range', type: 'range', min: '0.9', max: '1.2', step: '0.01', value: String(preferences.fontScale),
     'aria-label': '页面字号',
@@ -151,6 +152,14 @@ function uiPreferenceCard() {
     'aria-label': '学习助手右栏宽度',
   });
   const panelOutput = el('output', { class: 'settings-range__output', text: `${preferences.assistantPanelWidth} px` });
+  const showReasoning = el('input', {
+    id: 'settings-show-reasoning',
+    type: 'checkbox',
+    checked: Boolean(preferences.showReasoning),
+  });
+  showReasoning.addEventListener('change', () => {
+    update({ showReasoning: showReasoning.checked });
+  });
   const weightButtons = [400, 500].map((weight) => el('button', {
     class: 'settings-segment__button', type: 'button', text: weight === 400 ? '标准' : '稍粗',
     'aria-pressed': String(preferences.fontWeight === weight),
@@ -159,7 +168,6 @@ function uiPreferenceCard() {
       for (const button of weightButtons) button.setAttribute('aria-pressed', String(button === clickEvent.currentTarget));
     },
   }));
-  const update = (patch) => { preferences = patchUiPreferences(preferences, patch); };
   fontScale.addEventListener('input', () => {
     fontOutput.textContent = `${Math.round(Number(fontScale.value) * 100)}%`;
     update({ fontScale: Number(fontScale.value) });
@@ -182,12 +190,13 @@ function uiPreferenceCard() {
       sidebarOutput.textContent = `${UI_PREFERENCE_DEFAULTS.sidebarWidth} px`;
       panelWidth.value = String(UI_PREFERENCE_DEFAULTS.assistantPanelWidth);
       panelOutput.textContent = `${UI_PREFERENCE_DEFAULTS.assistantPanelWidth} px`;
+      showReasoning.checked = UI_PREFERENCE_DEFAULTS.showReasoning;
       for (const button of weightButtons) button.setAttribute('aria-pressed', String(button.textContent === '标准'));
     },
   });
   return card({
     title: '界面与体验',
-    description: '这些偏好仅保存在当前浏览器，不会写入学习画像或发送给模型。',
+    description: '这些偏好仅保存在当前浏览器，不会写入学习画像。',
     body: el('div', { class: 'settings-ui-grid' }, [
       el('label', { class: 'settings-range-field' }, [
         el('span', { class: 'settings-range-label' }, ['页面字号 · ', fontOutput]),
@@ -204,6 +213,13 @@ function uiPreferenceCard() {
       el('label', { class: 'settings-range-field' }, [
         el('span', { class: 'settings-range-label' }, ['学习助手右栏宽度 · ', panelOutput]),
         panelWidth,
+      ]),
+      el('div', { class: 'settings-field settings-ui-grid__wide' }, [
+        el('label', { class: 'settings-check', for: 'settings-show-reasoning' }, [
+          showReasoning,
+          el('span', { text: '显示模型思考过程' }),
+        ]),
+        el('p', { class: 'settings-field__hint', text: '关闭时只显示“正在思考…”状态，不显示、不传输具体思考内容；开启后推理中固定显示 2 行滚动，推理结束自动折叠为 1 行。' }),
       ]),
       el('div', { class: 'settings-actions' }, [reset]),
     ]),

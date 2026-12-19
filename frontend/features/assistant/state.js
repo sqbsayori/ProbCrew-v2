@@ -2,6 +2,7 @@
 
 export const EVIDENCE_LIMIT = 3
 export const HISTORY_LIMIT = 24
+export const REASONING_TEXT_LIMIT = 32000
 export const ASSISTANT_HISTORY_PREFIX = 'probc v2.assistant.history.v1'
 export const ASSISTANT_SESSION_PREFIX = 'probc v2.assistant.session.v1'
 
@@ -52,29 +53,58 @@ export function createState() {
     artifacts: [],
     trace: [],
     plan: null,
+    plans: [],
+    currentPlanRound: 0,
     verificationOk: null,
     verification: null,
     modelStatus: 'ok',
     modelError: '',
     contextUsage: null,
+    reasoning: {
+      status: 'idle',
+      text: '',
+      truncated: false,
+      open: true,
+    },
+    processOpen: true,
+    processTouched: false,
   }
 }
 
-function normalizePlan(value) {
+function positiveRound(value, fallback = 1) {
+  const number = Number(value)
+  return Number.isInteger(number) && number > 0 ? Math.min(number, 10) : fallback
+}
+
+function normalizePlan(value, fallbackRound = 1) {
   if (!value || typeof value !== 'object') return null
+  const secondary = Array.isArray(value.secondaryIntents) ? value.secondaryIntents : value.secondary_intents
+  const plannerMode = value.plannerMode || value.planner_mode
   return {
+    round: positiveRound(value.round, fallbackRound),
     intent: String(value.intent || '').slice(0, 64),
-    secondaryIntents: Array.isArray(value.secondaryIntents)
-      ? value.secondaryIntents.map((item) => String(item)).slice(0, 2)
+    secondaryIntents: Array.isArray(secondary)
+      ? secondary.map((item) => String(item)).slice(0, 2)
       : [],
     summary: String(value.summary || '').slice(0, 160),
-    plannerMode: ['strict', 'guided', 'adaptive'].includes(value.plannerMode) ? value.plannerMode : '',
+    plannerMode: ['strict', 'guided', 'adaptive'].includes(plannerMode) ? plannerMode : '',
     replanned: Boolean(value.replanned),
+    reason: String(value.reason || '').slice(0, 80),
     steps: Array.isArray(value.steps) ? value.steps.slice(0, 5).map((item) => ({
       node: String(item?.node || '').slice(0, 64),
       label: String(item?.label || '').slice(0, 64),
     })) : [],
   }
+}
+
+function normalizePlans(value, legacyPlan) {
+  const source = Array.isArray(value) ? value : []
+  const plans = source.map((item, index) => normalizePlan(item, index + 1)).filter(Boolean).slice(0, 4)
+  if (!plans.length && legacyPlan) {
+    const plan = normalizePlan(legacyPlan, 1)
+    if (plan) plans.push(plan)
+  }
+  return plans
 }
 
 function nullableNumber(value) {
@@ -87,6 +117,7 @@ function normalizeTrace(value) {
   if (!Array.isArray(value)) return []
   return value.filter((item) => item && typeof item.tool === 'string').map((item) => ({
     call_id: String(item.call_id || '').slice(0, 128),
+    round: positiveRound(item.round, 1),
     tool: String(item.tool).slice(0, 64),
     status: ['running', 'ok', 'failed', 'rejected'].includes(item.status) ? item.status : 'failed',
     duration_ms: nullableNumber(item.duration_ms),
@@ -95,23 +126,38 @@ function normalizeTrace(value) {
   }))
 }
 
+function normalizeReasoning(value) {
+  const status = ['idle', 'thinking', 'done', 'failed'].includes(value?.status) ? value.status : 'idle'
+  return {
+    status,
+    text: String(value?.text || '').slice(0, REASONING_TEXT_LIMIT),
+    truncated: Boolean(value?.truncated),
+    open: false,
+  }
+}
+
 export function normalizeStoredHistory(value) {
   if (!Array.isArray(value)) return []
-  return value.filter((turn) => turn && typeof turn.query === 'string').slice(-HISTORY_LIMIT).map((turn) => ({
-    query: String(turn.query).slice(0, 2000),
-    answer: String(turn.answer || '').slice(0, 12000),
-    citations: Array.isArray(turn.citations) ? turn.citations : [],
-    hits: Array.isArray(turn.hits) ? turn.hits.slice(0, EVIDENCE_LIMIT) : [],
-    artifacts: Array.isArray(turn.artifacts) ? turn.artifacts.slice(0, 8) : [],
-    trace: normalizeTrace(turn.trace),
-    plan: normalizePlan(turn.plan),
-    contextUsage: turn.contextUsage && typeof turn.contextUsage === 'object' ? turn.contextUsage : null,
-    modelStatus: ['ok', 'unavailable', 'stream_unavailable', 'stream_interrupted'].includes(turn.modelStatus)
-      ? turn.modelStatus
-      : 'ok',
-    modelError: String(turn.modelError || '').slice(0, 64),
-    status: String(turn.status || 'evidence_only').slice(0, 64),
-  }))
+  return value.filter((turn) => turn && typeof turn.query === 'string').slice(-HISTORY_LIMIT).map((turn) => {
+    const plans = normalizePlans(turn.plans, turn.plan)
+    return {
+      query: String(turn.query).slice(0, 2000),
+      answer: String(turn.answer || '').slice(0, 12000),
+      citations: Array.isArray(turn.citations) ? turn.citations : [],
+      hits: Array.isArray(turn.hits) ? turn.hits.slice(0, EVIDENCE_LIMIT) : [],
+      artifacts: Array.isArray(turn.artifacts) ? turn.artifacts.slice(0, 8) : [],
+      trace: normalizeTrace(turn.trace),
+      plan: plans.length ? plans[plans.length - 1] : normalizePlan(turn.plan),
+      plans,
+      contextUsage: turn.contextUsage && typeof turn.contextUsage === 'object' ? turn.contextUsage : null,
+      modelStatus: ['ok', 'unavailable', 'stream_unavailable', 'stream_interrupted'].includes(turn.modelStatus)
+        ? turn.modelStatus
+        : 'ok',
+      modelError: String(turn.modelError || '').slice(0, 64),
+      reasoning: normalizeReasoning(turn.reasoning),
+      status: String(turn.status || 'evidence_only').slice(0, 64),
+    }
+  })
 }
 
 export function loadAssistantHistory(userId) {

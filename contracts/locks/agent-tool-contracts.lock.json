@@ -1,0 +1,1402 @@
+{
+  "contract_version": "v1.10",
+  "description": "Agent 工具输入/输出契约的兼容性基线；测试比较当前 ToolSpec 生成 schema，发现破坏性变化必须显式更新此文件并走契约版本升级。",
+  "lock_version": 1,
+  "tools": {
+    "get_case": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "CaseBrowseStateOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "current_step_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visited_step_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              }
+            },
+            "required": [
+              "current_step_id",
+              "visited_step_ids"
+            ],
+            "type": "object"
+          },
+          "CaseStepTitleOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "maxLength": 64,
+                "type": "string"
+              }
+            },
+            "required": [
+              "step_id",
+              "title"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "browse_state": {
+            "$ref": "#/$defs/CaseBrowseStateOutput"
+          },
+          "case_id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "checkpoint_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "concept_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "conclusion": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "difficulty": {
+            "enum": [
+              "intro",
+              "intermediate",
+              "advanced"
+            ],
+            "type": "string"
+          },
+          "display_label": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "estimated_minutes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "formula_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hook_question": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "learning_goal": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "learning_objectives": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "prerequisite_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "problem": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "real_world_context": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "source_status": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "step_titles": {
+            "items": {
+              "$ref": "#/$defs/CaseStepTitleOutput"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "title",
+          "display_label",
+          "hook_question",
+          "summary",
+          "difficulty",
+          "estimated_minutes",
+          "concept_ids",
+          "prerequisite_ids",
+          "learning_goal",
+          "learning_objectives",
+          "real_world_context",
+          "assumptions",
+          "problem",
+          "formula_ids",
+          "step_titles",
+          "conclusion",
+          "source_status",
+          "browse_state",
+          "checkpoint_count"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "CaseSpec",
+        "x-model-view-max-chars": 3000,
+        "x-raw-result": "server_only"
+      }
+    },
+    "get_course_context": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "include": {
+            "items": {
+              "enum": [
+                "node",
+                "prerequisites",
+                "formulas",
+                "evidence_entry"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "kc_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "max_items": {
+            "default": 5,
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kc_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "CourseNodeOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "chapter": {
+                "type": "integer"
+              },
+              "depends_on": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "kc_id": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kc_id",
+              "name",
+              "chapter",
+              "depends_on"
+            ],
+            "type": "object"
+          },
+          "CoursePrerequisitesOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "dependents": {
+                "items": {
+                  "$ref": "#/$defs/CourseNodeOutput"
+                },
+                "type": "array"
+              },
+              "direct": {
+                "items": {
+                  "$ref": "#/$defs/PrerequisiteNodeOutput"
+                },
+                "type": "array"
+              },
+              "transitive": {
+                "items": {
+                  "$ref": "#/$defs/PrerequisiteNodeOutput"
+                },
+                "type": "array"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "direct",
+              "transitive",
+              "dependents",
+              "truncated"
+            ],
+            "type": "object"
+          },
+          "EvidenceEntryOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "kc_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1,
+                "type": "array"
+              },
+              "query": {
+                "maxLength": 240,
+                "type": "string"
+              }
+            },
+            "required": [
+              "query",
+              "kc_ids"
+            ],
+            "type": "object"
+          },
+          "FormulaOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "conditions": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "counterexample": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "fm_id": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "latex": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 80,
+                "type": "string"
+              }
+            },
+            "required": [
+              "fm_id",
+              "name",
+              "latex",
+              "conditions",
+              "counterexample"
+            ],
+            "type": "object"
+          },
+          "PrerequisiteNodeOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "chapter": {
+                "type": "integer"
+              },
+              "depends_on": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "distance": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kc_id": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kc_id",
+              "name",
+              "chapter",
+              "depends_on",
+              "distance"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "content_rev": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "evidence_entry": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EvidenceEntryOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "formulas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/FormulaOutput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "node": {
+            "$ref": "#/$defs/CourseNodeOutput"
+          },
+          "prerequisites": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CoursePrerequisitesOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "content_rev",
+          "node",
+          "truncated"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "CourseContext",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    },
+    "get_course_map": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "current_kc_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "default": "all",
+            "enum": [
+              "all",
+              "current"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "ChapterSummaryOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "chapter": {
+                "type": "integer"
+              },
+              "node_count": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "chapter",
+              "node_count"
+            ],
+            "type": "object"
+          },
+          "CourseNodeOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "chapter": {
+                "type": "integer"
+              },
+              "depends_on": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "kc_id": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kc_id",
+              "name",
+              "chapter",
+              "depends_on"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "chapters": {
+            "items": {
+              "$ref": "#/$defs/ChapterSummaryOutput"
+            },
+            "type": "array"
+          },
+          "content_rev": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "current_node": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CourseNodeOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "current"
+            ],
+            "type": "string"
+          },
+          "total_chapters": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_nodes": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_rev",
+          "scope",
+          "total_nodes",
+          "total_chapters",
+          "chapters",
+          "current_node"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "CourseMap",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    },
+    "get_learning_snapshot": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "include": {
+            "items": {
+              "enum": [
+                "mastery",
+                "wrong_questions",
+                "journey",
+                "recent_summary"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "kc_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "scope": {
+            "default": "all",
+            "enum": [
+              "all",
+              "current"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "EmptyJourneyOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "journey": {
+                "type": "null"
+              },
+              "reason": {
+                "const": "journey_not_available_until_b7",
+                "type": "string"
+              },
+              "status": {
+                "const": "empty",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "journey",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "EmptySummaryOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "const": "summary_not_available_until_b4",
+                "type": "string"
+              },
+              "status": {
+                "const": "empty",
+                "type": "string"
+              },
+              "summary": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "status",
+              "summary",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "MasteryOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "topics": {
+                "items": {
+                  "$ref": "#/$defs/MasteryTopicOutput"
+                },
+                "type": "array"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "topics",
+              "truncated"
+            ],
+            "type": "object"
+          },
+          "MasteryTopicOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "accuracy": {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "attempts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "correct": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "topic": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "topic",
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "WeakSummaryOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "note": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "available",
+              "note"
+            ],
+            "type": "object"
+          },
+          "WrongQuestionOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hint_used_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "item_id": {
+                "maxLength": 96,
+                "type": "string"
+              },
+              "kc_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              "stem": {
+                "maxLength": 120,
+                "type": "string"
+              },
+              "wrong_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "item_id",
+              "kc_ids",
+              "created_at",
+              "hint_used_total",
+              "stem"
+            ],
+            "type": "object"
+          },
+          "WrongQuestionsOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/WrongQuestionOutput"
+                },
+                "type": "array"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "items",
+              "truncated"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "journey": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EmptyJourneyOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "mastery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MasteryOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_status": {
+            "const": "unavailable_until_b4",
+            "type": "string"
+          },
+          "recent_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EmptySummaryOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "current"
+            ],
+            "type": "string"
+          },
+          "total_attempts": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weak": {
+            "$ref": "#/$defs/WeakSummaryOutput"
+          },
+          "wrong_questions": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WrongQuestionsOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "scope",
+          "total_attempts",
+          "profile_status",
+          "weak"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "LearningSnapshot",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    },
+    "query_case_catalog": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "difficulty": {
+            "anyOf": [
+              {
+                "enum": [
+                  "intro",
+                  "intermediate",
+                  "advanced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kc_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "teacher",
+              "auto",
+              "personal"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "CaseCatalogItemOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "case_id": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "concept_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "difficulty": {
+                "enum": [
+                  "intro",
+                  "intermediate",
+                  "advanced"
+                ],
+                "type": "string"
+              },
+              "display_label": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "estimated_minutes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "hook_question": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "summary": {
+                "maxLength": 240,
+                "type": "string"
+              }
+            },
+            "required": [
+              "case_id",
+              "title",
+              "display_label",
+              "hook_question",
+              "summary",
+              "difficulty",
+              "estimated_minutes",
+              "concept_ids"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CaseCatalogItemOutput"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "teacher",
+              "auto",
+              "personal"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "empty"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "scope",
+          "warnings",
+          "items",
+          "truncated"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "CaseCatalogResult",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    },
+    "query_visualization_catalog": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "distribution": {
+            "default": "",
+            "description": "分布规范 id；为空表示不按分布过滤。例如 t 分布使用 student_t，不使用 t。",
+            "enum": [
+              "",
+              "bernoulli",
+              "binomial",
+              "negative_binomial",
+              "geometric",
+              "hypergeometric",
+              "poisson",
+              "uniform",
+              "exponential",
+              "normal",
+              "chi_square",
+              "student_t",
+              "f"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "kc_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kind": {
+            "default": "",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "scope": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "standard",
+              "mine"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "VisualizationCatalogItemOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "asset_id": {
+                "maxLength": 128,
+                "type": "string"
+              },
+              "distribution_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kc_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "maxLength": 100,
+                "type": "string"
+              },
+              "match_reason": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "builtin",
+                  "personal"
+                ],
+                "type": "string"
+              },
+              "summary": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "asset_id",
+              "source",
+              "title",
+              "summary",
+              "kind",
+              "distribution_ids",
+              "kc_ids",
+              "tags",
+              "match_reason"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "available_standard_kcs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/VisualizationCatalogItemOutput"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "personal_status": {
+            "enum": [
+              "not_requested",
+              "ok",
+              "personal_assets_disabled"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "empty",
+              "personal_assets_disabled"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "personal_status",
+          "items",
+          "truncated"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "VisualizationCatalogResult",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    },
+    "search_course_evidence": {
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "k": {
+            "default": 3,
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kc_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "query": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "EvidenceHitOutput": {
+            "additionalProperties": false,
+            "properties": {
+              "chapter": {
+                "maxLength": 40,
+                "type": "string"
+              },
+              "cite_id": {
+                "maxLength": 128,
+                "type": "string"
+              },
+              "heading_path": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              "open_url": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "page_end": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "page_start": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "quote": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "section": {
+                "maxLength": 60,
+                "type": "string"
+              }
+            },
+            "required": [
+              "cite_id",
+              "title",
+              "chapter",
+              "section",
+              "page_start",
+              "page_end",
+              "heading_path",
+              "quote",
+              "open_url"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "filtered": {
+            "type": "boolean"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/$defs/EvidenceHitOutput"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "query_fallback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "empty"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "filtered",
+          "warnings",
+          "hits",
+          "truncated"
+        ],
+        "type": "object",
+        "x-envelope": "ObservationPack",
+        "x-kind": "EvidencePack",
+        "x-model-view-max-chars": 1500,
+        "x-raw-result": "server_only"
+      }
+    }
+  }
+}

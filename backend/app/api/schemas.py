@@ -172,6 +172,7 @@ class AssistantTurnRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     page_context: AssistantPageContext
     endpoint: ChatEndpoint | None = None
+    show_reasoning: bool = False
 
 
 class NoticeAckRequest(BaseModel):

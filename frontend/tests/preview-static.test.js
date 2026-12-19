@@ -33,6 +33,8 @@ test('component preview includes interactive states and teaching content', async
     'ui-formula', 'ui-formula__title', 'ui-resource-card__knowledge',
     'ui-step-progress', 'ui-chart', 'ui-tree',
     'pv-modal__body', 'pv-modal__footer', 'pv-popover__body', 'pv-popover__footer',
+    'data-reasoning-demo', 'data-reasoning-track', 'data-action="replay-reasoning"',
+    'pv-process__ticker', 'data-reasoning-answer',
   ]) assert.ok(html.includes(marker), marker)
   for (const marker of ['pv-embed-card--rag', 'pv-embed-card--visualization', 'pv-embed-card--case', 'pv-embed-card--table']) {
     assert.ok(html.includes(marker), marker)
@@ -44,6 +46,21 @@ test('component preview includes interactive states and teaching content', async
   assert.doesNotMatch(html, /ui-feedback__icon/)
   assert.doesNotMatch(html, /ui-badge--muted">(?:案例|可视化)</)
   assert.match(html, /RAG · 课程证据/)
+})
+
+test('reasoning process preview shows a two-line ticker and auto-collapses', async () => {
+  const html = await read('components.html')
+  const js = await read('preview.js')
+  const css = await read('styles/preview.css')
+  assert.match(html, /13 · 学习助手过程 · 2 行滚动思考/)
+  assert.ok(html.includes('思考和工具并列作为“过程”中的步骤'))
+  assert.match(js, /const REASONING_PREVIEW_LINES = Object\.freeze/)
+  assert.match(js, /function initializeReasoningDemos/)
+  assert.match(js, /window\.setInterval\(advance, 900\)/)
+  assert.match(js, /root\.addEventListener\('reasoning-replay', start\)/)
+  assert.match(js, /setExpanded\(false\)/)
+  assert.match(css, /\.pv-process__ticker \{[\s\S]*?height: calc\(var\(--pv-ticker-line\) \* 2\)[\s\S]*?overflow: hidden;/)
+  assert.match(css, /\.pv-process__ticker\.is-scrolling \.pv-process__ticker-track \{ transform: translateY\(calc\(var\(--pv-ticker-line\) \* -1\)\); \}/)
 })
 
 test('shell preview includes main-view settings and assistant workspace panel', async () => {
@@ -68,6 +85,7 @@ test('shell preview includes main-view settings and assistant workspace panel', 
   const sidebar = html.match(/<nav class="pv-nav">([\s\S]*?)<\/nav>/)?.[1] ?? ''
   assert.match(sidebar, /data-nav-label="首页"/)
   assert.doesNotMatch(sidebar, /data-nav-label="设置"/)
+  assert.doesNotMatch(sidebar, /data-nav-label="错题本"/)
   assert.match(html, /data-action="show-settings-view"/)
   assert.doesNotMatch(html, /会话历史|data-history-list|data-action="continue-history"/)
   assert.doesNotMatch(html, /href="components.html">查看组件基线/)

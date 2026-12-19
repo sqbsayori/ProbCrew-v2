@@ -28,6 +28,7 @@
 .settings-page { max-width: none; }
 .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-ui-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.settings-ui-grid__wide { grid-column: 1 / -1; }
 .settings-range-field { display: grid; gap: var(--space-2); min-width: 0; }
 .settings-range-field > .settings-range-label { color: var(--color-text-muted); font-size: var(--font-size-sm); font-weight: 400; }
 .settings-range { width: 100%; accent-color: var(--color-primary); }

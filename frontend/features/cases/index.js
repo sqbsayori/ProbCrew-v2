@@ -33,6 +33,7 @@ const CONCEPT_LABELS = {
 }
 const state = {
   catalog: null,
+  tab: 'course',
   query: '',
   caseDoc: null,
   browseState: null,
@@ -109,37 +110,68 @@ function caseCard(item) {
   })
 }
 
+function catalogHref(tab = state.tab, query = '') {
+  const params = new URLSearchParams()
+  if (tab === 'mine') params.set('tab', 'mine')
+  if (query) params.set('q', query)
+  const suffix = params.toString()
+  return `#/cases${suffix ? `?${suffix}` : ''}`
+}
+
 function catalogHeader() {
-  const input = el('input', {
-    class: 'ui-input', type: 'search', value: state.query,
-    placeholder: '按标题、知识点或情境检索', 'aria-label': '检索案例',
-  })
-  const form = searchBar({
-    input,
-    action: el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
-    onSubmit: (value) => {
-      state.query = value
-      const query = new URLSearchParams()
-      if (state.query) query.set('q', state.query)
-      navigate(`#/cases${query.size ? `?${query.toString()}` : ''}`)
-    },
-  })
   return el('header', { class: 'cases-head app-sticky-head' }, [
     el('div', { class: 'cases-head__copy' }, [
       el('h1', { text: '案例库' }),
       el('p', { text: '用生活情境和多部分交互理解知识点；随时打开，浏览位置可保留并重置。' }),
     ]),
-    form,
   ])
 }
 
+function catalogTabs() {
+  const tab = (key, label) => el('button', {
+    class: state.tab === key ? 'button button--primary' : 'button',
+    type: 'button',
+    text: label,
+    'aria-pressed': String(state.tab === key),
+    onclick: () => navigate(catalogHref(key)),
+  })
+  return el('nav', { class: 'page-action-tabs cases-tabs', 'aria-label': '案例范围' }, [
+    tab('course', '课程案例'),
+    tab('mine', '我的案例'),
+  ])
+}
+
+function catalogSearch() {
+  const input = el('input', {
+    class: 'ui-input',
+    type: 'search',
+    value: state.query,
+    placeholder: '搜索标题、摘要或知识点',
+    'aria-label': '检索案例',
+  })
+  return searchBar({
+    input,
+    action: el('button', { class: 'button button--primary', type: 'submit', text: '检索' }),
+    onSubmit: (value) => navigate(catalogHref(state.tab, value)),
+    className: 'cases-search',
+  })
+}
+
 function catalogPage() {
-  const items = state.catalog?.items || []
+  const items = state.tab === 'mine' ? [] : (state.catalog?.items || [])
+  const content = state.tab === 'mine'
+    ? emptyState({ title: '还没有我的案例', hint: '当前版本暂未开放个人案例创建，可先浏览课程案例。' })
+    : items.length
+      ? el('div', { class: 'ui-resource-grid' }, items.map(caseCard))
+      : emptyState({
+        title: state.query ? '没有匹配的案例' : '暂无课程案例',
+        hint: state.query ? '换一个知识点或关键词再试。' : '教师案例暂未加载，请稍后重试。',
+      })
   return el('section', { class: 'cases-page page-shell', dataset: { block: 'cases' } }, [
     catalogHeader(),
-    items.length
-      ? el('div', { class: 'ui-resource-grid' }, items.map(caseCard))
-      : emptyState({ title: '没有匹配的案例', hint: '换一个知识点或关键词再试。' }),
+    catalogTabs(),
+    catalogSearch(),
+    content,
   ])
 }
 
@@ -725,10 +757,15 @@ async function loadCase(caseId, requestedSection = '') {
 
 async function loadCatalog(route) {
   state.labMode = false
+  state.tab = route.query?.tab === 'mine' ? 'mine' : 'course'
   state.query = String(route.query?.q || '')
-  const params = new URLSearchParams()
-  if (state.query) params.set('q', state.query)
-  state.catalog = await get(`/api/cases/catalog${params.size ? `?${params.toString()}` : ''}`)
+  if (state.tab === 'course') {
+    const params = new URLSearchParams()
+    if (state.query) params.set('q', state.query)
+    state.catalog = await get(`/api/cases/catalog${params.size ? `?${params.toString()}` : ''}`)
+  } else {
+    state.catalog = { items: [] }
+  }
   mount(currentMain(), catalogPage())
 }
 

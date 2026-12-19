@@ -27,7 +27,7 @@
 | `assistantArtifactList()` | 学习助手内嵌产物列表：evidence / case / visualization / table；只消费契约字段，不执行 HTML 或脚本 | `AssistantArtifact[]` · `{ onOpenEvidence?, onOpenArtifact? }` |
 | `assistantArtifactCard()` | 单张学习助手内嵌产物卡 | `AssistantArtifact` · 同上 |
 | `agentMessage()` | 学习助手消息气泡：用户右对齐、助手左对齐 | `{ role, meta, children, streaming }` |
-| `agentToolTrace()` | 默认折叠的工具执行轨迹；运行时可展开 | `{ trace, running }`，只消费紧凑 trace 记录 |
+| `agentToolTrace()` | 统一执行过程：按「规划 → 工具调用 → 重规划 → 后续工具 → 最终回答」分阶段；重规划展示原因与调整，思考步骤归属最终回答并在运行中显示 2 行滚动 ticker，结束后自动折叠 | `{ trace, plan, plans, running, streaming, failed, reasoning, open, reasoningOpen, showReasoning, onToggle, onReasoningToggle, renderReasoning }` |
 | `createCaseRuntime()` | 可嵌入的完整五步案例运行时；复用案例浏览状态、检查题和重置接口 | `{ host, caseId, onComplete }` |
 | `createVisualizationRuntime()` | 可嵌入的可编辑可视化运行时；支持参数、图表、公式和另存 | `{ host, asset, spec, catalog }` |
 | `renderMixedMath()` | 安全渲染段落、标题、列表、引用、表格、代码及 `$...$` / `$$...$$` / `\\(...\\)` / `\\[...\\]` 公式；失败时显示原始 LaTeX | `string` |

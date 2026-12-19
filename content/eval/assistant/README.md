@@ -8,7 +8,9 @@ B6.7 之后 legacy 将被 Agent 模式全面替代，本目录只服务于 **Age
 |---|---|
 | `cases.json` | 48 条消息级测评用例（全部 `contract`；无遗留 `target` 差距），覆盖 5 层能力 |
 | `scripts/assistant_eval.py` | 离线规则评测 + `--live` 在线 Agent SSE 评测运行器 |
+| `scripts/assistant_latency_probe.py` | 在线 SSE 分阶段延迟探针：规划、工具、首字、流式正文、校验收口 |
 | `backend/tests/test_assistant_eval.py` | 测评集结构、离线基线与在线判分逻辑的回归 |
+| `backend/tests/test_assistant_latency_probe.py` | 延迟探针阶段拆分、无正文报告与本地 SSE 采集回归 |
 
 ## 五层能力
 
@@ -55,3 +57,24 @@ python scripts/assistant_eval.py --live `
 ```
 
 报告只包含 `case_id`、类别、判定、实际意图/工具名、`plans` / `replanned`、`artifacts` / `visible_resource_cards`、状态与延迟；不回显回答正文与凭据。
+
+## 延迟分阶段诊断
+
+总耗时超过 8 秒时，需要先区分规划模型、工具执行和成文流式输出各占多少。复用上面的在线环境变量后运行：
+
+```powershell
+python scripts/assistant_latency_probe.py `
+  --provider deepseek --model deepseek-flash `
+  --endpoint-base-url https://api.deepseek.com/v1 `
+  --json-out output/assistant-latency-probe.json
+```
+
+默认运行 12 条代表性用例，覆盖五类任务、0–3 个工具以及存在重规划的场景；可显式指定：
+
+```powershell
+python scripts/assistant_latency_probe.py --all
+python scripts/assistant_latency_probe.py --category colloquial_mixed
+python scripts/assistant_latency_probe.py --case-id col_05 --case-id hid_01
+```
+
+报告包含以下阶段（单位毫秒）：`connect_ms`、`planning_ms`、`tool_wall_ms`、`tool_server_ms`、`compose_ttft_ms`、`compose_stream_ms`、`post_stream_ms`、`other_ms`，同时记录 `answer_chars`、`plans`、`replanned`、工具名、状态与本地 P90。报告不包含回答正文、登录 Token 或模型 Key。

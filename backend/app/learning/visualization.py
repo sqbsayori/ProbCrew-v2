@@ -44,6 +44,48 @@ DISTRIBUTIONS: tuple[dict[str, Any], ...] = (
 _DIST = {item["id"]: item for item in DISTRIBUTIONS}
 
 
+_DISTRIBUTION_ALIASES = {
+    "t": "student_t",
+    "t分布": "student_t",
+    "tdistribution": "student_t",
+    "studentt": "student_t",
+    "studenttdistribution": "student_t",
+    "chi2": "chi_square",
+    "chi2分布": "chi_square",
+    "χ2": "chi_square",
+    "χ2分布": "chi_square",
+    "χ²": "chi_square",
+    "χ²分布": "chi_square",
+    "卡方": "chi_square",
+    "卡方分布": "chi_square",
+    "f": "f",
+    "f分布": "f",
+    "fdistribution": "f",
+}
+
+
+def canonical_distribution_id(value: str) -> str:
+    """把目录查询里的常见分布别名归一为 DISTRIBUTIONS 的规范 id。"""
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return ""
+    if raw in _DIST:
+        return raw
+    compact = re.sub(r"[\s_\-]+", "", raw)
+    if compact in _DISTRIBUTION_ALIASES:
+        return _DISTRIBUTION_ALIASES[compact]
+    for item in DISTRIBUTIONS:
+        label = str(item["label"] or "")
+        candidates = {
+            re.sub(r"[\s_\-]+", "", str(item["id"])),
+            re.sub(r"[\s_\-]+", "", label.lower()),
+            re.sub(r"[\s_\-]+", "", label.replace("分布", "").lower()),
+        }
+        if compact in {candidate for candidate in candidates if candidate}:
+            return str(item["id"])
+    return raw
+
+
 def _fail(message: str, field: str = "") -> None:
     detail = {"field": field} if field else None
     raise AppError("invalid_argument", message, detail)
@@ -528,6 +570,7 @@ def query_visualization_catalog(
         _fail("scope 必须是 auto、standard 或 mine", "scope")
     if limit < 1 or limit > 20:
         _fail("limit 必须在 1–20", "limit")
+    distribution = canonical_distribution_id(distribution)
     needle = query.strip().lower()
     items: list[dict[str, Any]] = []
     if scope in {"auto", "standard"}:
